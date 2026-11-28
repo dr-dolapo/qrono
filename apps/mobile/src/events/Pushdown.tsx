@@ -15,6 +15,7 @@ import { useOnline } from "../lib/connectivity";
 import { sendOrQueue } from "../lib/outbox";
 import { formatDuration, formatTime } from "../lib/time";
 import { useNow } from "../lib/useNow";
+import { DelaySheet } from "./DelaySheet";
 import { SlideControl, UndoToast, runLive, sliderStep } from "./LiveControls";
 import { useLiveEvent } from "../live/useLiveEvent";
 import { colors, font } from "../theme";
@@ -170,6 +171,12 @@ export function PushdownScreen({
   const run = useMemo(() => runLive(eventId), [eventId]);
   const step = canRun ? sliderStep({ status: input.status, startAt: data.event.startAt, now, tasks: input.tasks, currentTaskId: input.currentTaskId }) : null;
   const [undoFor, setUndoFor] = useState<string | null>(null);
+  // Before it starts, Admins and Planners can delay the start (the whole program moves).
+  const canDelay = canRun && input.status === "approved";
+  // Delayed and not started yet: a badge, and the planned times struck through under the new ones.
+  const delayMs = input.status === "approved" && data.event.delayedFrom ? Date.parse(data.event.startAt) - Date.parse(data.event.delayedFrom) : 0;
+  const delayMinutes = Math.round(delayMs / 60_000);
+  const [delaying, setDelaying] = useState(false);
   const clearUndo = useCallback(() => setUndoFor(null), []);
   function endFromMenu() {
     setMenu(false);
@@ -210,8 +217,32 @@ export function PushdownScreen({
             </RoundButton>
           ) : null}
         </View>
+        {delayMinutes > 0 ? (
+          <Text style={[styles.delayed, { color: tone.fg }]} accessibilityLabel={`Start delayed ${delayMinutes} minutes`}>
+            DELAYED {delayMinutes} MIN
+          </Text>
+        ) : null}
         <Countdown face={face} now={now} fg={tone.fg} sub={tone.sub} />
-        {step ? <SlideControl step={step} online={online} fg={tone.fg} bg={tone.bg} track={tone.button} run={run} onSkipped={setUndoFor} /> : null}
+        {step || canDelay ? (
+          <View style={styles.controls}>
+            {step ? (
+              <View style={{ flex: 1 }}>
+                <SlideControl step={step} online={online} fg={tone.fg} bg={tone.bg} track={tone.button} run={run} onSkipped={setUndoFor} />
+              </View>
+            ) : null}
+            {canDelay ? (
+              <Pressable
+                onPress={() => setDelaying(true)}
+                disabled={!online}
+                accessibilityRole="button"
+                accessibilityLabel="Delay the start"
+                style={({ pressed }) => [styles.delay, { backgroundColor: tone.button }, !step && { flex: 1 }, !online && { opacity: 0.5 }, pressed && { opacity: 0.8 }]}
+              >
+                <Text style={[styles.delayText, { color: tone.fg }]}>{step ? "Delay" : "Delay the start"}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
         {/* Drawn before the sheet, so the sheet hides its lower half. */}
         {playing ? <Horn key={`horn-${round}`} /> : celebrate && reduceMotion ? <Horn still /> : null}
       </View>
@@ -221,7 +252,7 @@ export function PushdownScreen({
           {tab === "me" ? (
             <MeTab starts={starts} tasks={input.tasks} mine={mine} tz={tz} input={input} latest={broadcasts.history[0] ?? null} onOpenMessages={() => open("messages")} />
           ) : tab === "all" ? (
-            <AllTab starts={starts} data={data} tasks={input.tasks} mine={mine} participantId={participant?.id ?? null} tz={tz} current={input.currentTaskId} over={all.over} />
+            <AllTab starts={starts} delayMs={delayMs} data={data} tasks={input.tasks} mine={mine} participantId={participant?.id ?? null} tz={tz} current={input.currentTaskId} over={all.over} />
           ) : (
             <MessagesTab items={broadcasts.history} tz={tz} />
           )}
@@ -233,6 +264,7 @@ export function PushdownScreen({
         <ConfettiBurst key={`confetti-${round}`} x={mouth.x} y={mouth.y} room={mouth.y - insets.top - 24} fall={screen.height - mouth.y} />
       ) : null}
       {undoFor ? <UndoToast key={undoFor} title={undoFor} bottom={insets.bottom + 76} onUndo={() => run("undo")} onDone={clearUndo} /> : null}
+      {canDelay ? <DelaySheet visible={delaying} data={data} now={now} onClose={() => setDelaying(false)} onDelayed={onUpdated} /> : null}
       <BroadcastModal broadcast={broadcasts.current} waiting={broadcasts.waiting} timezone={tz} onReply={broadcasts.reply} />
       <Menu
         visible={menu}
@@ -370,6 +402,8 @@ function MeTab(props: { starts: Map<string, number>; tasks: FaceTask[]; mine: Se
 
 function AllTab(props: {
   starts: Map<string, number>;
+  /** How far the start was delayed (0 if not): planned times show struck through. */
+  delayMs: number;
   data: EventDetail;
   tasks: FaceTask[];
   mine: Set<string>;
@@ -397,7 +431,14 @@ function AllTab(props: {
             onPress={() => router.push({ pathname: "/events/[id]/tasks/[taskId]", params: { id: data.event.id, taskId: t.id } })}
             style={({ pressed }) => [styles.row, pressed && { opacity: 0.7 }]}
           >
-            <Text style={[styles.rowTime, done && styles.doneText]}>{formatTime(new Date(props.starts.get(t.id) ?? Date.parse(t.plannedStartAt)).toISOString(), tz)}</Text>
+            <View style={styles.rowTimeBox}>
+              <Text style={[styles.rowTime, done && styles.doneText]}>{formatTime(new Date(props.starts.get(t.id) ?? Date.parse(t.plannedStartAt)).toISOString(), tz)}</Text>
+              {props.delayMs > 0 ? (
+                <Text style={styles.rowTimeWas} accessibilityLabel={`was ${formatTime(new Date(Date.parse(t.plannedStartAt) - props.delayMs).toISOString(), tz)}`}>
+                  {formatTime(new Date(Date.parse(t.plannedStartAt) - props.delayMs).toISOString(), tz)}
+                </Text>
+              ) : null}
+            </View>
             <View style={styles.rail}>
               <View style={[styles.dot, isNow && styles.dotNow, { backgroundColor: dot }]} />
               {i < tasks.length - 1 ? <View style={styles.line} /> : null}
@@ -508,6 +549,9 @@ function DeclineSheet({ visible, onClose, onSend }: { visible: boolean; onClose(
 }
 
 const styles = StyleSheet.create({
+  controls: { flexDirection: "row", alignItems: "flex-end", gap: 10 },
+  delay: { height: 60, paddingHorizontal: 20, borderRadius: 30, alignItems: "center", justifyContent: "center", marginTop: 6 },
+  delayText: { fontSize: 15, ...font("700") },
   screen: { flex: 1 },
   top: { paddingHorizontal: 20, paddingBottom: 48, gap: 14 },
   topRow: { flexDirection: "row", justifyContent: "space-between" },
@@ -537,7 +581,10 @@ const styles = StyleSheet.create({
   messageHead: { flexDirection: "row", alignItems: "center", gap: 8 },
   messageBody: { color: colors.text, fontSize: 15, lineHeight: 21, ...font("400") },
   row: { flexDirection: "row", gap: 12, minHeight: 64 },
-  rowTime: { width: 62, color: colors.muted, fontSize: 13, paddingTop: 2, ...font("600") },
+  rowTimeBox: { width: 62 },
+  rowTime: { color: colors.muted, fontSize: 13, paddingTop: 2, ...font("600") },
+  rowTimeWas: { color: "#6b7180", fontSize: 11, textDecorationLine: "line-through", ...font("500") },
+  delayed: { alignSelf: "center", fontSize: 12, letterSpacing: 0.6, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 13, overflow: "hidden", backgroundColor: "rgba(255,255,255,0.18)", ...font("800") },
   rail: { width: 12, alignItems: "center" },
   dot: { width: 10, height: 10, borderRadius: 5, marginTop: 5 },
   dotNow: { width: 12, height: 12, borderRadius: 6 },

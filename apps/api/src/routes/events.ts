@@ -186,6 +186,8 @@ export const events = new Hono<AppEnv>()
     )
       .bind(next.name, next.description, next.startAt, new Date(Date.parse(next.startAt) + 60_000).toISOString(), next.progressionMode, nowIso(), event.id)
       .run();
+    // Rescheduled by hand: it's the new plan, not a delay.
+    if (body.startAt && body.startAt !== event.start_at) await c.env.DB.prepare("UPDATE events SET delayed_from = NULL WHERE id = ?").bind(event.id).run();
     // Moves every item, and the end time, to follow the new start.
     await resyncSchedule(c, event.id);
     await afterPlanEdit(c, event);

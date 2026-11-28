@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import type { Context } from "hono";
 import { z } from "zod";
 import { currentUser, requireVerifiedUser } from "../auth/session";
 import type { AppEnv } from "../env";
@@ -24,6 +25,24 @@ interface ReceiptRow {
  * Broadcasts during a live event (PRD §9.6). Admins and Planners send;
  * registered participants receive and reply. Guests don't get broadcasts.
  */
+/**
+ * Posts a message to everyone on the program with an account (pushed to their phones), from
+ * `senderId`. Used for notices like a delayed start.
+ */
+export async function postNotice(c: Context<AppEnv>, eventId: string, senderId: string, body: string): Promise<void> {
+  const { results } = await c.env.DB.prepare("SELECT DISTINCT user_id FROM event_participants WHERE event_id = ? AND user_id IS NOT NULL")
+    .bind(eventId)
+    .all<{ user_id: string }>();
+  const recipients = results.map((r) => r.user_id).filter((id) => id !== senderId);
+  const id = newId();
+  const now = nowIso();
+  await c.env.DB.batch([
+    c.env.DB.prepare("INSERT INTO broadcasts (id, event_id, sent_by, body, audience, sent_at) VALUES (?, ?, ?, ?, 'everyone', ?)").bind(id, eventId, senderId, body, now),
+    ...recipients.map((userId) => c.env.DB.prepare("INSERT INTO broadcast_receipts (broadcast_id, user_id, delivered_at) VALUES (?, ?, ?)").bind(id, userId, now)),
+  ]);
+  await liveCommand(c, eventId, "broadcast", senderId, { broadcastId: id });
+}
+
 export const broadcasts = new Hono<AppEnv>()
   .use(requireVerifiedUser)
 

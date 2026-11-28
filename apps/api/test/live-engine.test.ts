@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { endEvent, FORGOTTEN_AFTER_MS, goLive, LiveError, nextTask, snapshot, tick } from "../src/live/engine";
+import { endEvent, FORGOTTEN_AFTER_MS, goLive, LiveError, nextTask, snapshot, startReminder, tick } from "../src/live/engine";
 import { createTestDb } from "./helpers/d1";
 
 const START = Date.parse("2026-12-01T09:00:00.000Z");
@@ -34,16 +34,24 @@ beforeEach(() => {
 });
 
 describe("going live", () => {
-  it("waits until the start time, then starts the first task", async () => {
+  it("doesn't start by itself: it waits for someone to start it", async () => {
     seed();
     expect(await tick(db, "e1", START - min(10))).toBe(START);
+    expect(await tick(db, "e1", START + min(3))).toBe(END + FORGOTTEN_AFTER_MS);
     expect(event().status).toBe("approved");
 
-    await tick(db, "e1", START + 1000);
+    await goLive(db, "e1", START + min(3), "u1");
     expect(event()).toMatchObject({ status: "live", current_task_id: "k1" });
-    expect(task("k1")).toMatchObject({ status: "in_progress", actual_start_at: "2026-12-01T09:00:00.000Z" });
+    expect(task("k1")).toMatchObject({ status: "in_progress", actual_start_at: "2026-12-01T09:03:00.000Z" });
     const log = sqlite.prepare("SELECT from_status, to_status, changed_by FROM event_status_changes").all();
-    expect(log).toEqual([{ from_status: "approved", to_status: "live", changed_by: null }]);
+    expect(log).toEqual([{ from_status: "approved", to_status: "live", changed_by: "u1" }]);
+  });
+
+  it("reminds the Admins and Planners once when the start time passes", async () => {
+    seed();
+    expect(await startReminder(db, "e1", START - min(1))).toBeNull();
+    expect(await startReminder(db, "e1", START + min(1))).toMatchObject({ userIds: [], name: "AGM" });
+    expect(await startReminder(db, "e1", START + min(2))).toBeNull();
   });
 
   it("can be started early by a Planner", async () => {
@@ -64,7 +72,7 @@ describe("going live", () => {
 describe("moving through the agenda", () => {
   it("manual mode: waits for a Planner, then hands over and records times", async () => {
     seed("manual");
-    await tick(db, "e1", START);
+    await goLive(db, "e1", START, "u1");
     // Time is up for the opening, but manual mode doesn't move on by itself.
     expect(await tick(db, "e1", START + min(8))).toBe(END + FORGOTTEN_AFTER_MS);
     expect(event().current_task_id).toBe("k1");
@@ -89,6 +97,7 @@ describe("moving through the agenda", () => {
 
   it("auto mode: hands over on time, catching up if it was asleep", async () => {
     seed("auto");
+    await goLive(db, "e1", START, "u1");
     expect(await tick(db, "e1", START)).toBe(START + min(5));
     // Wakes up late, after both the opening and the keynote should have finished.
     const next = await tick(db, "e1", START + min(36));
@@ -100,7 +109,7 @@ describe("moving through the agenda", () => {
 
   it("auto mode respects a manual early hand-over", async () => {
     seed("auto");
-    await tick(db, "e1", START);
+    await goLive(db, "e1", START, "u1");
     await nextTask(db, "e1", START + min(2)); // the opening finished early
     expect(await tick(db, "e1", START + min(2))).toBe(START + min(32));
   });
@@ -120,7 +129,7 @@ describe("ending", () => {
 
   it("running late isn't cut off at the planned end", async () => {
     seed("manual");
-    await tick(db, "e1", START);
+    await goLive(db, "e1", START, "u1");
     expect(await tick(db, "e1", END + min(20))).toBe(END + FORGOTTEN_AFTER_MS);
     expect(event()).toMatchObject({ status: "live", current_task_id: "k1" });
   });
@@ -136,14 +145,16 @@ describe("ending", () => {
 
   it("a forgotten event closes itself hours after its planned end", async () => {
     seed("manual");
-    await tick(db, "e1", START);
+    await goLive(db, "e1", START, "u1");
     expect(await tick(db, "e1", END + FORGOTTEN_AFTER_MS)).toBeNull();
     expect(event()).toMatchObject({ status: "past", ended_early_at: null });
   });
 
-  it("an approved event whose time has passed goes straight to past", async () => {
+  it("an approved event nobody started closes itself hours after its planned end", async () => {
     seed();
     await tick(db, "e1", END + min(5));
+    expect(event().status).toBe("approved");
+    await tick(db, "e1", END + FORGOTTEN_AFTER_MS);
     expect(event().status).toBe("past");
   });
 });

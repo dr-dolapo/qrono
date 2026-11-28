@@ -163,6 +163,27 @@ export async function undoNext(db: D1Database, eventId: string, now: number): Pr
 }
 
 /**
+ * Once the start time has passed and nobody has started the event, its Admins and Planners get
+ * one reminder (again after a delay). Returns who to remind, or nothing.
+ */
+export async function startReminder(db: D1Database, eventId: string, now: number): Promise<{ userIds: string[]; teamId: string; name: string } | null> {
+  const due = await db
+    .prepare(
+      `UPDATE events SET start_reminded_at = ?
+        WHERE id = ? AND status = 'approved' AND start_reminded_at IS NULL AND start_at <= ?
+        RETURNING team_id, name`,
+    )
+    .bind(iso(now), eventId, iso(now))
+    .first<{ team_id: string; name: string }>();
+  if (!due) return null;
+  const { results } = await db
+    .prepare("SELECT user_id FROM team_memberships WHERE team_id = ? AND status = 'active' AND role IN ('approver', 'admin')")
+    .bind(due.team_id)
+    .all<{ user_id: string }>();
+  return { userIds: results.map((r) => r.user_id), teamId: due.team_id, name: due.name };
+}
+
+/**
  * End the event (QR029), either by a Planner or because the end time passed.
  * Unfinished tasks are marked skipped; guests' links stop working.
  */
@@ -189,7 +210,7 @@ export async function endEvent(db: D1Database, eventId: string, now: number, by:
 
 /**
  * Called by the Durable Object's alarm (and after every change). Applies
- * anything that is due — going live at the start time, auto-advancing,
+ * anything that is due — auto-advancing,
  * ending once the last item is done (or a forgotten event, hours late) — and
  * returns when it next needs to run.
  */
@@ -200,15 +221,14 @@ export async function tick(db: D1Database, eventId: string, now: number): Promis
     const end = Date.parse(event.end_at);
 
     if (event.status === "approved") {
-      if (now >= end) {
+      // Events don't start by themselves: an Admin or Planner starts them (they're reminded at
+      // the start time). One nobody started closes itself hours after its planned end.
+      const forgotten = end + FORGOTTEN_AFTER_MS;
+      if (now >= forgotten) {
         await endEvent(db, eventId, now, null);
         continue;
       }
-      if (now >= start) {
-        await goLive(db, eventId, start, null);
-        continue;
-      }
-      return start;
+      return now < start ? start : forgotten;
     }
 
     if (event.status === "live") {

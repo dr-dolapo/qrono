@@ -147,3 +147,35 @@ describe("running an event live", () => {
     expect((await phone.request("GET", `/api/events/${eventId}/live`, undefined, { ...headers, Authorization: `Bearer ${"x".repeat(43)}` })).status).toBe(401);
   });
 });
+
+describe("delaying the start", () => {
+  it("moves the whole program, posts a chat note to everyone on it, and emails no one", async () => {
+    await approve();
+    const before = (await ada.get(`/api/events/${eventId}`)).json;
+    const emails = t.emails.length;
+    const res = await ada.post(`/api/events/${eventId}/delay`, { startAt: "2030-06-01T09:10:00.000Z", tell: true });
+    expect(res.status).toBe(200);
+    expect(res.json.event).toMatchObject({ startAt: "2030-06-01T09:10:00.000Z", delayedFrom: START });
+    const shifted = res.json.tasks.map((x: { plannedStartAt: string }) => Date.parse(x.plannedStartAt));
+    const original = before.tasks.map((x: { plannedStartAt: string }) => Date.parse(x.plannedStartAt));
+    expect(shifted).toEqual(original.map((n: number) => n + 10 * 60_000));
+    expect(alarms().get(eventId)).toBe(Date.parse("2030-06-01T09:10:00.000Z"));
+    const note = t.sqlite.prepare("SELECT body FROM broadcasts WHERE event_id = ?").all(eventId) as { body: string }[];
+    expect(note.map((n) => n.body)).toEqual(["Start delayed to 10:10 AM (10 min later)."]);
+    expect(t.emails.length).toBe(emails);
+  });
+
+  it("only later, only before it starts, and only by Admins and Planners", async () => {
+    await approve();
+    expect((await ada.post(`/api/events/${eventId}/delay`, { startAt: "2030-06-01T08:50:00.000Z" })).status).toBe(400);
+    expect((await chi.post(`/api/events/${eventId}/delay`, { startAt: "2030-06-01T09:10:00.000Z" })).status).toBe(403);
+    await ada.post(`/api/events/${eventId}/live/start`);
+    expect((await ada.post(`/api/events/${eventId}/delay`, { startAt: "2030-06-01T09:10:00.000Z" })).status).toBe(409);
+  });
+
+  it("without telling anyone, there's no chat note", async () => {
+    await approve();
+    await ada.post(`/api/events/${eventId}/delay`, { startAt: "2030-06-01T09:30:00.000Z", tell: false });
+    expect(t.sqlite.prepare("SELECT COUNT(*) AS n FROM broadcasts WHERE event_id = ?").get(eventId)).toEqual({ n: 0 });
+  });
+});

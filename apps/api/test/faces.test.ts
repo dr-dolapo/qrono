@@ -76,8 +76,15 @@ describe("pushdown faces", () => {
   });
 
   it("follows the plan with no connection: items run to time, one after another", () => {
-    // Offline before the start; 22 minutes later the plan says Bible reading (mine) is on.
-    const planned = followPlan(input({ now: T0 + min(22) }));
+    // Offline before the start: events don't start by themselves, so it stays waiting to start.
+    const waiting = followPlan(input({ now: T0 + min(22) }));
+    expect(waiting).toMatchObject({ status: "approved", currentTaskId: null });
+    expect(allFace(waiting)).toMatchObject({ tone: "amber", caption: "Waiting to start", text: "22 min late" });
+    expect(meFace(waiting)).toMatchObject({ caption: "Waiting to start" });
+    expect(allFace(input({ now: T0 + 20_000 }))).toMatchObject({ text: "Any moment" });
+
+    // Offline once it's live: items run to time, one after another.
+    const planned = followPlan(input({ status: "live", tasks: tasks(["in_progress", "upcoming", "upcoming", "upcoming"], [at(0), null, null, null]), currentTaskId: "a", now: T0 + min(22) }));
     expect(planned).toMatchObject({ status: "live", currentTaskId: "c" });
     expect(planned.tasks.map((t) => t.status)).toEqual(["done", "done", "in_progress", "upcoming"]);
     expect(planned.tasks[2]!.actualStartAt).toBe(at(20));

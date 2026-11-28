@@ -75,6 +75,27 @@ function countingDown(caption: string, target: number, from: number | null, inpu
   return { tone: warn ? "amber" : "purple", caption, target, over: false, from, text: null, estimated, changesAt: warn ? null : target - input.warningMs };
 }
 
+/**
+ * The start time has passed and nobody has started it yet (events don't start by themselves):
+ * "Waiting to start", and how late it's running.
+ */
+function waitingToStart(input: FaceInput): Face | null {
+  if (input.status !== "approved") return null;
+  const start = Date.parse(input.startAt);
+  if (input.now < start) return null;
+  const minutes = Math.floor((input.now - start) / MINUTE);
+  return {
+    tone: "amber",
+    caption: "Waiting to start",
+    target: null,
+    over: false,
+    from: null,
+    text: minutes < 1 ? "Any moment" : `${minutes} min late`,
+    estimated: false,
+    changesAt: start + (minutes + 1) * MINUTE,
+  };
+}
+
 /** The item on now, counting down to its end (and up once it's over). */
 function itemOnNow(r: { task: FaceTask; start: number; end: number }, input: FaceInput): Face {
   const mine = input.mine.has(r.task.id);
@@ -91,6 +112,8 @@ function itemOnNow(r: { task: FaceTask; start: number; end: number }, input: Fac
 /** The All tab: the start, then the item on now. */
 export function allFace(input: FaceInput): Face {
   if (input.status === "past") return still(THANKS, MEETING_ENDED);
+  const w = waitingToStart(input);
+  if (w) return w;
   if (input.status !== "live") return countingDown("The event starts in", Date.parse(input.startAt), null, input);
   const r = running(input);
   if (r) return itemOnNow(r, input);
@@ -103,6 +126,8 @@ export function meFace(input: FaceInput): Face | null {
   if (mineInOrder.length === 0) return null;
   if (input.status === "past") return still(PART_DONE, "Thank you!");
 
+  const w = waitingToStart(input);
+  if (w) return w;
   if (input.status !== "live") {
     const first = mineInOrder[0]!;
     return countingDown(`Your part · ${first.title}`, Date.parse(first.plannedStartAt), null, input);
@@ -127,7 +152,7 @@ export function meFace(input: FaceInput): Face | null {
  * started, from its start time). Snaps back to the real state when the connection returns.
  */
 export function followPlan(input: FaceInput): FaceInput {
-  let status = input.status;
+  const status = input.status;
   let currentTaskId = input.currentTaskId;
   const tasks = input.tasks.map((t) => ({ ...t }));
   const startNext = (at: number) => {
@@ -138,10 +163,7 @@ export function followPlan(input: FaceInput): FaceInput {
     return next.id;
   };
 
-  if (status === "approved" && input.now >= Date.parse(input.startAt)) {
-    status = "live";
-    currentTaskId = startNext(Date.parse(input.startAt));
-  }
+  // Events don't start by themselves, so an event that hasn't started stays as it is.
   if (status !== "live") return input;
 
   for (let guard = 0; guard < tasks.length; guard++) {
