@@ -139,7 +139,35 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
   // ── Reorder (drag the grip) ──
   const tasks = data.tasks;
   const [order, setOrder] = useState<string[] | null>(null);
-  const shown = useMemo(() => (order ? order.map((id) => tasks.find((t) => t.id === id)).filter((t): t is Task => !!t) : tasks), [order, tasks]);
+  // ── Swipe left to delete, with 3 seconds to undo ──
+  // The row goes straight away; it's only deleted on the server once the undo time is up.
+  const [removing, setRemoving] = useState<{ id: string; title: string } | null>(null);
+  const [swiped, setSwiped] = useState<string | null>(null);
+  const commitRef = useRef<() => void>(() => undefined);
+  commitRef.current = () => {
+    if (!removing) return;
+    const id = removing.id;
+    setRemoving(null);
+    change(() => api<EventDetail>(`${path}/tasks/${encodeURIComponent(id)}`, { method: "DELETE" })).catch(() => undefined);
+  };
+  const removeItem = (t: Task) => {
+    // Deleting another while one is waiting: the first one goes now.
+    if (removing) commitRef.current();
+    LayoutAnimation.configureNext(SWAP);
+    setSwiped(null);
+    setRemoving({ id: t.id, title: t.title });
+  };
+  const undoRemove = () => {
+    LayoutAnimation.configureNext(ARRIVE);
+    setRemoving(null);
+  };
+  // Leaving the screen with a delete waiting: it goes through.
+  useEffect(() => () => commitRef.current(), []);
+
+  const shown = useMemo(
+    () => (order ? order.map((id) => tasks.find((t) => t.id === id)).filter((t): t is Task => !!t) : tasks).filter((t) => t.id !== removing?.id),
+    [order, tasks, removing],
+  );
   const [drag, setDrag] = useState<{ from: number; dy: number } | null>(null);
   const target = drag ? Math.max(0, Math.min(shown.length - 1, drag.from + Math.round(drag.dy / ROW))) : null;
   const dropRef = useRef<(from: number, to: number) => void>(() => undefined);
@@ -278,20 +306,36 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
                 <View {...grip(i).panHandlers} style={styles.grip} accessible accessibilityRole="adjustable" accessibilityLabel={`Move ${t.title}`}>
                   <Text style={styles.gripText}>⋮⋮</Text>
                 </View>
-                <Pressable style={styles.rowMain} onPress={() => online && open(t.id)} accessibilityRole="button" accessibilityHint="Set its length and who runs it">
-                  <Text style={styles.title} numberOfLines={1}>
-                    {t.title}
-                  </Text>
-                  <View style={styles.metaWrap}>
-                    {meta ? (
-                      <Text style={styles.meta} numberOfLines={1}>
-                        {meta}
-                      </Text>
-                    ) : null}
-                    {t.durationMinutes === null ? <Text style={styles.missing}>+ length</Text> : null}
-                    {t.assigneeIds.length === 0 ? <Text style={styles.missing}>+ who</Text> : null}
-                  </View>
-                </Pressable>
+                <SwipeRow
+                  open={swiped === t.id}
+                  enabled={online && !drag}
+                  onOpen={() => setSwiped(t.id)}
+                  onClose={() => setSwiped((s) => (s === t.id ? null : s))}
+                  onDelete={() => removeItem(t)}
+                  title={t.title}
+                >
+                  <Pressable
+                    style={styles.rowMain}
+                    onPress={() => (swiped ? setSwiped(null) : online && open(t.id))}
+                    accessibilityRole="button"
+                    accessibilityHint="Set its length and who runs it"
+                    accessibilityActions={online ? [{ name: "delete", label: "Delete" }] : undefined}
+                    onAccessibilityAction={(e) => e.nativeEvent.actionName === "delete" && removeItem(t)}
+                  >
+                    <Text style={styles.title} numberOfLines={1}>
+                      {t.title}
+                    </Text>
+                    <View style={styles.metaWrap}>
+                      {meta ? (
+                        <Text style={styles.meta} numberOfLines={1}>
+                          {meta}
+                        </Text>
+                      ) : null}
+                      {t.durationMinutes === null ? <Text style={styles.missing}>+ length</Text> : null}
+                      {t.assigneeIds.length === 0 ? <Text style={styles.missing}>+ who</Text> : null}
+                    </View>
+                  </Pressable>
+                </SwipeRow>
               </View>
             );
           })}
@@ -344,6 +388,9 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
         </View>
       </KeyboardAvoidingView>
 
+      {removing ? (
+        <DeleteToast key={removing.id} title={removing.title} bottom={insets.bottom + 110} onUndo={undoRemove} onDone={() => commitRef.current()} />
+      ) : null}
       <ItemSheet
         detail={data}
         task={openTask}
@@ -383,6 +430,76 @@ const initials = (name: string) =>
     .slice(0, 2)
     .map((w) => w[0]?.toUpperCase() ?? "")
     .join("");
+
+const DELETE_WIDTH = 92;
+
+/** Swipe left to reveal Delete on the far right; tapping Delete removes the item (with Undo). */
+function SwipeRow(props: { open: boolean; enabled: boolean; title: string; onOpen(): void; onClose(): void; onDelete(): void; children: React.ReactNode }) {
+  const x = useRef(new Animated.Value(0)).current;
+  const live = useRef(props);
+  live.current = props;
+  useEffect(() => {
+    Animated.spring(x, { toValue: props.open ? -DELETE_WIDTH : 0, useNativeDriver: true, bounciness: 0, speed: 20 }).start();
+  }, [props.open, x]);
+  const pan = useRef(
+    PanResponder.create({
+      // Only clear sideways swipes, so scrolling the list still works.
+      onMoveShouldSetPanResponder: (_e, g) => live.current.enabled && Math.abs(g.dx) > 10 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderMove: (_e, g) => x.setValue(Math.max(-DELETE_WIDTH - 24, Math.min(0, g.dx + (live.current.open ? -DELETE_WIDTH : 0)))),
+      onPanResponderRelease: (_e, g) => {
+        const end = g.dx + (live.current.open ? -DELETE_WIDTH : 0);
+        if (end < -DELETE_WIDTH / 2) {
+          live.current.onOpen();
+          Animated.spring(x, { toValue: -DELETE_WIDTH, useNativeDriver: true, bounciness: 0, speed: 20 }).start();
+        } else {
+          live.current.onClose();
+          Animated.spring(x, { toValue: 0, useNativeDriver: true, bounciness: 0, speed: 20 }).start();
+        }
+      },
+      onPanResponderTerminate: () => Animated.spring(x, { toValue: live.current.open ? -DELETE_WIDTH : 0, useNativeDriver: true }).start(),
+    }),
+  ).current;
+  return (
+    <View style={styles.swipe}>
+      <Pressable
+        onPress={props.onDelete}
+        accessibilityRole="button"
+        accessibilityLabel={`Delete ${props.title}`}
+        style={({ pressed }) => [styles.deleteAction, pressed && { opacity: 0.85 }]}
+        importantForAccessibility={props.open ? "yes" : "no-hide-descendants"}
+      >
+        <Text style={styles.deleteActionText}>Delete</Text>
+      </Pressable>
+      <Animated.View {...pan.panHandlers} style={[styles.swipeFront, { transform: [{ translateX: x }] }]}>
+        {props.children}
+      </Animated.View>
+    </View>
+  );
+}
+
+/** "“Prayer” deleted · Undo 3", counting down, then the delete goes through. */
+function DeleteToast({ title, bottom, onUndo, onDone }: { title: string; bottom: number; onUndo(): void; onDone(): void }) {
+  const [left, setLeft] = useState(3);
+  const done = useRef(onDone);
+  done.current = onDone;
+  useEffect(() => {
+    if (left <= 0) return void done.current();
+    const t = setTimeout(() => setLeft((n) => n - 1), 1000);
+    return () => clearTimeout(t);
+  }, [left]);
+  return (
+    <View style={[styles.toast, { bottom }]} accessibilityLiveRegion="polite">
+      <Text style={styles.toastText} numberOfLines={1}>
+        <Text style={{ ...font("700") }}>“{title}”</Text>
+        <Text style={{ opacity: 0.6 }}> deleted</Text>
+      </Text>
+      <Pressable onPress={onUndo} accessibilityRole="button" accessibilityLabel="Undo" style={({ pressed }) => [styles.undo, pressed && { opacity: 0.8 }]}>
+        <Text style={styles.undoText}>Undo · {left}</Text>
+      </Pressable>
+    </View>
+  );
+}
 
 interface Pending {
   key: string;
@@ -467,6 +584,14 @@ const styles = StyleSheet.create({
   title: { flex: 1, color: colors.text, fontSize: 16, ...font("600") },
   metaWrap: { flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "58%" },
   meta: { color: colors.muted, fontSize: 13, flexShrink: 1, ...font("400") },
+  swipe: { flex: 1, height: ROW, justifyContent: "center", overflow: "hidden" },
+  swipeFront: { flex: 1, backgroundColor: "#000" },
+  deleteAction: { position: "absolute", right: 0, top: 6, bottom: 6, width: DELETE_WIDTH - 8, borderRadius: 12, backgroundColor: "#c62828", alignItems: "center", justifyContent: "center" },
+  deleteActionText: { color: "#fff", fontSize: 15, ...font("700") },
+  toast: { position: "absolute", left: 16, right: 16, flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, paddingLeft: 16, paddingRight: 10, borderRadius: 16, backgroundColor: "#f4f5f7", elevation: 10, shadowColor: "#000", shadowOpacity: 0.5, shadowRadius: 16 },
+  toastText: { flex: 1, color: "#0b0c10", fontSize: 15, ...font("500") },
+  undo: { height: 38, paddingHorizontal: 14, borderRadius: 19, backgroundColor: "#0b0c10", justifyContent: "center" },
+  undoText: { color: "#fff", fontSize: 14, ...font("700") },
   savingDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: "#c48cff", marginRight: 6 },
   failed: { color: "#ff9b9b", fontSize: 12, ...font("600") },
   retry: { color: "#c48cff", fontSize: 13, ...font("700") },

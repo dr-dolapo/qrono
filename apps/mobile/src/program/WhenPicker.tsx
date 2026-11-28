@@ -13,6 +13,7 @@ export function WhenPicker({
   minutes,
   onChange,
   clock = "12h",
+  earliest,
 }: {
   /** "2026-11-29" */
   day: string;
@@ -20,10 +21,13 @@ export function WhenPicker({
   minutes: number;
   onChange(day: string, minutes: number): void;
   clock?: "12h" | "24h";
+  /** The earliest start that can be picked (today, on the quarter hour); earlier times are greyed out. */
+  earliest?: { day: string; minutes: number };
 }) {
   const [calendar, setCalendar] = useState(false);
   const hour = Math.floor(minutes / 60);
   const quarter = minutes % 60;
+  const before = (m: number) => !!earliest && (day < earliest.day || (day === earliest.day && m < earliest.minutes));
   const hourLabel = (h: number) => (clock === "24h" ? `${String(h).padStart(2, "0")}` : `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? "AM" : "PM"}`);
 
   return (
@@ -43,9 +47,10 @@ export function WhenPicker({
             <Pressable
               key={h}
               onPress={() => onChange(day, h * 60 + quarter)}
+              disabled={before(h * 60 + 45)}
               accessibilityRole="radio"
-              accessibilityState={{ selected: h === hour }}
-              style={({ pressed }) => [styles.chip, { width: 68 }, h === hour && styles.chipOn, pressed && { opacity: 0.8 }]}
+              accessibilityState={{ selected: h === hour, disabled: before(h * 60 + 45) }}
+              style={({ pressed }) => [styles.chip, { width: 68 }, h === hour && styles.chipOn, before(h * 60 + 45) && styles.past, pressed && { opacity: 0.8 }]}
             >
               <Text style={[styles.chipText, h === hour && styles.on]}>{hourLabel(h)}</Text>
             </Pressable>
@@ -56,10 +61,11 @@ export function WhenPicker({
             <Pressable
               key={m}
               onPress={() => onChange(day, hour * 60 + m)}
+              disabled={before(hour * 60 + m)}
               accessibilityRole="radio"
               accessibilityLabel={`${m} minutes past`}
-              accessibilityState={{ selected: m === quarter }}
-              style={({ pressed }) => [styles.chip, { flex: 1 }, m === quarter && styles.chipOn, pressed && { opacity: 0.8 }]}
+              accessibilityState={{ selected: m === quarter, disabled: before(hour * 60 + m) }}
+              style={({ pressed }) => [styles.chip, { flex: 1 }, m === quarter && styles.chipOn, before(hour * 60 + m) && styles.past, pressed && { opacity: 0.8 }]}
             >
               <Text style={[styles.chipText, m === quarter && styles.on]}>:{String(m).padStart(2, "0")}</Text>
             </Pressable>
@@ -80,4 +86,5 @@ const styles = StyleSheet.create({
   chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   chipText: { color: colors.text, fontSize: 14, ...font("600") },
   on: { color: "#fff" },
+  past: { opacity: 0.3 },
 });

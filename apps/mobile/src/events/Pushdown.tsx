@@ -2,7 +2,7 @@ import { Stack, router } from "expo-router";
 import { useKeepAwake } from "expo-keep-awake";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AccessibilityInfo, Alert, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, type ScrollViewInstance, Text, Vibration, View, useWindowDimensions } from "react-native";
+import { AccessibilityInfo, Alert, Modal, Pressable, ScrollView, StyleSheet, type ScrollViewInstance, Text, Vibration, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChatTab, Composer } from "../chat/ChatTab";
 import { useChat } from "../chat/useChat";
@@ -16,6 +16,7 @@ import { useOnline } from "../lib/connectivity";
 import { sendOrQueue } from "../lib/outbox";
 import { formatDuration, formatTime } from "../lib/time";
 import { useNow } from "../lib/useNow";
+import { useKeyboardHeight } from "../lib/keyboard";
 import { DelaySheet } from "./DelaySheet";
 import { SlideControl, UndoToast, runLive, sliderStep } from "./LiveControls";
 import { useLiveEvent } from "../live/useLiveEvent";
@@ -597,16 +598,3 @@ const styles = StyleSheet.create({
   declineTitle: { color: colors.text, fontSize: 20, ...font("800") },
 });
 
-/** The on-screen keyboard's height (0 when hidden), so the chat's message bar sits above it. */
-function useKeyboardHeight(): number {
-  const [height, setHeight] = useState(0);
-  useEffect(() => {
-    const show = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", (e) => setHeight(e.endCoordinates.height));
-    const hide = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", () => setHeight(0));
-    return () => {
-      show.remove();
-      hide.remove();
-    };
-  }, []);
-  return height;
-}

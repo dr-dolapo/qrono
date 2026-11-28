@@ -1,11 +1,12 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { addDays, dayKey } from "../../calendar/dates";
 import { TextField } from "../../components/TextField";
 import { ApiError, api } from "../../lib/api";
-import { fromZoned } from "../../lib/time";
+import { useKeyboardHeight } from "../../lib/keyboard";
+import { deviceTimeZone, fromZoned, toZoned } from "../../lib/time";
 import { WhenPicker } from "../../program/WhenPicker";
 import { colors, font } from "../../theme";
 
@@ -23,13 +24,18 @@ interface Team {
  * start time. Then straight into the program builder, where the items can be just titles.
  */
 export default function NewProgram() {
-  // The day chosen on the Events tab, or tomorrow.
+  // The day chosen on the Events tab (9 AM), but never a time that has passed: today, it's the
+  // next quarter hour at least an hour away.
   const params = useLocalSearchParams<{ day?: string }>();
+  const keyboard = useKeyboardHeight();
+  const insets = useSafeAreaInsets();
   const [teams, setTeams] = useState<Team[]>([]);
   const [teamId, setTeamId] = useState<string | null>(null);
   const [name, setName] = useState("");
-  const [day, setDay] = useState(() => (params.day && /^\d{4}-\d{2}-\d{2}$/.test(params.day) ? params.day : dayKey(addDays(new Date(), 1))));
+  const picked = params.day && /^\d{4}-\d{2}-\d{2}$/.test(params.day) ? params.day : null;
+  const [day, setDay] = useState(() => picked ?? dayKey(addDays(new Date(), 1)));
   const [minutes, setMinutes] = useState(9 * 60);
+  const touched = useRef(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -44,6 +50,30 @@ export default function NewProgram() {
       .catch(() => setError("Couldn't load your teams. Check your connection."));
   }, []);
   const team = teams.find((t) => t.id === teamId) ?? null;
+  const tz = team?.timezone ?? deviceTimeZone();
+  // The earliest start that can be picked: now, on the quarter hour, in the team's time zone.
+  const now = toZoned(new Date().toISOString(), tz);
+  const earliest = { day: now.day, minutes: Math.ceil((now.minutes + 1) / 15) * 15 };
+  // Once the team (and its time zone) is known, set a sensible default unless it's been changed.
+  useEffect(() => {
+    if (touched.current) return;
+    const z = toZoned(new Date(Date.now() + 60 * 60_000).toISOString(), tz);
+    const soon = { day: z.day, minutes: Math.min(Math.ceil(z.minutes / 15) * 15, 23 * 60 + 45) };
+    const target = picked && picked > soon.day ? { day: picked, minutes: 9 * 60 } : soon;
+    setDay(target.day);
+    setMinutes(target.minutes);
+  }, [tz, picked]);
+  const choose = (d: string, m: number) => {
+    touched.current = true;
+    // A past day or time snaps to the earliest one that's still to come.
+    if (d < earliest.day || (d === earliest.day && m < earliest.minutes)) {
+      setDay(earliest.day);
+      setMinutes(Math.min(earliest.minutes, 23 * 60 + 45));
+    } else {
+      setDay(d);
+      setMinutes(m);
+    }
+  };
 
   async function create() {
     if (!team) return;
@@ -67,7 +97,7 @@ export default function NewProgram() {
   }
 
   return (
-    <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
+    <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} accessibilityRole="button" hitSlop={8} style={styles.headerSide}>
           <Text style={styles.cancel}>Cancel</Text>
@@ -75,13 +105,9 @@ export default function NewProgram() {
         <Text style={styles.headerTitle} accessibilityRole="header">
           New program
         </Text>
-        <View style={[styles.headerSide, { alignItems: "flex-end" }]}>
-          <Pressable onPress={create} disabled={busy || !team} accessibilityRole="button" style={({ pressed }) => [styles.create, (busy || !team) && { opacity: 0.5 }, pressed && { opacity: 0.8 }]}>
-            <Text style={styles.createText}>{busy ? "Creating…" : "Create"}</Text>
-          </Pressable>
-        </View>
+        <View style={styles.headerSide} />
       </View>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
+      <View style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           <TextField label="Name" value={name} onChangeText={setName} placeholder="Sunday Service" error={errors.name} autoFocus returnKeyType="done" maxLength={120} />
           {teams.length > 1 ? (
@@ -102,7 +128,7 @@ export default function NewProgram() {
               </View>
             </View>
           ) : null}
-          <WhenPicker day={day} minutes={minutes} onChange={(d, m) => (setDay(d), setMinutes(m))} clock={team?.clockFormat} />
+          <WhenPicker day={day} minutes={minutes} onChange={choose} clock={team?.clockFormat} earliest={earliest} />
           {error ? (
             <Text style={styles.error} accessibilityRole="alert">
               {error}
@@ -113,7 +139,20 @@ export default function NewProgram() {
             {team && team.timezone ? ` Times are in ${team.name}’s time zone.` : ""}
           </Text>
         </ScrollView>
-      </KeyboardAvoidingView>
+        {/* Full width at the bottom, above the keyboard: room for "Creating program…". */}
+        <View style={[styles.bottom, { paddingBottom: keyboard ? keyboard + 12 : Math.max(insets.bottom, 12) }]}>
+          <Pressable
+            onPress={create}
+            disabled={busy || !team}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: busy || !team, busy }}
+            style={({ pressed }) => [styles.create, (busy || !team) && { opacity: 0.6 }, pressed && { opacity: 0.85 }]}
+          >
+            {busy ? <ActivityIndicator color="#fff" size="small" /> : null}
+            <Text style={styles.createText}>{busy ? "Creating program…" : "Create program"}</Text>
+          </Pressable>
+        </View>
+      </View>
     </SafeAreaView>
   );
 }
@@ -124,8 +163,9 @@ const styles = StyleSheet.create({
   headerSide: { width: 96 },
   cancel: { color: colors.text, fontSize: 16, ...font("500") },
   headerTitle: { flex: 1, textAlign: "center", color: colors.text, fontSize: 17, ...font("700") },
-  create: { height: 36, paddingHorizontal: 16, borderRadius: 18, backgroundColor: colors.accent, justifyContent: "center" },
-  createText: { color: "#fff", fontSize: 15, ...font("700") },
+  bottom: { paddingHorizontal: 20, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: "#1c1d24", backgroundColor: "#000" },
+  create: { height: 52, borderRadius: 26, backgroundColor: colors.accent, flexDirection: "row", gap: 10, alignItems: "center", justifyContent: "center" },
+  createText: { color: "#fff", fontSize: 16, ...font("700") },
   body: { padding: 20, gap: 20 },
   label: { color: colors.muted, fontSize: 13, ...font("600") },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },

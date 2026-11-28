@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { useKeyboardHeight } from "../lib/keyboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { EventDetail } from "../events/types";
 import { colors, font } from "../theme";
@@ -36,12 +37,14 @@ export function ItemSheet(props: {
 }) {
   const { detail, task, people } = props;
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  // The sheet sits above the keyboard and never reaches under the status bar.
+  const keyboard = useKeyboardHeight();
   const [title, setTitle] = useState("");
   const [length, setLength] = useState<number | null>(null);
   const [stageId, setStageId] = useState<string | null>(null);
   const [chosen, setChosen] = useState<string[]>([]);
   const [search, setSearch] = useState("");
-  const [moreLengths, setMoreLengths] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -53,7 +56,6 @@ export function ItemSheet(props: {
     setStageId(task.stageId);
     setChosen(keysFor(detail, task.assigneeIds));
     setSearch("");
-    setMoreLengths(task.durationMinutes !== null && !QUICK.includes(task.durationMinutes));
     setError(null);
     // Only when a different item opens, not when the program refreshes underneath.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -69,9 +71,16 @@ export function ItemSheet(props: {
     }
     return [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name));
   }, [people, detail.participants]);
+  // Nobody is listed until you type: matches on first name, last name, full name or email, as you type.
   const q = search.trim().toLowerCase();
-  const shown = q ? options.filter((p) => p.name.toLowerCase().includes(q)) : options;
-  const exact = options.some((p) => p.name.toLowerCase() === q);
+  const matches = (p: TeamPerson) => {
+    const words = q.split(/\s+/).filter(Boolean);
+    const hay = [p.name.toLowerCase(), ...p.name.toLowerCase().split(/\s+/), (p.email ?? "").toLowerCase()];
+    return words.every((w) => hay.some((h) => h.startsWith(w) || (w.length > 2 && h.includes(w))));
+  };
+  const shown = q ? options.filter((p) => !chosen.includes(personKey(p)) && matches(p)).slice(0, 8) : [];
+  const picked = options.filter((p) => chosen.includes(personKey(p)));
+  const exact = options.some((p) => p.name.toLowerCase() === q || (p.email ?? "").toLowerCase() === q);
 
   async function close() {
     if (!task) return props.onClose();
@@ -100,14 +109,15 @@ export function ItemSheet(props: {
   }
 
   const toggle = (key: string) => setChosen((c) => (c.includes(key) ? c.filter((k) => k !== key) : [...c, key]));
-  const lengths = moreLengths ? ALL : QUICK;
+  // One scrolling line: the common lengths first, then the rest.
+  const lengths = [...QUICK, ...ALL.filter((m) => !QUICK.includes(m))];
 
   return (
     <Modal visible={!!task} transparent animationType="slide" onRequestClose={close}>
       <View style={styles.scrim}>
         <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Save and close" />
-        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.sheetWrap} pointerEvents="box-none">
-          <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
+        <View style={[styles.sheetWrap, { marginBottom: keyboard }]} pointerEvents="box-none">
+          <View style={[styles.sheet, { paddingBottom: keyboard ? 12 : insets.bottom + 16, maxHeight: height - insets.top - 24 - keyboard }]}>
             <View style={styles.handle} />
             <View style={styles.titleRow}>
               <TextInput
@@ -136,13 +146,12 @@ export function ItemSheet(props: {
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 18, paddingBottom: 8 }}>
               <View style={{ gap: 10 }}>
                 <Text style={styles.label}>Length (minutes)</Text>
-                <View style={styles.chips}>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.lengthRow} style={{ marginHorizontal: -20 }}>
                   <Chip label="None yet" on={length === null} onPress={() => setLength(null)} />
                   {lengths.map((m) => (
                     <Chip key={m} label={String(m)} on={length === m} onPress={() => setLength(m)} />
                   ))}
-                  {!moreLengths ? <Chip label="Other…" on={false} onPress={() => setMoreLengths(true)} /> : null}
-                </View>
+                </ScrollView>
               </View>
 
               {detail.stages.length > 0 ? (
@@ -158,18 +167,34 @@ export function ItemSheet(props: {
               ) : null}
 
               <View style={{ gap: 6 }}>
-                <Text style={styles.label}>Who runs it{chosen.length ? ` · ${chosen.length} chosen` : ""}</Text>
+                <Text style={styles.label}>Who runs it</Text>
+                {picked.length ? (
+                  <View style={styles.chips}>
+                    {picked.map((p) => (
+                      <Pressable
+                        key={personKey(p)}
+                        onPress={() => toggle(personKey(p))}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Remove ${p.name}`}
+                        style={({ pressed }) => [styles.pickedChip, pressed && { opacity: 0.8 }]}
+                      >
+                        <Text style={styles.pickedText}>{p.name}</Text>
+                        <Text style={styles.pickedX}>✕</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                ) : null}
                 <TextInput
                   value={search}
                   onChangeText={setSearch}
-                  placeholder="Search the team, or type a guest's name"
+                  placeholder="Type a name or email"
                   placeholderTextColor={colors.muted}
                   selectionColor={colors.accent}
                   style={styles.search}
                   accessibilityLabel="Search people"
                   returnKeyType="done"
                 />
-                {q && !exact ? (
+                {q && !exact && search.trim().length >= 2 ? (
                   <Pressable onPress={addGuest} accessibilityRole="button" style={({ pressed }) => [styles.person, pressed && { opacity: 0.7 }]}>
                     <View style={[styles.avatar, { backgroundColor: "#1d1430" }]}>
                       <Text style={styles.avatarText}>+</Text>
@@ -177,6 +202,8 @@ export function ItemSheet(props: {
                     <Text style={[styles.personName, { color: "#c48cff" }]}>Add “{search.trim()}” as a guest</Text>
                   </Pressable>
                 ) : null}
+                {!q ? <Text style={styles.searchHint}>Find someone on the team by first name, last name or email, or add a guest.</Text> : null}
+                {q && shown.length === 0 && exact ? <Text style={styles.searchHint}>Already chosen.</Text> : null}
                 {shown.map((p) => {
                   const key = personKey(p);
                   const on = chosen.includes(key);
@@ -215,7 +242,7 @@ export function ItemSheet(props: {
               </Pressable>
             </ScrollView>
           </View>
-        </KeyboardAvoidingView>
+        </View>
       </View>
     </Modal>
   );
@@ -246,7 +273,7 @@ export const whoBody = (who: TeamPerson[]) => (who.length ? { who: who.map(whoRe
 
 const styles = StyleSheet.create({
   scrim: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "flex-end" },
-  sheetWrap: { justifyContent: "flex-end", maxHeight: "92%" },
+  sheetWrap: { justifyContent: "flex-end" },
   sheet: { backgroundColor: "#101116", borderTopLeftRadius: 24, borderTopRightRadius: 24, borderTopWidth: 1, borderColor: "#2f3240", paddingHorizontal: 20, paddingTop: 10, gap: 14 },
   handle: { alignSelf: "center", width: 40, height: 5, borderRadius: 3, backgroundColor: "#3a3f4c" },
   titleRow: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
@@ -257,6 +284,11 @@ const styles = StyleSheet.create({
   error: { color: colors.danger, fontSize: 14, ...font("500") },
   label: { color: colors.muted, fontSize: 12, letterSpacing: 0.9, textTransform: "uppercase", ...font("700") },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  lengthRow: { flexDirection: "row", gap: 8, paddingHorizontal: 20 },
+  pickedChip: { flexDirection: "row", alignItems: "center", gap: 6, height: 36, paddingLeft: 12, paddingRight: 10, borderRadius: 18, backgroundColor: "#2a1d40", borderWidth: 1, borderColor: "#4a3a6b" },
+  pickedText: { color: colors.text, fontSize: 14, ...font("600") },
+  pickedX: { color: "#c48cff", fontSize: 12, ...font("700") },
+  searchHint: { color: colors.muted, fontSize: 13, lineHeight: 18, paddingVertical: 6, ...font("400") },
   chip: { minWidth: 48, height: 40, paddingHorizontal: 12, borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: "#16171d", alignItems: "center", justifyContent: "center" },
   chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   chipText: { color: colors.text, fontSize: 14, ...font("600") },
