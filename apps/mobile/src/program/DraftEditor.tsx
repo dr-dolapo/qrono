@@ -1,7 +1,10 @@
 import { Stack, router } from "expo-router";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
+  Animated,
+  Easing,
+  LayoutAnimation,
   KeyboardAvoidingView,
   PanResponder,
   Platform,
@@ -10,6 +13,8 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  UIManager,
+  Vibration,
   View,
   type GestureResponderEvent,
   type TextInputInstance,
@@ -85,16 +90,49 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
   // ── Quick add ──
   const [draft, setDraft] = useState("");
   const input = useRef<TextInputInstance>(null);
-  async function addTitles(titles: string[]) {
-    for (const title of titles.map((t) => t.trim()).filter(Boolean)) {
-      await change(() => api<EventDetail>(`${path}/tasks`, { body: { title: title.slice(0, 120) } }));
+  // New items show in the list the moment return is pressed, and save in the background, one
+  // after another so they keep their order. If one doesn't save, it stays, with Retry.
+  const [pending, setPending] = useState<Pending[]>([]);
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const save = async (item: Pending) => {
+    try {
+      const updated = await api<EventDetail>(`${path}/tasks`, { body: { title: item.title } });
+      // The saved row takes the new row's place, in the same render, so nothing flickers.
+      LayoutAnimation.configureNext(SWAP);
+      onUpdated(updated);
+      setPending((list) => list.filter((p) => p.key !== item.key));
+    } catch {
+      setPending((list) => list.map((p) => (p.key === item.key ? { ...p, failed: true } : p)));
     }
+  };
+  const enqueue = (item: Pending) => {
+    queue.current = queue.current.then(() => save(item));
+  };
+  function addTitles(titles: string[]) {
+    const items = titles
+      .map((t) => t.trim())
+      .filter(Boolean)
+      .map((title, i) => ({ key: `new-${Date.now()}-${i}`, title: title.slice(0, 120), failed: false }));
+    if (items.length === 0) return;
+    // A light tick, so it feels accepted. (Android only: iPhones can only do a long buzz without the haptics library.)
+    if (Platform.OS === "android") Vibration.vibrate(12);
+    LayoutAnimation.configureNext(ARRIVE);
+    setPending((list) => [...list, ...items]);
+    items.forEach(enqueue);
   }
+  const retry = (item: Pending) => {
+    setPending((list) => list.map((p) => (p.key === item.key ? { ...p, failed: false } : p)));
+    enqueue({ ...item, failed: false });
+  };
+  const discard = (item: Pending) => {
+    LayoutAnimation.configureNext(SWAP);
+    setPending((list) => list.filter((p) => p.key !== item.key));
+  };
   const onDraftChange = (text: string) => {
     // A pasted list: each line becomes an item.
     if (text.includes("\n")) {
       setDraft("");
-      void addTitles(text.split(/\r?\n/)).catch(() => undefined);
+      addTitles(text.split(/\r?\n/));
     } else setDraft(text);
   };
 
@@ -150,7 +188,7 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
     ? data.permissions.canApprove
       ? "Changes show up for everyone straight away. Approve when it's ready."
       : `Waiting for approval${data.approvers.length ? ` from ${data.approvers.map((a) => a.name.split(" ")[0]).join(" or ")}` : ""}. You can keep editing; they'll approve what's here.`
-    : tasks.length === 0
+    : tasks.length === 0 && pending.length === 0
       ? "Add the first item to get started."
       : missing
         ? `${missing === 1 ? "1 item needs" : `${missing} items need`} a length or someone to run it`
@@ -258,6 +296,10 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
             );
           })}
 
+          {pending.map((p) => (
+            <PendingRow key={p.key} item={p} onRetry={() => retry(p)} onDiscard={() => discard(p)} />
+          ))}
+
           <View style={[styles.add, !online && { opacity: 0.5 }]}>
             <Text style={styles.plus}>+</Text>
             <TextInput
@@ -274,7 +316,7 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
               onSubmitEditing={() => {
                 const title = draft;
                 setDraft("");
-                void addTitles([title]).catch(() => undefined);
+                addTitles([title]);
                 input.current?.focus();
               }}
               accessibilityLabel="Add an item"
@@ -342,6 +384,67 @@ const initials = (name: string) =>
     .map((w) => w[0]?.toUpperCase() ?? "")
     .join("");
 
+interface Pending {
+  key: string;
+  title: string;
+  failed: boolean;
+}
+
+/** New rows grow in and the add box glides down; a saved row swaps in quietly. */
+const ARRIVE = LayoutAnimation.create(200, LayoutAnimation.Types.easeOut, LayoutAnimation.Properties.opacity);
+const SWAP = LayoutAnimation.create(120, LayoutAnimation.Types.easeInEaseOut, LayoutAnimation.Properties.opacity);
+// Android's layout animations (needed on the old architecture; harmless on the new one).
+UIManager.setLayoutAnimationEnabledExperimental?.(true);
+
+/**
+ * An item that's just been added: shown straight away. Its title slides up out of the add box
+ * into place ("sent"), with a faint dot while it saves, or "Didn't save" with Retry.
+ */
+function PendingRow({ item, onRetry, onDiscard }: { item: Pending; onRetry(): void; onDiscard(): void }) {
+  // From the add box (just below) up into the row: the distance between their centres.
+  const lift = useRef(new Animated.Value(ROW / 2 + 10 + 26)).current;
+  const pulse = useRef(new Animated.Value(0.35)).current;
+  useEffect(() => {
+    Animated.timing(lift, { toValue: 0, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [lift]);
+  useEffect(() => {
+    if (item.failed) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 1, duration: 600, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 0.35, duration: 600, useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [pulse, item.failed]);
+  return (
+    <View style={styles.row} accessibilityLiveRegion="polite">
+      <View style={styles.grip}>
+        <Text style={[styles.gripText, { opacity: 0.4 }]}>⋮⋮</Text>
+      </View>
+      <Animated.View style={[styles.rowMain, { transform: [{ translateY: lift }] }]}>
+        <Text style={styles.title} numberOfLines={1} accessibilityLabel={`${item.title}, ${item.failed ? "didn't save" : "saving"}`}>
+          {item.title}
+        </Text>
+        {item.failed ? (
+          <View style={styles.metaWrap}>
+            <Text style={styles.failed}>Didn't save</Text>
+            <Pressable onPress={onRetry} accessibilityRole="button" hitSlop={8}>
+              <Text style={styles.retry}>Retry</Text>
+            </Pressable>
+            <Pressable onPress={onDiscard} accessibilityRole="button" accessibilityLabel={`Remove ${item.title}`} hitSlop={8}>
+              <Text style={styles.discard}>✕</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <Animated.View style={[styles.savingDot, { opacity: pulse }]} accessibilityElementsHidden importantForAccessibility="no" />
+        )}
+      </Animated.View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#000" },
   header: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10 },
@@ -364,6 +467,10 @@ const styles = StyleSheet.create({
   title: { flex: 1, color: colors.text, fontSize: 16, ...font("600") },
   metaWrap: { flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "58%" },
   meta: { color: colors.muted, fontSize: 13, flexShrink: 1, ...font("400") },
+  savingDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: "#c48cff", marginRight: 6 },
+  failed: { color: "#ff9b9b", fontSize: 12, ...font("600") },
+  retry: { color: "#c48cff", fontSize: 13, ...font("700") },
+  discard: { color: colors.muted, fontSize: 14, paddingHorizontal: 4, ...font("600") },
   missing: { color: "#c48cff", fontSize: 12, borderWidth: 1.5, borderStyle: "dashed", borderColor: "#4a3a6b", borderRadius: 10, paddingHorizontal: 7, paddingVertical: 1, ...font("600") },
   add: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 10, height: 52, paddingHorizontal: 12, borderRadius: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   plus: { color: "#c48cff", fontSize: 22, ...font("600") },
