@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router";
 import clsx from "clsx";
-import { Who, type WhoPerson } from "./Who";
+import { GuestKey, Who, type WhoPerson } from "./Who";
 import { allFace, expectedStarts, faceProgress, followPlan, formatFace, meFace, PART_DONE, type Face, type FaceInput, type Tone } from "../faces";
 import { formatDuration, formatTime } from "../time";
 
@@ -374,6 +374,7 @@ function AllTab({ rows, input, tz, over, itemLink }: { rows: PushdownRow[]; inpu
           );
         })}
       </ol>
+      <GuestKey show={rows.some((r) => r.people?.some((p) => p.offApp))} />
     </div>
   );
 }

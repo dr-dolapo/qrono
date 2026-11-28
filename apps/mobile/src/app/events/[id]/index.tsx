@@ -14,7 +14,7 @@ import { countdownTo, deviceTimeZone, formatDuration, formatRange, formatTime, z
 import { eventCheckEvery, useCachedApi } from "../../../lib/useCachedApi";
 import { useNow } from "../../../lib/useNow";
 import { colors, font, radius, space } from "../../../theme";
-import { WhoText, whoLabel, whoOf, type WhoPerson } from "../../../components/Who";
+import { GuestKey, WhoText, whoLabel, whoOf, type WhoPerson } from "../../../components/Who";
 
 type Filter = "all" | "mine";
 type Task = EventDetail["tasks"][number];
@@ -118,7 +118,12 @@ export default function EventScreen() {
             {filter === "mine" ? "You have no tasks in this event." : "The program hasn't been planned yet."}
           </Text>
         }
-        ListFooterComponent={data.permissions.canDelete ? <DeleteEvent eventId={event.id} past={event.status === "past"} /> : undefined}
+        ListFooterComponent={
+          <>
+            <GuestKey show={data.participants.some((p) => p.kind === "guest")} />
+            {data.permissions.canDelete ? <DeleteEvent eventId={event.id} past={event.status === "past"} /> : null}
+          </>
+        }
       />
     </>
   );

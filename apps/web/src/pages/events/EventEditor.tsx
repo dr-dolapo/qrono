@@ -12,6 +12,7 @@ import { StatCard } from "../../components/StatCard";
 import { formatClockLength, formatLongDate, formatTime, formatWhenWithZone } from "../../time";
 import { useLiveEvent } from "../../useLiveEvent";
 import { AgendaSection } from "./AgendaSection";
+import { GuestKey } from "../../components/Who";
 import { Chat, useBroadcastSignal, useChat } from "../../components/Chat";
 import { EventDetailsForm } from "./EventDetailsForm";
 import { LiveNow } from "./LiveNow";
@@ -243,6 +244,7 @@ export function EventEditor() {
             others={draftTogether ? others : []}
             onEditing={draftTogether ? live.sendEditing : undefined}
           />
+          <GuestKey show={detail.participants.some((p) => p.kind === "guest")} />
         </Tabs.Panel>
         <Tabs.Panel value="people" className="tab-panel">
           <PeopleSection detail={detail} mutate={mutate} people={people} reloadPeople={loadPeople} reloadEvent={load} />

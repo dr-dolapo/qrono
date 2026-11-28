@@ -4,6 +4,7 @@ import { useKeyboardHeight } from "../lib/keyboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { EventDetail } from "../events/types";
 import { colors, font } from "../theme";
+import { GUEST_TEAL } from "../components/Who";
 import { keysFor, personKey, whoRef, type TeamPerson } from "./people";
 
 type Task = EventDetail["tasks"][number];
@@ -220,7 +221,7 @@ export function ItemSheet(props: {
                       </View>
                       <View style={{ flex: 1 }}>
                         <Text style={styles.personName}>{p.name}</Text>
-                        {p.kind === "contact" ? <Text style={styles.personSub}>{p.email ? "◌ Not on Qrono · gets the program by email" : "◌ Not on Qrono · no email"}</Text> : null}
+                        {p.kind === "contact" ? <Text style={[styles.personSub, { color: GUEST_TEAL }]}>{p.email ? "Guest · gets the program by email" : "Guest · no email"}</Text> : null}
                       </View>
                       <View style={[styles.check, on && styles.checkOn]}>{on ? <Text style={styles.tick}>✓</Text> : null}</View>
                     </Pressable>

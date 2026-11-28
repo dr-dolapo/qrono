@@ -24,7 +24,7 @@ import { colors, font } from "../theme";
 import { ConfettiBurst, Horn, HORN, ROUND_MS, ROUNDS } from "./Celebration";
 import { allFace, expectedStarts, faceProgress, followPlan, formatFace, meFace, PART_DONE, type Face, type FaceTask, type Tone } from "./faces";
 import type { EventDetail } from "./types";
-import { WhoText, whoOf } from "../components/Who";
+import { GuestKey, WhoText, whoOf } from "../components/Who";
 
 type Tab = "me" | "all" | "messages";
 
@@ -475,6 +475,7 @@ function AllTab(props: {
           </Pressable>
         );
       })}
+      <GuestKey show={data.participants.some((p) => p.kind === "guest")} />
     </View>
   );
 }
