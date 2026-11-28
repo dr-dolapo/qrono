@@ -34,10 +34,10 @@ import { DetailsSheet } from "./DetailsSheet";
 import { ItemSheet, whoBody, type ItemChanges } from "./ItemSheet";
 import { useTeamPeople } from "./people";
 import { SendSheet } from "./SendSheet";
-import { whoLabel, whoOf } from "../components/Who";
+import { GuestKey, WhoText, whoLabel, whoOf } from "../components/Who";
 
 type Task = EventDetail["tasks"][number];
-const ROW = 58;
+const ROW = 72;
 /** Colours for other editors' markers, picked by name so each person keeps theirs. */
 const EDITOR_COLORS = ["#0e7490", "#b45309", "#7c3aed", "#be185d", "#15803d"];
 const colorFor = (userId: string) => EDITOR_COLORS[[...userId].reduce((n, c) => n + c.charCodeAt(0), 0) % EDITOR_COLORS.length]!;
@@ -192,20 +192,40 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
       .catch(() => undefined)
       .finally(() => setOrder(null));
   };
-  const grip = (index: number) =>
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => online,
-      onMoveShouldSetPanResponder: () => online,
-      onPanResponderTerminationRequest: () => false,
-      onPanResponderGrant: () => setDrag({ from: index, dy: 0 }),
-      onPanResponderMove: (_e: GestureResponderEvent, g: PanResponderGestureState) => setDrag({ from: index, dy: g.dy }),
-      onPanResponderRelease: (_e, g) => {
-        const to = Math.max(0, Math.min(shown.length - 1, index + Math.round(g.dy / ROW)));
-        setDrag(null);
-        dropRef.current(index, to);
-      },
-      onPanResponderTerminate: () => setDrag(null),
-    });
+  // One drag handler per card, kept across renders. (Making a new one on every render lost the
+  // finger as soon as the drag re-rendered the list, so the handle never moved.) It claims the
+  // touch before the list can start scrolling.
+  const live = useRef({ online, shown });
+  live.current = { online, shown };
+  const grips = useRef(new Map<string, ReturnType<typeof PanResponder.create>>());
+  const dragFrom = useRef(0);
+  const grip = (id: string) => {
+    let handler = grips.current.get(id);
+    if (!handler) {
+      handler = PanResponder.create({
+        onStartShouldSetPanResponder: () => live.current.online,
+        onStartShouldSetPanResponderCapture: () => live.current.online,
+        onMoveShouldSetPanResponderCapture: () => live.current.online,
+        onPanResponderTerminationRequest: () => false,
+        onShouldBlockNativeResponder: () => true,
+        onPanResponderGrant: () => {
+          dragFrom.current = live.current.shown.findIndex((t) => t.id === id);
+          if (Platform.OS === "android") Vibration.vibrate(10);
+          setDrag({ from: dragFrom.current, dy: 0 });
+        },
+        onPanResponderMove: (_e: GestureResponderEvent, g: PanResponderGestureState) => setDrag({ from: dragFrom.current, dy: g.dy }),
+        onPanResponderRelease: (_e, g) => {
+          const from = dragFrom.current;
+          const to = Math.max(0, Math.min(live.current.shown.length - 1, from + Math.round(g.dy / ROW)));
+          setDrag(null);
+          dropRef.current(from, to);
+        },
+        onPanResponderTerminate: () => setDrag(null),
+      });
+      grips.current.set(id, handler);
+    }
+    return handler;
+  };
 
   // ── Saving an item from its sheet ──
   const openTask = tasks.find((t) => t.id === openId) ?? null;
@@ -300,7 +320,6 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
             }
             const dragging = drag?.from === i;
             const who = whoOf(data, t.assigneeIds);
-            const meta = [t.durationMinutes !== null ? formatDuration(t.durationMinutes) : null, whoLabel(who) || null].filter(Boolean).join(" · ");
             return (
               <View
                 key={t.id}
@@ -314,7 +333,7 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
                 {editor ? (
                   <Text style={[styles.editing, { backgroundColor: colorFor(editor.userId) }]}>{editor.name.split(" ")[0]} is editing</Text>
                 ) : null}
-                <View {...grip(i).panHandlers} style={styles.grip} accessible accessibilityRole="adjustable" accessibilityLabel={`Move ${t.title}`}>
+                <View {...grip(t.id).panHandlers} style={styles.grip} hitSlop={{ left: 8, right: 4 }} accessible accessibilityRole="adjustable" accessibilityLabel={`Move ${t.title}`}>
                   <Text style={styles.gripText}>⋮⋮</Text>
                 </View>
                 <SwipeRow
@@ -333,19 +352,28 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
                     accessibilityActions={online ? [{ name: "delete", label: "Delete" }] : undefined}
                     onAccessibilityAction={(e) => e.nativeEvent.actionName === "delete" && removeItem(t)}
                   >
-                    <Text style={styles.title} numberOfLines={1}>
-                      {t.title}
-                    </Text>
-                    {/* Swiped open: just the name, so it stays readable next to the bin. */}
-                    <View style={[styles.metaWrap, swiped === t.id && { display: "none" }]}>
-                      {meta ? (
-                        <Text style={styles.meta} numberOfLines={1}>
-                          {meta}
+                    {/* Title, and who runs it underneath (two names, then "+N more"). */}
+                    <View style={styles.cardText}>
+                      <Text style={[styles.title, swiped === t.id && styles.titleDeleting]} numberOfLines={1}>
+                        {t.title}
+                      </Text>
+                      {who.length ? (
+                        <Text style={styles.meta} numberOfLines={1} accessibilityLabel={whoLabel(who)}>
+                          <WhoText people={who.slice(0, 2)} />
+                          {who.length > 2 ? <Text style={styles.more}> +{who.length - 2} more</Text> : null}
                         </Text>
-                      ) : null}
-                      {t.durationMinutes === null ? <Text style={styles.missing}>+ length</Text> : null}
-                      {t.assigneeIds.length === 0 ? <Text style={styles.missing}>+ who</Text> : null}
+                      ) : (
+                        <View style={{ flexDirection: "row" }}>
+                          <Text style={styles.missing}>+ who</Text>
+                        </View>
+                      )}
                     </View>
+                    {/* The length on the right. Hidden while swiped open, to make room for the bin. */}
+                    {swiped === t.id ? null : t.durationMinutes === null ? (
+                      <Text style={styles.missing}>+ length</Text>
+                    ) : (
+                      <Text style={styles.length}>{formatDuration(t.durationMinutes)}</Text>
+                    )}
                   </Pressable>
                 </SwipeRow>
               </View>
@@ -381,6 +409,7 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
             {draft ? null : <Text style={styles.addHint}>return adds the next</Text>}
           </View>
           <Text style={styles.tip}>Tip: paste a list, and each line becomes an item.</Text>
+          <GuestKey show={data.participants.some((p) => p.kind === "guest")} />
         </ScrollView>
 
         <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
@@ -443,7 +472,8 @@ const initials = (name: string) =>
     .map((w) => w[0]?.toUpperCase() ?? "")
     .join("");
 
-const DELETE_WIDTH = 76;
+const DELETE_WIDTH = 168;
+const BIN = 56;
 
 /**
  * Swipe left to reveal a bin on the far right. The row doesn't slide away: it makes room for the
@@ -467,7 +497,9 @@ function SwipeRow(props: { open: boolean; enabled: boolean; title: string; onOpe
       onPanResponderMove: (_e, g) => pull.setValue(Math.max(0, Math.min(DELETE_WIDTH + 16, -g.dx + (live.current.open ? DELETE_WIDTH : 0)))),
       onPanResponderRelease: (_e, g) => {
         const end = -g.dx + (live.current.open ? DELETE_WIDTH : 0);
-        if (end > DELETE_WIDTH / 2) {
+        if (end > DELETE_WIDTH / 3) {
+          // A tap of the motor: this is the step before deleting.
+          if (!live.current.open && Platform.OS === "android") Vibration.vibrate(20);
           live.current.onOpen();
           settle(DELETE_WIDTH);
         } else {
@@ -487,13 +519,41 @@ function SwipeRow(props: { open: boolean; enabled: boolean; title: string; onOpe
           onPress={props.onDelete}
           accessibilityRole="button"
           accessibilityLabel={`Delete ${props.title}`}
-          style={({ pressed }) => [styles.bin, pressed && { opacity: 0.85 }]}
+          style={styles.binRow}
           importantForAccessibility={props.open ? "yes" : "no-hide-descendants"}
         >
-          <BinIcon />
+          {({ pressed }) => (
+            <>
+              <Shimmer active={props.open} />
+              <View style={[styles.bin, pressed && { opacity: 0.85 }]}>
+                <BinIcon />
+              </View>
+            </>
+          )}
         </Pressable>
       </Animated.View>
     </View>
+  );
+}
+
+/** "tap to delete", gently shimmering while the row is open. */
+function Shimmer({ active }: { active: boolean }) {
+  const glow = useRef(new Animated.Value(0.45)).current;
+  useEffect(() => {
+    if (!active) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(glow, { toValue: 1, duration: 700, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+        Animated.timing(glow, { toValue: 0.45, duration: 700, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [active, glow]);
+  return (
+    <Animated.Text style={[styles.tapToDelete, { opacity: glow }]} numberOfLines={1} accessibilityElementsHidden importantForAccessibility="no">
+      tap to delete
+    </Animated.Text>
   );
 }
 
@@ -614,14 +674,20 @@ const styles = StyleSheet.create({
   grip: { width: 40, height: ROW, alignItems: "center", justifyContent: "center" },
   gripText: { color: "#4a4f5c", fontSize: 16, letterSpacing: -2, ...font("700") },
   rowMain: { flex: 1, minWidth: 0, height: ROW, flexDirection: "row", alignItems: "center", gap: 8, paddingRight: 8 },
-  title: { flex: 1, color: colors.text, fontSize: 16, ...font("600") },
+  cardText: { flex: 1, minWidth: 0, gap: 3 },
+  title: { color: colors.text, fontSize: 16, ...font("600") },
+  titleDeleting: { color: "#ff8a80" },
+  length: { color: colors.muted, fontSize: 13, ...font("500") },
+  more: { color: colors.muted, ...font("400") },
   metaWrap: { flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "58%" },
   meta: { color: colors.muted, fontSize: 13, flexShrink: 1, ...font("400") },
   swipe: { flex: 1, height: ROW, justifyContent: "center", overflow: "hidden" },
   swipeFront: { flex: 1 },
   binWrap: { position: "absolute", right: 0, top: 0, bottom: 0, overflow: "hidden", alignItems: "flex-end", justifyContent: "center" },
   // A softer red than the live "over time" red: clear without shouting.
-  bin: { width: DELETE_WIDTH - 20, height: ROW - 16, borderRadius: 12, backgroundColor: "#b5484a", alignItems: "center", justifyContent: "center" },
+  binRow: { width: DELETE_WIDTH, height: ROW, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 10 },
+  bin: { width: BIN, height: BIN, borderRadius: 12, backgroundColor: "#b5484a", alignItems: "center", justifyContent: "center" },
+  tapToDelete: { color: "#ffb4ae", fontSize: 13, ...font("600") },
   toast: { position: "absolute", left: 16, right: 16, flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, paddingLeft: 16, paddingRight: 10, borderRadius: 16, backgroundColor: "#f4f5f7", elevation: 10, shadowColor: "#000", shadowOpacity: 0.5, shadowRadius: 16 },
   toastText: { flex: 1, color: "#0b0c10", fontSize: 15, ...font("500") },
   undo: { height: 38, paddingHorizontal: 14, borderRadius: 19, backgroundColor: "#0b0c10", justifyContent: "center" },

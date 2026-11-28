@@ -77,8 +77,13 @@ export function PeopleSection({
               <Avatar name={p.name} size={34} />
               <span className="list-main">
                 <span className="list-name">
-                  {p.name}
-                  {p.kind === "guest" && <span className="off-app" title="Not on Qrono, so not following the program in the app.">not on Qrono</span>}
+                  {p.kind === "guest" ? (
+                    <span className="guest-name" title="A guest from outside the team: not on Qrono, so someone may need to nudge them.">
+                      {p.name}
+                    </span>
+                  ) : (
+                    p.name
+                  )}
                 </span>
                 <span className="list-sub">
                   {p.email ?? "No email yet"} · {n ? `${n} item${n === 1 ? "" : "s"}` : "not on any item"}
