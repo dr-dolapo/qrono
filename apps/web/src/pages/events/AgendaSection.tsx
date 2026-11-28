@@ -2,6 +2,7 @@ import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, us
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import clsx from "clsx";
+import { Who, type WhoPerson } from "../../components/Who";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, type EventDetail, type Person, type Task } from "../../api";
 import { Alert } from "../../components/Form";
@@ -139,7 +140,10 @@ export function AgendaSection({
         },
       ];
     });
-  const nameOf = (pid: string) => participants.find((p) => p.id === pid)?.name ?? "Removed";
+  const whoOf = (pid: string): WhoPerson => {
+    const p = participants.find((x) => x.id === pid);
+    return { name: p?.name ?? "Removed", offApp: p?.kind === "guest" };
+  };
 
   const published = event.status === "approved" || event.status === "live";
   const createPerson = async (name: string, email: string | null): Promise<PickerPerson> => {
@@ -281,11 +285,11 @@ export function AgendaSection({
                               }}
                               aria-label={`Edit ${task.title}`}
                             >
-                              <CardCells task={task} who={task.assigneeIds.map(nameOf)} tag={STATUS_TAG[task.status]} editor={editorOf(task.id)} />
+                              <CardCells task={task} who={task.assigneeIds.map(whoOf)} tag={STATUS_TAG[task.status]} editor={editorOf(task.id)} />
                             </button>
                           ) : (
                             <div className="agenda-card-main">
-                              <CardCells task={task} who={task.assigneeIds.map(nameOf)} tag={STATUS_TAG[task.status]} editor={editorOf(task.id)} />
+                              <CardCells task={task} who={task.assigneeIds.map(whoOf)} tag={STATUS_TAG[task.status]} editor={editorOf(task.id)} />
                             </div>
                           )}
                           <div className="agenda-card-actions">
@@ -379,7 +383,7 @@ export function AgendaSection({
   );
 }
 
-function CardCells({ task, who, tag, editor }: { task: Task; who: string[]; tag?: string; editor?: string | null }) {
+function CardCells({ task, who, tag, editor }: { task: Task; who: WhoPerson[]; tag?: string; editor?: string | null }) {
   return (
     <>
       <span className="agenda-cell-what">
@@ -393,8 +397,10 @@ function CardCells({ task, who, tag, editor }: { task: Task; who: string[]; tag?
       <span className="agenda-cell-who">
         {who.length ? (
           <>
-            <AvatarStack names={who} />
-            <span className="agenda-who-names">{who.join(", ")}</span>
+            <AvatarStack names={who.map((p) => p.name)} />
+            <span className="agenda-who-names">
+              <Who people={who} />
+            </span>
           </>
         ) : (
           <span className="muted">Nobody yet</span>

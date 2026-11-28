@@ -14,6 +14,7 @@ import { countdownTo, deviceTimeZone, formatDuration, formatRange, formatTime, z
 import { eventCheckEvery, useCachedApi } from "../../../lib/useCachedApi";
 import { useNow } from "../../../lib/useNow";
 import { colors, font, radius, space } from "../../../theme";
+import { WhoText, whoLabel, whoOf, type WhoPerson } from "../../../components/Who";
 
 type Filter = "all" | "mine";
 type Task = EventDetail["tasks"][number];
@@ -31,7 +32,6 @@ export default function EventScreen() {
   const [filter, setFilter] = useState<Filter>("all");
 
   const myParticipantId = data?.me.participant?.id ?? null;
-  const names = useMemo(() => new Map((data?.participants ?? []).map((p) => [p.id, p.name])), [data]);
   const stages = useMemo(() => new Map((data?.stages ?? []).map((s) => [s.id, s.name])), [data]);
   const myTasks = useMemo(
     () => (data?.tasks ?? []).filter((t) => myParticipantId !== null && t.assigneeIds.includes(myParticipantId)),
@@ -106,7 +106,7 @@ export default function EventScreen() {
             task={item}
             timezone={event.timezone}
             mine={myParticipantId !== null && item.assigneeIds.includes(myParticipantId)}
-            people={item.assigneeIds.map((pid) => (pid === myParticipantId ? "You" : names.get(pid) ?? "Someone"))}
+            people={whoOf(data, item.assigneeIds, myParticipantId)}
             stage={item.stageId ? stages.get(item.stageId) ?? null : null}
             onPress={() =>
               router.push({ pathname: "/events/[id]/tasks/[taskId]", params: { id: event.id, taskId: item.id } })
@@ -231,7 +231,7 @@ interface TaskRowProps {
   task: Task;
   timezone: string;
   mine: boolean;
-  people: string[];
+  people: WhoPerson[];
   stage: string | null;
   onPress(): void;
 }
@@ -261,7 +261,11 @@ function TaskRow({ task, timezone, mine, people, stage, onPress }: TaskRowProps)
             {task.description}
           </Text>
         ) : null}
-        {people.length > 0 ? <Text style={[styles.people, mine && styles.peopleMine]}>{people.join(", ")}</Text> : null}
+        {people.length > 0 ? (
+          <Text style={[styles.people, mine && styles.peopleMine]} accessibilityLabel={whoLabel(people)}>
+            <WhoText people={people} />
+          </Text>
+        ) : null}
         {stage ? <Text style={styles.muted}>{stage}</Text> : null}
       </View>
     </Pressable>

@@ -29,7 +29,7 @@ const names = (list: { name: string }[]) => list.map((a) => a.name).join(", ");
  * the one next step, and the event's settings in collapsible rows.
  */
 export function StatusRail({ detail, mutate, onEditDetails }: { detail: EventDetail; mutate: Mutate; onEditDetails: () => void }) {
-  const { event, permissions, approvers, tasks, participants, me, team } = detail;
+  const { event, permissions, approvers, tasks, me, team } = detail;
   const navigate = useNavigate();
   const [choosing, setChoosing] = useState(false);
   const [teamApprovers, setTeamApprovers] = useState<Member[]>([]);
@@ -73,7 +73,6 @@ export function StatusRail({ detail, mutate, onEditDetails }: { detail: EventDet
     }
   }
 
-  const missingEmail = participants.filter((p) => !p.email);
   const approvedBy = approvers.filter((a) => a.approvedAt);
   const steps = team.requireApproval || event.status === "review" ? STEPS : STEPS_NO_REVIEW;
   const stepIndex = steps.findIndex((s) => s.status === event.status);
@@ -94,9 +93,7 @@ export function StatusRail({ detail, mutate, onEditDetails }: { detail: EventDet
     helper =
       tasks.length === 0
         ? "Add at least one item to the agenda first."
-        : missingEmail.length > 0
-          ? `${missingEmail.length === 1 ? "1 person needs" : `${missingEmail.length} people need`} an email first.`
-          : null;
+        : null;
     primary = team.requireApproval ? (
       !choosing && (
         <button type="button" className="button button-primary button-pill" disabled={!permissions.canSubmit} onClick={() => setChoosing(true)}>

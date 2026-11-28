@@ -46,6 +46,7 @@ export function MemberPushdown({
 
   const liveTasks = new Map((live.state?.tasks ?? []).map((t) => [t.id, t]));
   const names = new Map(participants.map((p) => [p.id, p.name]));
+  const offApp = new Set(participants.filter((p) => p.kind === "guest").map((p) => p.id));
   const faceTasks: FaceTask[] = tasks.map((t) => ({
     id: t.id,
     title: t.title,
@@ -89,7 +90,7 @@ export function MemberPushdown({
         title: t.title,
         plannedStartAt: t.startAt,
         durationMinutes: t.durationMinutes ?? 0,
-        people: t.assigneeIds.map((id) => (id === participant?.id ? "You" : names.get(id) ?? "Someone")).join(", ") || null,
+        people: t.assigneeIds.map((id) => (id === participant?.id ? { name: "You", offApp: false } : { name: names.get(id) ?? "Someone", offApp: offApp.has(id) })),
       }))}
       messages={list}
       onMessagesOpened={() => setSeenAt(new Date().toISOString())}

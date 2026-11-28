@@ -219,7 +219,8 @@ export async function flushChanges(db: D1Database, eventId: string, now: number,
   }
 
   await writeBaseline(db, eventId, now);
-  for (const e of emails) await hooks.send(e).catch((err) => console.error("Change notice failed", err));
+  // People without an email (not on Qrono) aren't emailed.
+  for (const e of emails) if (e.to) await hooks.send(e).catch((err) => console.error("Change notice failed", err));
   if (hooks.note) {
     const base = { teamId: event.team_id, eventId: event.id };
     await hooks
