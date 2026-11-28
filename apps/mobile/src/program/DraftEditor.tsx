@@ -23,6 +23,7 @@ import { removeCache } from "../lib/cache";
 import { useOnline } from "../lib/connectivity";
 import { formatDuration, formatTime, toZoned } from "../lib/time";
 import { useLiveEvent, type Editor } from "../live/useLiveEvent";
+import { ApprovalPanel } from "../events/ApprovalPanel";
 import { colors, font } from "../theme";
 import { DetailsSheet } from "./DetailsSheet";
 import { ItemSheet, whoBody, type ItemChanges } from "./ItemSheet";
@@ -143,9 +144,13 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
 
   // ── What's still missing, and sending ──
   const missing = tasks.filter((t) => t.durationMinutes === null || t.assigneeIds.length === 0).length;
-  const canSend = data.permissions.canSubmit || data.permissions.canPublish;
-  const status =
-    tasks.length === 0
+  const inReview = data.event.status === "review";
+  const canSend = !inReview && (data.permissions.canSubmit || data.permissions.canPublish);
+  const status = inReview
+    ? data.permissions.canApprove
+      ? "Changes show up for everyone straight away. Approve when it's ready."
+      : `Waiting for approval${data.approvers.length ? ` from ${data.approvers.map((a) => a.name.split(" ")[0]).join(" or ")}` : ""}. You can keep editing; they'll approve what's here.`
+    : tasks.length === 0
       ? "Add the first item to get started."
       : missing
         ? `${missing === 1 ? "1 item needs" : `${missing} items need`} a length or someone to run it`
@@ -181,7 +186,7 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
             <Text style={styles.name} numberOfLines={1}>
               {data.event.name}
             </Text>
-            <Text style={styles.pill}>Draft</Text>
+            <Text style={[styles.pill, inReview && styles.pillReview]}>{inReview ? "In review" : "Draft"}</Text>
           </View>
           <Text style={styles.when} numberOfLines={1}>
             {dateLine}
@@ -282,6 +287,7 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
 
         <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
           <Text style={styles.status}>{status}</Text>
+          {inReview ? <ApprovalPanel data={data} onApproved={onUpdated} /> : null}
           {canSend ? (
             <Pressable
               onPress={() => (data.permissions.canSubmit ? setSending(true) : void publish())}
@@ -342,6 +348,7 @@ const styles = StyleSheet.create({
   round: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: colors.border, backgroundColor: "#0b0c10", alignItems: "center", justifyContent: "center" },
   glyph: { color: colors.text, fontSize: 30, lineHeight: 34, marginTop: -3, ...font("400") },
   name: { color: colors.text, fontSize: 17, flexShrink: 1, ...font("700") },
+  pillReview: { color: "#1a1300", backgroundColor: "#f5b301" },
   pill: { color: colors.muted, backgroundColor: colors.border, fontSize: 11, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, overflow: "hidden", ...font("700") },
   when: { color: colors.muted, fontSize: 12, marginTop: 2, ...font("400") },
   avatars: { flexDirection: "row", paddingLeft: 6 },

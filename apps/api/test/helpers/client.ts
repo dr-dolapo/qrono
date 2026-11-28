@@ -1,3 +1,4 @@
+import { notifyNote } from "../../src/inbox";
 /**
  * Test client: calls the Hono app in-process with a real SQLite-backed DB,
  * keeps the session cookie between calls like a browser would, and captures
@@ -23,7 +24,7 @@ export function createTestEnv() {
   const emails: SentEmail[] = [];
   const env: Env = {
     DB: db,
-    LIVE_EVENT: fakeLiveNamespace(() => db, undefined, () => ({ appOrigin: ORIGIN, send: (e) => sendEmail(env, e) })),
+    LIVE_EVENT: fakeLiveNamespace(() => db, undefined, () => ({ appOrigin: ORIGIN, send: (e) => sendEmail(env, e), note: (userIds, note) => notifyNote(env, userIds, note) })),
     APP_ENV: "test",
     APP_ORIGIN: ORIGIN,
     EMAIL_MODE: "send",

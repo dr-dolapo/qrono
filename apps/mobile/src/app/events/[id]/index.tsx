@@ -61,7 +61,7 @@ export default function EventScreen() {
   const { event } = data;
   // Approved or live: the pushdown screen (one big countdown; Me, All and Messages below it).
   // Drafts open in the program builder for the Admins and Planners who can edit them.
-  if (event.status === "draft" && data.permissions.canEdit) {
+  if ((event.status === "draft" || event.status === "review") && data.permissions.canEdit) {
     return <DraftEditor data={data} onUpdated={setData} refresh={refresh} savedAt={savedAt} />;
   }
   if (event.status === "approved" || event.status === "live") {

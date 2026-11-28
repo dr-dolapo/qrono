@@ -104,14 +104,12 @@ describe("creating and editing events (QR019, QR020, QR022)", () => {
     expect(moved.event.endAt).toBe("2026-12-01T10:30:00.000Z");
   });
 
-  it("locks the plan while the event is in review", async () => {
+  it("Planners can keep editing while the program is in review", async () => {
     const id = await createEvent();
     t.sqlite.prepare("UPDATE events SET status = 'review' WHERE id = ?").run(id);
-    const res = await ada.request("PATCH", `/api/events/${id}`, { name: "Changed" });
-    expect(res.status).toBe(409);
-    expect(res.json.code).toBe("event_in_review");
-    expect((await ada.post(`/api/events/${id}/tasks`, { title: "X", durationMinutes: 5 })).status).toBe(409);
-    expect((await ada.get(`/api/events/${id}`)).json.permissions.canEdit).toBe(false);
+    expect((await ada.request("PATCH", `/api/events/${id}`, { name: "Changed" })).status).toBe(200);
+    expect((await ada.post(`/api/events/${id}/tasks`, { title: "X", durationMinutes: 5 })).status).toBe(201);
+    expect((await ada.get(`/api/events/${id}`)).json.permissions.canEdit).toBe(true);
   });
 
   it("deletes a draft and everything in it", async () => {

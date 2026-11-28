@@ -155,7 +155,8 @@ export const review = new Hono<AppEnv>()
         .first<{ changed_by: string | null }>();
       if (sent?.changed_by === me.id) fail(403, "Your team doesn't let people approve programs they sent. Another Admin needs to approve it.", { code: "self_approval" });
     }
-    // Approval sends everyone their invitation, so everyone needs an email by now.
+    // It can be edited while in review, so check it's still complete.
+    await requireComplete(c, event.id);
 
     const now = nowIso();
     await c.env.DB.batch([
