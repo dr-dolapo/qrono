@@ -39,6 +39,8 @@ export function Pushdown(props: {
   timezone: string;
   /** Null: no Messages tab (guests get no broadcasts). */
   messages: PushdownMessage[] | null;
+  /** The event chat, shown in the Messages tab (instead of the read-only list). */
+  chatPanel?: React.ReactNode;
   onMessagesOpened?(): void;
   back: { to: string; label: string } | null;
   /** Null: no menu (people not on the program). */
@@ -136,7 +138,7 @@ export function Pushdown(props: {
         {tab === "me" && me ? (
           <MeTab rows={rows} input={full} tz={tz} latest={messages?.[0] ?? null} onOpenMessages={() => open("messages")} />
         ) : tab === "messages" && messages ? (
-          <MessagesTab messages={messages} tz={tz} />
+          (props.chatPanel ?? <MessagesTab messages={messages} tz={tz} />)
         ) : (
           <AllTab rows={rows} input={full} tz={tz} over={all.over} itemLink={props.itemLink} />
         )}

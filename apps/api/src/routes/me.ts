@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { currentUser, requireVerifiedUser } from "../auth/session";
 import type { AppEnv } from "../env";
+import { fail } from "../errors";
 import { nowIso, newId } from "../ids";
 import { buildInbox, markSeen } from "../inbox";
 import { EXPO_TOKEN_PATTERN } from "../push";
@@ -32,6 +33,30 @@ interface MyEventRow {
 export const me = new Hono<AppEnv>()
   .use(requireVerifiedUser)
 
+  /** People I've blocked: their chat messages are hidden for me, in every event. They aren't told. */
+  .get("/blocks", async (c) => {
+    const { results } = await c.env.DB.prepare(
+      `SELECT b.blocked_user_id AS user_id, u.first_name || ' ' || u.last_name AS name
+         FROM user_blocks b JOIN users u ON u.id = b.blocked_user_id WHERE b.user_id = ? ORDER BY u.first_name`,
+    )
+      .bind(currentUser(c).id)
+      .all<{ user_id: string; name: string }>();
+    return c.json({ blocked: results.map((r) => ({ userId: r.user_id, name: r.name })) });
+  })
+  .post("/blocks", json(z.object({ userId: z.string().min(1) })), async (c) => {
+    const me = currentUser(c);
+    const { userId } = c.req.valid("json");
+    if (userId === me.id) fail(400, "You can't block yourself.");
+    const exists = await c.env.DB.prepare("SELECT 1 FROM users WHERE id = ?").bind(userId).first();
+    if (!exists) fail(404, "Person not found.");
+    await c.env.DB.prepare("INSERT OR IGNORE INTO user_blocks (user_id, blocked_user_id) VALUES (?, ?)").bind(me.id, userId).run();
+    return c.json({ blocked: true }, 201);
+  })
+  .delete("/blocks/:userId", async (c) => {
+    await c.env.DB.prepare("DELETE FROM user_blocks WHERE user_id = ? AND blocked_user_id = ?").bind(currentUser(c).id, c.req.param("userId")).run();
+    return c.json({ unblocked: true });
+  })
+
   /**
    * The events I'm part of in every team I'm active in (QR018, QR023): the ones I'm a participant in,
    * plus events in review where I'm one of the chosen Admins (QR016), and, for Admins and Planners,
@@ -59,6 +84,7 @@ export const me = new Hono<AppEnv>()
          LEFT JOIN event_participants p ON p.event_id = e.id AND p.user_id = m.user_id
         WHERE p.id IS NOT NULL
            OR m.role IN ('approver', 'admin')
+           OR e.status IN ('approved', 'live', 'past')
            OR (e.status = 'review' AND m.role = 'approver'
                AND EXISTS (SELECT 1 FROM event_approvers ea WHERE ea.event_id = e.id AND ea.user_id = m.user_id))
         ORDER BY e.start_at`,

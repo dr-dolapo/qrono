@@ -1,7 +1,10 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { z } from "zod";
-import { currentUser, requireVerifiedUser } from "../auth/session";
+import { currentUser, inBackground, requireVerifiedUser } from "../auth/session";
+import { notifyNote } from "../inbox";
+import { sendEmail } from "../mail";
+import { loadTeam } from "../teams/settings";
 import type { AppEnv } from "../env";
 import { fail } from "../errors";
 import { loadEvent } from "../events/access";
@@ -43,127 +46,155 @@ export async function postNotice(c: Context<AppEnv>, eventId: string, senderId: 
   await liveCommand(c, eventId, "broadcast", senderId, { broadcastId: id });
 }
 
+/** Where reports of messages go, besides the team's Admins. */
+export const SUPPORT_EMAIL = "support@qrono.co.uk";
+
+const ROLE_LABEL: Record<string, string> = { approver: "Admin", admin: "Planner" };
+
+const escapeHtml = (t: string) => t.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]!);
+
 export const broadcasts = new Hono<AppEnv>()
   .use(requireVerifiedUser)
 
-  /** Admins/Planners: every broadcast with each person's reply (QR042). Participants: theirs. */
+  /**
+   * The event's group chat, oldest first, for anyone on the team who can open the event. Messages
+   * from people I've blocked are left out; removed ones show as removed.
+   */
   .get("/:eventId/broadcasts", async (c) => {
     const access = await loadEvent(c, c.req.param("eventId"));
     const me = currentUser(c);
-    const { results: sent } = await c.env.DB.prepare(
-      `SELECT b.id, b.body, b.audience, b.sent_at, u.first_name || ' ' || u.last_name AS sent_by
-         FROM broadcasts b JOIN users u ON u.id = b.sent_by
-        WHERE b.event_id = ? ORDER BY b.sent_at DESC`,
+    const { results } = await c.env.DB.prepare(
+      `SELECT b.id, b.body, b.sent_at, b.sent_by, b.deleted_at, u.first_name || ' ' || u.last_name AS name, m.role
+         FROM broadcasts b
+         JOIN users u ON u.id = b.sent_by
+         LEFT JOIN team_memberships m ON m.team_id = ? AND m.user_id = b.sent_by
+        WHERE b.event_id = ?
+          AND b.sent_by NOT IN (SELECT blocked_user_id FROM user_blocks WHERE user_id = ?)
+        ORDER BY b.sent_at, b.rowid`,
     )
-      .bind(access.event.id)
-      .all<{ id: string; body: string; audience: string; sent_at: string; sent_by: string }>();
-    const { results: receipts } = await c.env.DB.prepare(
-      `SELECT r.broadcast_id, r.user_id, u.first_name, u.last_name, r.response, r.responded_at, r.snooze_until, r.snooze_count
-         FROM broadcast_receipts r JOIN broadcasts b ON b.id = r.broadcast_id JOIN users u ON u.id = r.user_id
-        WHERE b.event_id = ? ORDER BY u.first_name`,
-    )
-      .bind(access.event.id)
-      .all<ReceiptRow>();
-
-    if (access.canManage) {
-      return c.json({
-        canSend: access.event.status === "live",
-        broadcasts: sent.map((b) => ({
-          id: b.id,
-          body: b.body,
-          audience: b.audience,
-          sentBy: b.sent_by,
-          sentAt: b.sent_at,
-          receipts: receipts
-            .filter((r) => r.broadcast_id === b.id)
-            .map((r) => ({
-              userId: r.user_id,
-              name: `${r.first_name} ${r.last_name}`,
-              response: r.response,
-              respondedAt: r.responded_at,
-              snoozeUntil: r.snooze_until,
-              snoozeCount: r.snooze_count,
-            })),
-        })),
-      });
-    }
-
-    const mine = new Map(receipts.filter((r) => r.user_id === me.id).map((r) => [r.broadcast_id, r]));
+      .bind(access.event.team_id, access.event.id, me.id)
+      .all<{ id: string; body: string; sent_at: string; sent_by: string; deleted_at: string | null; name: string; role: string | null }>();
+    const messages = results.map((m) => ({
+      id: m.id,
+      body: m.deleted_at ? null : m.body,
+      removed: !!m.deleted_at,
+      sentAt: m.sent_at,
+      sender: { userId: m.sent_by, name: m.name, role: ROLE_LABEL[m.role ?? ""] ?? null },
+      mine: m.sent_by === me.id,
+    }));
     return c.json({
-      canSend: false,
-      broadcasts: sent
-        .filter((b) => mine.has(b.id))
-        .map((b) => ({
-          id: b.id,
-          body: b.body,
-          sentBy: b.sent_by,
-          sentAt: b.sent_at,
-          response: mine.get(b.id)!.response,
-          snoozeUntil: mine.get(b.id)!.snooze_until,
-        })),
+      canSend: access.event.status !== "past",
+      // Team Admins can remove anyone's message (after a report, say).
+      canModerate: access.role === "approver",
+      messages,
+      // Older app versions read this list, newest first.
+      broadcasts: messages
+        .filter((m) => !m.removed)
+        .reverse()
+        .map((m) => ({ id: m.id, body: m.body, sentBy: m.sender.name, sentAt: m.sentAt, response: "acknowledged" })),
     });
   })
 
-  /** QR038 / QR039: send to everyone on the event, or to selected participants. Live events only. */
+  /**
+   * Post to the event chat: anyone on the team who can open the event, until it's over.
+   * Messages from Admins and Planners are pushed to everyone on the program and the team's
+   * Admins and Planners; Members' messages just appear in the chat.
+   */
+  .post("/:eventId/broadcasts", json(z.object({ body: z.string().trim().min(1, "Write a message.").max(1000, "Keep it under 1,000 characters.") })), async (c) => {
+    const access = await loadEvent(c, c.req.param("eventId"));
+    const { event } = access;
+    if (event.status === "past") fail(409, "This event is over, so its chat is closed.", { code: "event_past" });
+    const me = currentUser(c);
+    const { body } = c.req.valid("json");
+
+    let recipients: string[] = [];
+    if (access.canManage) {
+      const { results } = await c.env.DB.prepare(
+        `SELECT DISTINCT id FROM (
+           SELECT p.user_id AS id FROM event_participants p WHERE p.event_id = ? AND p.user_id IS NOT NULL
+           UNION
+           SELECT m.user_id AS id FROM team_memberships m WHERE m.team_id = ? AND m.status = 'active' AND m.role IN ('approver', 'admin')
+         )
+         WHERE id <> ? AND id NOT IN (SELECT user_id FROM user_blocks WHERE blocked_user_id = ?)`,
+      )
+        .bind(event.id, event.team_id, me.id, me.id)
+        .all<{ id: string }>();
+      recipients = results.map((r) => r.id);
+    }
+
+    const id = newId();
+    const now = nowIso();
+    await c.env.DB.batch([
+      c.env.DB.prepare("INSERT INTO broadcasts (id, event_id, sent_by, body, audience, sent_at) VALUES (?, ?, ?, ?, 'everyone', ?)").bind(id, event.id, me.id, body, now),
+      ...recipients.map((userId) => c.env.DB.prepare("INSERT INTO broadcast_receipts (broadcast_id, user_id, delivered_at) VALUES (?, ?, ?)").bind(id, userId, now)),
+    ]);
+    // Refreshes everyone's open chat; pushes to the recipients.
+    await liveCommand(c, event.id, "broadcast", me.id, { broadcastId: id });
+    return c.json({ broadcast: { id, recipients: recipients.length } }, 201);
+  })
+
+  /** Remove a message: its sender, or a team Admin. It shows as "Message removed". */
+  .delete("/:eventId/broadcasts/:broadcastId", async (c) => {
+    const access = await loadEvent(c, c.req.param("eventId"));
+    const me = currentUser(c);
+    const msg = await c.env.DB.prepare("SELECT sent_by FROM broadcasts WHERE id = ? AND event_id = ? AND deleted_at IS NULL")
+      .bind(c.req.param("broadcastId"), access.event.id)
+      .first<{ sent_by: string }>();
+    if (!msg) fail(404, "Message not found.");
+    if (msg.sent_by !== me.id && access.role !== "approver") fail(403, "Only the sender or a team Admin can remove this message.");
+    await c.env.DB.prepare("UPDATE broadcasts SET body = '', deleted_at = ?, deleted_by = ? WHERE id = ?").bind(nowIso(), me.id, c.req.param("broadcastId")).run();
+    await liveCommand(c, access.event.id, "replied", me.id);
+    return c.json({ removed: true });
+  })
+
+  /** Report a message: the team's Admins get an Inbox note (and a push), and Qrono gets an email. */
   .post(
-    "/:eventId/broadcasts",
-    json(
-      z.object({
-        body: z.string({ error: "Write a message." }).trim().min(1, { error: "Write a message." }).max(280, { error: "Keep it to 280 characters." }),
-        audience: z.enum(["everyone", "participants"]),
-        participantIds: z.array(z.string()).max(200).optional(),
-      }),
-    ),
+    "/:eventId/broadcasts/:broadcastId/report",
+    json(z.object({ reason: z.string().trim().max(500).optional() })),
     async (c) => {
       const access = await loadEvent(c, c.req.param("eventId"));
       const { event } = access;
-      if (!access.canManage) fail(403, "Only Admins and Planners can send broadcasts.");
-      if (event.status !== "live") fail(409, "Broadcasts can only be sent while the event is live.", { code: "event_not_live" });
       const me = currentUser(c);
-      const body = c.req.valid("json");
-
-      // Registered participants only: guests don't receive broadcasts.
-      const { results: participants } = await c.env.DB.prepare(
-        "SELECT id, user_id FROM event_participants WHERE event_id = ?",
+      const msg = await c.env.DB.prepare(
+        `SELECT b.id, b.body, b.sent_by, b.sent_at, u.first_name || ' ' || u.last_name AS name, u.email
+           FROM broadcasts b JOIN users u ON u.id = b.sent_by WHERE b.id = ? AND b.event_id = ? AND b.deleted_at IS NULL`,
       )
-        .bind(event.id)
-        .all<{ id: string; user_id: string | null }>();
+        .bind(c.req.param("broadcastId"), event.id)
+        .first<{ id: string; body: string; sent_by: string; sent_at: string; name: string; email: string }>();
+      if (!msg) fail(404, "Message not found.");
+      if (msg.sent_by === me.id) fail(400, "You can't report your own message. You can remove it instead.");
+      const { reason } = c.req.valid("json");
+      await c.env.DB.prepare("INSERT INTO message_reports (id, broadcast_id, reported_by, reason) VALUES (?, ?, ?, ?)").bind(newId(), msg.id, me.id, reason ?? null).run();
 
-      let targets = participants;
-      if (body.audience === "participants") {
-        const chosen = new Set(body.participantIds ?? []);
-        targets = participants.filter((p) => chosen.has(p.id));
-        if (chosen.size === 0 || targets.length !== chosen.size) {
-          fail(400, "Please check the highlighted fields.", { fields: { participantIds: "Choose people from this event." } });
-        }
-        if (targets.some((p) => !p.user_id)) {
-          fail(400, "Please check the highlighted fields.", { fields: { participantIds: "Guests don't receive broadcasts." } });
-        }
-      }
-      const recipients = [...new Set(targets.map((p) => p.user_id).filter((id): id is string => !!id && id !== me.id))];
-      if (recipients.length === 0) fail(409, "There's no one to send this to. Guests don't receive broadcasts.", { code: "no_recipients" });
-
-      const id = newId();
-      const now = nowIso();
-      await c.env.DB.batch([
-        c.env.DB.prepare("INSERT INTO broadcasts (id, event_id, sent_by, body, audience, sent_at) VALUES (?, ?, ?, ?, ?, ?)").bind(
-          id,
-          event.id,
-          me.id,
-          body.body,
-          body.audience,
-          now,
-        ),
-        ...(body.audience === "participants"
-          ? targets.map((p) => c.env.DB.prepare("INSERT INTO broadcast_targets (id, broadcast_id, participant_id) VALUES (?, ?, ?)").bind(newId(), id, p.id))
-          : []),
-        ...recipients.map((userId) =>
-          c.env.DB.prepare("INSERT INTO broadcast_receipts (broadcast_id, user_id, delivered_at) VALUES (?, ?, ?)").bind(id, userId, now),
-        ),
-      ]);
-
-      await liveCommand(c, event.id, "broadcast", me.id, { broadcastId: id });
-      return c.json({ broadcast: { id, recipients: recipients.length } }, 201);
+      const team = (await loadTeam(c.env.DB, event.team_id))!;
+      const reporter = `${me.firstName} ${me.lastName}`;
+      const snippet = msg.body.length > 120 ? `${msg.body.slice(0, 117)}…` : msg.body;
+      const { results: admins } = await c.env.DB.prepare("SELECT user_id FROM team_memberships WHERE team_id = ? AND status = 'active' AND role = 'approver'")
+        .bind(event.team_id)
+        .all<{ user_id: string }>();
+      inBackground(
+        c,
+        notifyNote(c.env, admins.map((a) => a.user_id).filter((id) => id !== me.id), {
+          kind: "message_reported",
+          teamId: event.team_id,
+          eventId: event.id,
+          title: `A message was reported in ${event.name}`,
+          body: `${reporter} reported ${msg.name}'s message: “${snippet}”. Open the chat and hold the message to remove it.`,
+        }),
+      );
+      const text = [
+        `${reporter} (${me.email}) reported a message in Qrono.`,
+        ``,
+        `Team: ${team.name} (${event.team_id})`,
+        `Event: ${event.name} (${event.id})`,
+        `From: ${msg.name} (${msg.email}), ${msg.sent_at}`,
+        `Message ${msg.id}:`,
+        msg.body,
+        ``,
+        `Reason: ${reason || "(none given)"}`,
+      ].join("\n");
+      inBackground(c, sendEmail(c.env, { to: SUPPORT_EMAIL, subject: `Reported message: ${team.name} / ${event.name}`, text, html: `<pre>${escapeHtml(text)}</pre>` }));
+      return c.json({ reported: true }, 201);
     },
   )
 

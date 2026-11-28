@@ -1,18 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { ApiError, api, type EventDetail } from "../../api";
 import { Pushdown, type PushdownMessage } from "../../components/Pushdown";
 import type { FaceTask } from "../../faces";
 import { useClock } from "../../useClock";
 import type { LiveState } from "../../useLiveEvent";
-import { BroadcastAlerts } from "./Broadcasts";
-
-interface MyBroadcast {
-  id: string;
-  body: string;
-  sentBy: string;
-  sentAt: string;
-  response?: string;
-}
+import { Chat, useChat } from "../../components/Chat";
 
 /**
  * The event page for team members taking part (not running it), once it's approved or live:
@@ -34,15 +26,9 @@ export function MemberPushdown({
   const participant = me.participant;
   const declined = participant?.response === "declined";
 
-  // Messages sent to me, newest first. Unread: not yet answered, or newer than my last look.
-  const [messages, setMessages] = useState<MyBroadcast[]>([]);
+  // The event chat. Unread: messages from others newer than my last look.
+  const { chat, reload: reloadChat } = useChat(event.id, broadcastVersion);
   const [seenAt, setSeenAt] = useState("");
-  const loadMessages = useCallback(() => {
-    api<{ broadcasts: MyBroadcast[] }>(`/events/${event.id}/broadcasts`)
-      .then((r) => setMessages(r.broadcasts.filter((b) => typeof b.response === "string").sort((a, b) => b.sentAt.localeCompare(a.sentAt))))
-      .catch(() => undefined);
-  }, [event.id]);
-  useEffect(loadMessages, [loadMessages, broadcastVersion]);
 
   const liveTasks = new Map((live.state?.tasks ?? []).map((t) => [t.id, t]));
   const names = new Map(participants.map((p) => [p.id, p.name]));
@@ -65,13 +51,11 @@ export function MemberPushdown({
     }
   }
 
-  const list: PushdownMessage[] = messages.map((m) => ({
-    id: m.id,
-    sentBy: m.sentBy,
-    sentAt: m.sentAt,
-    body: m.body,
-    unread: m.response === "none" || (!!seenAt && m.sentAt > seenAt),
-  }));
+  // Newest first, for "latest message" on Me and the unread dot.
+  const list: PushdownMessage[] = chat.messages
+    .filter((m) => !m.mine && !m.removed)
+    .reverse()
+    .map((m) => ({ id: m.id, sentBy: m.sender.name, sentAt: m.sentAt, body: m.body ?? "", unread: !!seenAt ? m.sentAt > seenAt : true }));
 
   return (
     <Pushdown
@@ -93,12 +77,11 @@ export function MemberPushdown({
         people: t.assigneeIds.map((id) => (id === participant?.id ? { name: "You", offApp: false } : { name: names.get(id) ?? "Someone", offApp: offApp.has(id) })),
       }))}
       messages={list}
+      chatPanel={<Chat eventId={event.id} chat={chat} timeZone={event.timezone} onChanged={reloadChat} />}
       onMessagesOpened={() => setSeenAt(new Date().toISOString())}
       back={{ to: "/admin", label: "Back to events" }}
       attendance={participant ? { declined, onDecline: (reason) => respond("declined", reason), onAttend: () => respond("acknowledged") } : null}
     >
-      {/* Replies to broadcasts (Acknowledge, Snooze, Done) still pop up as they arrive. */}
-      <BroadcastAlerts eventId={event.id} version={broadcastVersion} />
     </Pushdown>
   );
 }

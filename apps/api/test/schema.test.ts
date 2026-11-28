@@ -57,6 +57,7 @@ describe("schema", () => {
       "inbox_seen",
       "live_activity_tokens",
       "live_cards",
+      "message_reports",
       "notifications",
       "pinned_templates",
       "plan_notices",
@@ -71,6 +72,7 @@ describe("schema", () => {
       "team_invites",
       "team_memberships",
       "teams",
+      "user_blocks",
       "users",
     ]);
   });
