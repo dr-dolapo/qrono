@@ -238,7 +238,7 @@ export function PushdownScreen({
           ) : null}
         </View>
         {delayMinutes > 0 ? (
-          <Fold open={expand}>
+          <Fold open={expand} height={BADGE_FOLD}>
             <Text style={[styles.delayed, { color: tone.fg, marginTop: 14 }]} accessibilityLabel={`Start delayed ${delayMinutes} minutes`}>
               DELAYED {delayMinutes} MIN
             </Text>
@@ -246,7 +246,7 @@ export function PushdownScreen({
         ) : null}
         <Countdown face={face} now={now} fg={tone.fg} sub={tone.sub} expand={expand} />
         {step || canDelay ? (
-          <Fold open={expand}>
+          <Fold open={expand} height={CONTROLS_FOLD}>
           <View style={[styles.controls, { marginTop: 14 }]}>
             {step ? (
               <View style={{ flex: 1 }}>
@@ -326,35 +326,38 @@ function RoundButton({ label, color, onPress, children }: { label: string; color
 function Countdown({ face, now, fg, sub, expand }: { face: Face; now: number; fg: string; sub: string; expand: Animated.Value }) {
   const big = formatFace(face, now);
   const size = big.length <= 5 ? 96 : big.length <= 6 ? 84 : big.length <= 9 ? 56 : 44;
-  // Drawn up (Messages tab): a smaller countdown.
-  const fontSize = expand.interpolate({ inputRange: [0, 1], outputRange: [32, size] });
-  const lineHeight = expand.interpolate({ inputRange: [0, 1], outputRange: [36, size * 1.05] });
+  const full = Math.round(size * 1.05);
+  // Drawn up (Messages tab): the countdown is scaled down as a whole, like zooming a picture,
+  // rather than re-sized letter by letter, so it never reflows or gets cut off mid-animation.
+  const scale = expand.interpolate({ inputRange: [0, 1], outputRange: [COMPACT_COUNT / full, 1] });
   const left = face.target !== null && !face.over && face.from !== null && !face.estimated;
   return (
     <View style={[styles.count, { marginTop: 14 }]} accessible accessibilityLiveRegion="none" accessibilityLabel={`${face.caption}. ${face.estimated ? "About " : ""}${big}${left ? " left" : ""}`}>
       <Text style={[styles.caption, { color: sub }]} numberOfLines={1}>
         {face.caption}
       </Text>
-      <View style={styles.bigRow}>
-        {face.estimated && face.target !== null ? <Text style={[styles.left, { color: sub, marginLeft: 0, marginRight: 6 }]}>about</Text> : null}
-        <Animated.Text style={[styles.big, { color: fg, fontSize, lineHeight, letterSpacing: expand.interpolate({ inputRange: [0, 1], outputRange: [-1, -3] }) }]} numberOfLines={1}>
-          {/* "1 h 59 min": the units faded, so the numbers stand out. */}
-          {face.target === null
-            ? big
-            : big.split(/(\d[\d:]*)/).map((part, i) =>
-                /\d/.test(part) ? (
-                  <Text key={i}>{part}</Text>
-                ) : part ? (
-                  <Text key={i} style={{ opacity: 0.3 }}>
-                    {part}
-                  </Text>
-                ) : null,
-              )}
-        </Animated.Text>
-        {left ? <Animated.Text style={[styles.left, { color: sub, fontSize: expand.interpolate({ inputRange: [0, 1], outputRange: [14, 20] }) }]}>left</Animated.Text> : null}
-      </View>
+      <Animated.View style={{ height: expand.interpolate({ inputRange: [0, 1], outputRange: [COMPACT_COUNT, full] }), alignSelf: "stretch", alignItems: "center" }}>
+        <Animated.View style={[styles.bigRow, { height: full, transformOrigin: "50% 0%", transform: [{ scale }] }]}>
+          {face.estimated && face.target !== null ? <Text style={[styles.left, { color: sub, marginLeft: 0, marginRight: 6 }]}>about</Text> : null}
+          <Text style={[styles.big, { color: fg, fontSize: size, lineHeight: full }]} numberOfLines={1} adjustsFontSizeToFit>
+            {/* "1 h 59 min": the units faded, so the numbers stand out. */}
+            {face.target === null
+              ? big
+              : big.split(/(\d[\d:]*)/).map((part, i) =>
+                  /\d/.test(part) ? (
+                    <Text key={i}>{part}</Text>
+                  ) : part ? (
+                    <Text key={i} style={{ opacity: 0.3 }}>
+                      {part}
+                    </Text>
+                  ) : null,
+                )}
+          </Text>
+          {left ? <Text style={[styles.left, { color: sub }]}>left</Text> : null}
+        </Animated.View>
+      </Animated.View>
       {face.from !== null && face.target !== null ? (
-        <Fold open={expand}>
+        <Fold open={expand} height={BAR_FOLD}>
           <View style={[styles.bar, { backgroundColor: fg === "#ffffff" ? "rgba(255,255,255,0.22)" : "rgba(0,0,0,0.18)" }]}>
             <View style={[styles.barFill, { backgroundColor: fg, width: `${Math.round(faceProgress(face, now) * 100)}%` }]} />
           </View>
@@ -599,7 +602,7 @@ const styles = StyleSheet.create({
   rowTimeBox: { width: 62 },
   rowTime: { color: colors.muted, fontSize: 13, paddingTop: 2, ...font("600") },
   rowTimeWas: { color: "#6b7180", fontSize: 11, textDecorationLine: "line-through", ...font("500") },
-  delayed: { alignSelf: "center", fontSize: 12, letterSpacing: 0.6, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 13, overflow: "hidden", backgroundColor: "rgba(255,255,255,0.18)", ...font("800") },
+  delayed: { alignSelf: "center", height: 26, lineHeight: 20, fontSize: 12, letterSpacing: 0.6, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 13, overflow: "hidden", backgroundColor: "rgba(255,255,255,0.18)", ...font("800") },
   rail: { width: 12, alignItems: "center" },
   dot: { width: 10, height: 10, borderRadius: 5, marginTop: 5 },
   dotNow: { width: 12, height: 12, borderRadius: 6 },
@@ -626,15 +629,22 @@ const styles = StyleSheet.create({
 });
 
 
-/** Folds its content away (height and fade) as `open` goes from 1 to 0. */
-function Fold({ open, children }: { open: Animated.Value; children: React.ReactNode }) {
-  const [height, setHeight] = useState<number | null>(null);
+/**
+ * Folds its content away (height and fade) as `open` goes from 1 to 0. The height is fixed and
+ * known, never measured: measuring while folded could record a wrong height (nothing, or a thin
+ * strip), and the content then reopened to that.
+ */
+function Fold({ open, height, children }: { open: Animated.Value; height: number; children: React.ReactNode }) {
   return (
-    <Animated.View
-      style={height === null ? undefined : { height: open.interpolate({ inputRange: [0, 1], outputRange: [0, height] }), opacity: open, overflow: "hidden" }}
-      pointerEvents="box-none"
-    >
-      <View onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>{children}</View>
+    <Animated.View style={{ alignSelf: "stretch", height: open.interpolate({ inputRange: [0, 1], outputRange: [0, height] }), opacity: open, overflow: "hidden" }} pointerEvents="box-none">
+      <View style={{ height }}>{children}</View>
     </Animated.View>
   );
 }
+
+/** Heights of what folds away on the Messages tab: the badge (14 gap + 26), the controls (14 gap + 6 + 60), the progress bar (6 + 5). */
+const BADGE_FOLD = 40;
+const CONTROLS_FOLD = 80;
+const BAR_FOLD = 11;
+/** The countdown's height when drawn up. */
+const COMPACT_COUNT = 38;
