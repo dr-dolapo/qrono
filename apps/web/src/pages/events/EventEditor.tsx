@@ -57,7 +57,7 @@ export function EventEditor() {
   const broadcastSignal = useBroadcastSignal();
   const liveActive = detail?.event.status === "approved" || detail?.event.status === "live";
   // Drafts are edited together: the same connection keeps everyone's screen up to date.
-  const draftTogether = detail?.event.status === "draft" && !!detail?.permissions.canManage;
+  const draftTogether = (detail?.event.status === "draft" || detail?.event.status === "review") && !!detail?.permissions.canManage;
   const { user } = useAuth();
   const [editors, setEditors] = useState<{ userId: string; name: string; taskId: string | null }[]>([]);
   const live = useLiveEvent(eventId, liveActive || draftTogether, (msg) => {
@@ -232,7 +232,7 @@ export function EventEditor() {
         <Tabs.Panel value="agenda" className="tab-panel">
           {draftTogether && others.length > 0 && (
             <p className="editing-together" role="status">
-              {others.map((o) => o.name).join(", ")} {others.length === 1 ? "is" : "are"} also editing this draft. Changes show up for everyone as they're made.
+              {others.map((o) => o.name).join(", ")} {others.length === 1 ? "is" : "are"} also editing this program. Changes show up for everyone as they're made.
             </p>
           )}
           <AgendaSection

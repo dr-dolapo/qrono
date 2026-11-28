@@ -1,3 +1,4 @@
+import { notifyNote } from "../src/inbox";
 import { guestLinkExpiry } from "../src/live/engine";
 import { beforeEach, describe, expect, it } from "vitest";
 import { NOTIFY_DELAY_MS } from "../src/live/changes";
@@ -36,7 +37,11 @@ async function member(first: string, email: string) {
   return { browser, userId, participant };
 }
 
-const hooks = () => ({ appOrigin: ORIGIN, send: (e: Parameters<typeof sendEmail>[1]) => sendEmail(t.env, e) });
+const hooks = () => ({
+  appOrigin: ORIGIN,
+  send: (e: Parameters<typeof sendEmail>[1]) => sendEmail(t.env, e),
+  note: (userIds: string[], note: Parameters<typeof notifyNote>[2]) => notifyNote(t.env, userIds, note),
+});
 const notifyAt = () => {
   const row = t.sqlite.prepare("SELECT notify_after FROM events WHERE id = ?").get(eventId) as { notify_after: string | null };
   return row.notify_after ? Date.parse(row.notify_after) : null;
@@ -154,13 +159,17 @@ describe("editing an approved event", () => {
     expect(res.json.code).toBe("link_replaced");
   });
 
-  it("changes during review aren't possible, so nothing is queued", async () => {
+  it("changes during review go straight to the approvers' screens; nobody is emailed or queued", async () => {
     // (approved here; move a fresh draft into review to check)
     const draft = (await ada.post(`/api/teams/${teamId}/events`, { name: "Other", startAt: START, endAt: END, timezone: "UTC" })).json.event.id;
     const adaId = (await ada.get("/api/auth/me")).json.user.id;
     await ada.post(`/api/events/${draft}/tasks`, { title: "X", durationMinutes: 5, who: [{ userId: adaId }] });
     await ada.post(`/api/events/${draft}/submit`, { approverIds: [adaId] });
-    expect((await ada.post(`/api/events/${draft}/tasks`, { title: "Y", durationMinutes: 5 })).json.code).toBe("event_in_review");
+    const before = t.emails.length;
+    expect((await ada.post(`/api/events/${draft}/tasks`, { title: "Y", durationMinutes: 5 })).status).toBe(201);
+    expect(t.sqlite.prepare("SELECT notify_after FROM events WHERE id = ?").get(draft)).toEqual({ notify_after: null });
+    await quietPeriodPasses();
+    expect(t.emails.length).toBe(before);
   });
 });
 
@@ -178,14 +187,16 @@ describe("editing a live event", () => {
     expect((await ada.request("PATCH", `/api/events/${eventId}`, { startAt: "2030-06-01T08:00:00.000Z" })).status).toBe(409);
   });
 
-  it("can extend the current task and add tasks, and people are notified", async () => {
+  it("can extend the current task and add tasks; nobody is emailed, and members whose part moved get a push", async () => {
     const res = await ada.request("PATCH", `/api/events/${eventId}/tasks/${opening}`, { durationMinutes: 25 });
     expect(res.status).toBe(200);
     expect((await ada.post(`/api/events/${eventId}/tasks`, { title: "Award", durationMinutes: 5, assigneeIds: [chi.participant] })).status).toBe(201);
     const before = t.emails.length;
     await quietPeriodPasses();
-    const sent = t.emails.slice(before).map((e) => e.to).sort();
-    expect(sent).toContain("chi@example.com"); // gained the award
-    expect(sent).toContain("dayo@example.com"); // Close moved later
+    expect(t.emails.slice(before)).toEqual([]);
+    const noted = t.sqlite
+      .prepare("SELECT u.email FROM inbox_notes n JOIN users u ON u.id = n.user_id WHERE n.event_id = ? AND n.kind = 'part_changed'")
+      .all(eventId) as { email: string }[];
+    expect(noted.map((n) => n.email)).toContain("dayo@example.com"); // Close moved later
   });
 });

@@ -219,8 +219,11 @@ export async function flushChanges(db: D1Database, eventId: string, now: number,
   }
 
   await writeBaseline(db, eventId, now);
-  // People without an email (not on Qrono) aren't emailed.
-  for (const e of emails) if (e.to) await hooks.send(e).catch((err) => console.error("Change notice failed", err));
+  // People without an email (not on Qrono) aren't emailed. While the event is live, nobody is:
+  // screens update straight away and the push below tells anyone whose part moved.
+  if (event.status !== "live") {
+    for (const e of emails) if (e.to) await hooks.send(e).catch((err) => console.error("Change notice failed", err));
+  }
   if (hooks.note) {
     const base = { teamId: event.team_id, eventId: event.id };
     await hooks

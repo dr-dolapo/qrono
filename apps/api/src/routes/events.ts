@@ -454,8 +454,8 @@ function requireLengthOnPublished(event: EventRow): void {
  * email the people affected 2 minutes after the last change (batched).
  */
 async function afterPlanEdit(c: Ctx, event: EventRow): Promise<void> {
-  // A draft: refresh the other editors' screens (joint editing). Nobody else is told.
-  if (event.status === "draft") {
+  // A draft or a program in review: refresh the other editors' and approvers' screens. Nobody else is told.
+  if (event.status === "draft" || event.status === "review") {
     const me = c.get("user");
     const room = c.env.LIVE_EVENT.get(c.env.LIVE_EVENT.idFromName(event.id));
     const notice = room.fetch("https://live/plan-edited", {

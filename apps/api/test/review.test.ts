@@ -57,14 +57,18 @@ const taskId = async (title: string) =>
   (await bola.get(`/api/events/${eventId}`)).json.tasks.find((x: { title: string }) => x.title === title).id as string;
 
 describe("sending for review (QR011)", () => {
-  it("moves the draft to review, locks it, and emails the chosen Admins", async () => {
+  it("moves the draft to review (still editable) and emails the chosen Admins", async () => {
     const res = await submit();
     expect(res.status).toBe(200);
     expect(res.json.event.status).toBe("review");
     expect(res.json.approvers).toEqual([{ userId: adaId, name: "Ada Test", approvedAt: null }]);
-    expect(res.json.permissions).toMatchObject({ canEdit: false, canWithdraw: true });
+    expect(res.json.permissions).toMatchObject({ canEdit: true, canWithdraw: true });
     expect(emailsTo("ada@example.com").at(-1)).toMatchObject({ subject: "Please review: AGM" });
-    expect((await bola.post(`/api/events/${eventId}/tasks`, { title: "X", durationMinutes: 5 })).status).toBe(409);
+    expect((await bola.post(`/api/events/${eventId}/tasks`, { title: "X", durationMinutes: 5 })).status).toBe(201);
+    // ...but it can't be approved until that new item has a length and someone to run it.
+    const approve = await ada.post(`/api/events/${eventId}/approve`);
+    expect(approve.status).toBe(409);
+    expect(approve.json.code).toBe("agenda_incomplete");
   });
 
   it("requires at least one Admin from the team", async () => {

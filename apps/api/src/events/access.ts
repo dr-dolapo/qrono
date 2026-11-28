@@ -55,16 +55,14 @@ export async function loadEvent(c: Context<AppEnv>, eventId: string): Promise<Ev
 }
 
 /**
- * For changes to the plan (QR020): Admins/Planners only. Drafts, approved and
- * live events can be edited; changes to approved/live events are sent to the
- * people affected. While in review the plan is locked; past events are final.
+ * For changes to the plan (QR020): Admins/Planners only. Drafts, programs in
+ * review (the approver approves what's there), approved and live events can be
+ * edited; changes to approved/live events reach the people affected. Past
+ * events are final.
  */
 export async function loadEditableEvent(c: Context<AppEnv>, eventId: string): Promise<EventAccess> {
   const access = await loadEvent(c, eventId);
   if (!access.canManage) fail(403, "Only Admins and Planners can edit events.");
-  if (access.event.status === "review") {
-    fail(409, "This event is in review, so its plan is locked. Move it back to draft to change it.", { code: "event_in_review" });
-  }
   if (access.event.status === "past") fail(409, "This event has ended, so it can't be changed.", { code: "event_past" });
   return access;
 }

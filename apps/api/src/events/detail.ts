@@ -183,7 +183,7 @@ export async function eventDetail(c: Context<AppEnv>, access: EventAccess) {
       submittedBy,
     },
     permissions: {
-      canEdit: access.canManage && (event.status === "draft" || event.status === "approved" || event.status === "live"),
+      canEdit: access.canManage && event.status !== "past",
       canManage: access.canManage,
       // Drafts, and past events (to take them off everyone's list).
       canDelete: access.canManage && (event.status === "draft" || event.status === "past"),
