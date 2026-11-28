@@ -278,7 +278,12 @@ function Countdown({ face, now }: { face: Face; now: number }) {
       <p className="pd-caption">{face.caption}</p>
       <p className={clsx("pd-big", big.length > 6 && "pd-big-long", face.target === null && "pd-big-text")} aria-hidden="true">
         {face.estimated && face.target !== null && <span className="pd-unit pd-about">about</span>}
-        <span>{big}</span>
+        <span>
+          {/* "1 h 59 min": the units faded so the numbers stand out. */}
+          {face.target === null
+            ? big
+            : big.split(/(\d[\d:]*)/).map((part, i) => (/\d/.test(part) ? <span key={i}>{part}</span> : part ? <span key={i} className="pd-faded-unit">{part}</span> : null))}
+        </span>
         {left && <span className="pd-unit">left</span>}
       </p>
       {face.from !== null && face.target !== null && (

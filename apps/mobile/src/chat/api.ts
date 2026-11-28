@@ -8,6 +8,8 @@ export interface ChatMessage {
   sentAt: string;
   sender: { userId: string; name: string; role: "Admin" | "Planner" | null };
   mine: boolean;
+  /** Mine, still on its way to the server ("sending"), or it didn't get there ("failed"). */
+  local?: "sending" | "failed";
 }
 
 export interface Chat {

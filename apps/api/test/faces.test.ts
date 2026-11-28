@@ -71,6 +71,8 @@ describe("pushdown faces", () => {
 
   it("writes long waits in words", () => {
     expect(formatWait(min(60 * 5 + 20))).toBe("5 h 20 min");
+    expect(formatWait(min(120))).toBe("2 h 00 min");
+    expect(formatWait(min(65))).toBe("1 h 05 min");
     expect(formatWait(min(60 * 72))).toBe("3 days");
     expect(formatWait(min(4) + 9_000)).toBe("04:09");
   });
