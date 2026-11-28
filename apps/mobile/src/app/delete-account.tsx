@@ -1,8 +1,9 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../auth/AuthProvider";
+import { useKeyboardHeight } from "../lib/keyboard";
 import { ApiError, api } from "../lib/api";
 import { colors, font, radius, space } from "../theme";
 
@@ -12,6 +13,7 @@ import { colors, font, radius, space } from "../theme";
  */
 export default function DeleteAccount() {
   const { user, logOut } = useAuth();
+  const keyboard = useKeyboardHeight();
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -39,8 +41,12 @@ export default function DeleteAccount() {
 
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <View style={{ flex: 1 }}>
+        <ScrollView
+          contentContainerStyle={[styles.content, Platform.OS === "android" && keyboard ? { paddingBottom: keyboard + 24 } : null]}
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
+        >
           <Pressable onPress={() => router.back()} hitSlop={10} style={styles.back} accessibilityRole="button" accessibilityLabel="Back to Profile">
             <Text style={styles.backText}>‹ Profile</Text>
           </Pressable>
@@ -92,7 +98,7 @@ export default function DeleteAccount() {
           </Pressable>
           <Text style={styles.note}>Questions? Email support@qrono.co.uk.</Text>
         </ScrollView>
-      </KeyboardAvoidingView>
+      </View>
     </SafeAreaView>
   );
 }

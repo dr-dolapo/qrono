@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { TextField } from "../components/TextField";
 import type { EventDetail } from "../events/types";
+import { useKeyboardHeight } from "../lib/keyboard";
 import { fromZoned, toZoned } from "../lib/time";
 import { colors, font } from "../theme";
 import { WhenPicker } from "./WhenPicker";
@@ -22,6 +23,9 @@ export function DetailsSheet({
   onDelete(): Promise<void>;
 }) {
   const insets = useSafeAreaInsets();
+  // Above the keyboard, and never under the status bar.
+  const keyboard = useKeyboardHeight();
+  const { height } = useWindowDimensions();
   const tz = data.event.timezone;
   const [name, setName] = useState(data.event.name);
   const [when, setWhen] = useState(() => toZoned(data.event.startAt, tz));
@@ -53,8 +57,8 @@ export function DetailsSheet({
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.scrim}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
-        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} pointerEvents="box-none">
-          <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
+        <View style={{ marginBottom: keyboard }} pointerEvents="box-none">
+          <View style={[styles.sheet, { paddingBottom: keyboard ? 12 : insets.bottom + 16, maxHeight: height - insets.top - 24 - keyboard }]}>
             <View style={styles.handle} />
             <View style={styles.top}>
               <Text style={styles.title} accessibilityRole="header">
@@ -86,7 +90,7 @@ export function DetailsSheet({
               </Pressable>
             </ScrollView>
           </View>
-        </KeyboardAvoidingView>
+        </View>
       </View>
     </Modal>
   );
@@ -94,7 +98,7 @@ export function DetailsSheet({
 
 const styles = StyleSheet.create({
   scrim: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "flex-end" },
-  sheet: { backgroundColor: "#101116", borderTopLeftRadius: 24, borderTopRightRadius: 24, borderTopWidth: 1, borderColor: "#2f3240", paddingHorizontal: 20, paddingTop: 10, gap: 14, maxHeight: "92%" },
+  sheet: { backgroundColor: "#101116", borderTopLeftRadius: 24, borderTopRightRadius: 24, borderTopWidth: 1, borderColor: "#2f3240", paddingHorizontal: 20, paddingTop: 10, gap: 14 },
   handle: { alignSelf: "center", width: 40, height: 5, borderRadius: 3, backgroundColor: "#3a3f4c" },
   top: { flexDirection: "row", alignItems: "center" },
   title: { flex: 1, color: colors.text, fontSize: 20, ...font("800") },

@@ -5,7 +5,6 @@ import {
   Animated,
   Easing,
   LayoutAnimation,
-  KeyboardAvoidingView,
   PanResponder,
   Platform,
   Pressable,
@@ -17,6 +16,7 @@ import {
   Vibration,
   View,
   type GestureResponderEvent,
+  type ScrollViewInstance,
   type TextInputInstance,
   type PanResponderGestureState,
 } from "react-native";
@@ -29,6 +29,7 @@ import { useOnline } from "../lib/connectivity";
 import { formatDuration, formatTime, toZoned } from "../lib/time";
 import { useLiveEvent, type Editor } from "../live/useLiveEvent";
 import { ApprovalPanel } from "../events/ApprovalPanel";
+import { useKeyboardHeight } from "../lib/keyboard";
 import { colors, font } from "../theme";
 import { DetailsSheet } from "./DetailsSheet";
 import { ItemSheet, whoBody, type ItemChanges } from "./ItemSheet";
@@ -88,6 +89,13 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
   );
 
   // ── Quick add ──
+  const keyboard = useKeyboardHeight();
+  const list = useRef<ScrollViewInstance>(null);
+  // While adding items, keep the newest in view just above the add bar.
+  const follow = useRef(false);
+  useEffect(() => {
+    if (keyboard) list.current?.scrollToEnd({ animated: true });
+  }, [keyboard]);
   const [draft, setDraft] = useState("");
   const input = useRef<TextInputInstance>(null);
   // New items show in the list the moment return is pressed, and save in the background, one
@@ -117,6 +125,8 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
     // A light tick, so it feels accepted. (Android only: iPhones can only do a long buzz without the haptics library.)
     if (Platform.OS === "android") Vibration.vibrate(12);
     LayoutAnimation.configureNext(ARRIVE);
+    follow.current = true;
+    setTimeout(() => (follow.current = false), 1500);
     setPending((list) => [...list, ...items]);
     items.forEach(enqueue);
   }
@@ -304,8 +314,18 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
         </Pressable>
       </View>
 
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
-        <ScrollView scrollEnabled={!drag} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24 }}>
+      {/* The list scrolls; "Add an item" is docked at the bottom and rides up with the keyboard
+          (like a chat composer), so it can never end up hidden behind it. */}
+      <View style={{ flex: 1 }}>
+        <ScrollView
+          ref={list}
+          scrollEnabled={!drag}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16 }}
+          onContentSizeChange={() => {
+            if (follow.current) list.current?.scrollToEnd({ animated: true });
+          }}
+        >
           {error ? (
             <Text style={styles.error} accessibilityRole="alert">
               {error}
@@ -384,35 +404,39 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
             <PendingRow key={p.key} item={p} onRetry={() => retry(p)} onDiscard={() => discard(p)} />
           ))}
 
-          <View style={[styles.add, !online && { opacity: 0.5 }]}>
-            <Text style={styles.plus}>+</Text>
-            <TextInput
-              ref={input}
-              value={draft}
-              onChangeText={onDraftChange}
-              editable={online}
-              placeholder={online ? "Add an item" : "Connect to add items"}
-              placeholderTextColor="#6b7180"
-              selectionColor={colors.accent}
-              style={styles.addInput}
-              returnKeyType="next"
-              blurOnSubmit={false}
-              onSubmitEditing={() => {
-                const title = draft;
-                setDraft("");
-                addTitles([title]);
-                input.current?.focus();
-              }}
-              accessibilityLabel="Add an item"
-              maxLength={120}
-            />
-            {draft ? null : <Text style={styles.addHint}>return adds the next</Text>}
-          </View>
           <Text style={styles.tip}>Tip: paste a list, and each line becomes an item.</Text>
           <GuestKey show={data.participants.some((p) => p.kind === "guest")} />
         </ScrollView>
 
-        <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
+        <View style={[styles.dock, keyboard ? { paddingBottom: keyboard + 8 } : null]}>
+          <View style={[styles.add, !online && { opacity: 0.5 }]}>
+              <Text style={styles.plus}>+</Text>
+              <TextInput
+                ref={input}
+                value={draft}
+                onChangeText={onDraftChange}
+                editable={online}
+                placeholder={online ? "Add an item" : "Connect to add items"}
+                placeholderTextColor="#6b7180"
+                selectionColor={colors.accent}
+                style={styles.addInput}
+                returnKeyType="next"
+                blurOnSubmit={false}
+                onSubmitEditing={() => {
+                  const title = draft;
+                  setDraft("");
+                  addTitles([title]);
+                  input.current?.focus();
+                }}
+                accessibilityLabel="Add an item"
+                maxLength={120}
+              />
+              {draft ? null : <Text style={styles.addHint}>return adds the next</Text>}
+          </View>
+        </View>
+
+        {/* Steps aside while typing, for more room; back when the keyboard closes. */}
+        <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }, keyboard ? { display: "none" } : null]}>
           <Text style={styles.status}>{status}</Text>
           {inReview ? <ApprovalPanel data={data} onApproved={onUpdated} /> : null}
           {canSend ? (
@@ -427,7 +451,7 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
             </Pressable>
           ) : null}
         </View>
-      </KeyboardAvoidingView>
+      </View>
 
       {removing ? (
         <DeleteToast key={removing.id} title={removing.title} bottom={insets.bottom + 110} onUndo={undoRemove} onDone={() => commitRef.current()} />
@@ -611,8 +635,8 @@ UIManager.setLayoutAnimationEnabledExperimental?.(true);
  * into place ("sent"), with a faint dot while it saves, or "Didn't save" with Retry.
  */
 function PendingRow({ item, onRetry, onDiscard }: { item: Pending; onRetry(): void; onDiscard(): void }) {
-  // From the add box (just below) up into the row: the distance between their centres.
-  const lift = useRef(new Animated.Value(ROW / 2 + 10 + 26)).current;
+  // From the docked add bar (just below the list) up into the row: the distance between their centres.
+  const lift = useRef(new Animated.Value(ROW / 2 + 16 + 8 + 26)).current;
   const pulse = useRef(new Animated.Value(0.35)).current;
   useEffect(() => {
     Animated.timing(lift, { toValue: 0, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
@@ -697,7 +721,8 @@ const styles = StyleSheet.create({
   retry: { color: "#c48cff", fontSize: 13, ...font("700") },
   discard: { color: colors.muted, fontSize: 14, paddingHorizontal: 4, ...font("600") },
   missing: { color: "#c48cff", fontSize: 12, borderWidth: 1.5, borderStyle: "dashed", borderColor: "#4a3a6b", borderRadius: 10, paddingHorizontal: 7, paddingVertical: 1, ...font("600") },
-  add: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 10, height: 52, paddingHorizontal: 12, borderRadius: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  dock: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 8, backgroundColor: "#000", borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: "#1c1d24" },
+  add: { flexDirection: "row", alignItems: "center", gap: 10, height: 52, paddingHorizontal: 12, borderRadius: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   plus: { color: "#c48cff", fontSize: 22, ...font("600") },
   addInput: { flex: 1, color: colors.text, fontSize: 16, height: 52, ...font("500") },
   addHint: { color: colors.muted, fontSize: 12, ...font("400") },
