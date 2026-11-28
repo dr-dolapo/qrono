@@ -2,9 +2,10 @@ import { Stack, router } from "expo-router";
 import { useKeepAwake } from "expo-keep-awake";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AccessibilityInfo, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, Vibration, View, useWindowDimensions } from "react-native";
+import { AccessibilityInfo, Alert, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, type ScrollViewInstance, Text, Vibration, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { BroadcastModal, useBroadcasts } from "../broadcasts/BroadcastAlerts";
+import { ChatTab, Composer } from "../chat/ChatTab";
+import { useChat } from "../chat/useChat";
 import { Button } from "../components/Button";
 import { ChatIcon } from "../components/TabIcons";
 import { TextField } from "../components/TextField";
@@ -57,10 +58,11 @@ export function PushdownScreen({
   useKeepAwake();
   const insets = useSafeAreaInsets();
   const eventId = data.event.id;
-  const broadcasts = useBroadcasts(eventId);
+  const chat = useChat(eventId);
   const { state: liveState, clockOffset, connection } = useLiveEvent(eventId, (msg) => {
     if (msg.type === "plan-changed") refresh();
-    if (msg.type === "broadcast") broadcasts.incoming(msg.broadcast);
+    if (msg.type === "broadcast") chat.incoming();
+    if (msg.type === "broadcasts-changed") void chat.reload();
   });
   // The live room's last state is saved, so reopening mid-event with no connection still knows what was on.
   const liveKey = `live:${eventId}`;
@@ -122,13 +124,24 @@ export function PushdownScreen({
     lastTone.current = face.tone;
   }, [face.tone]);
 
-  // Unread: anything not yet answered, or newer than when Messages was last opened.
-  const [seenAt, setSeenAt] = useState<string>("");
-  const unread = broadcasts.history.some((b) => b.response === "none" || (seenAt && b.sentAt > seenAt));
+  // Unread: messages from others newer than when the chat was last open.
+  const unread = chat.unread;
   const open = (t: Tab) => {
     setTab(t);
-    if (t === "messages") setSeenAt(new Date().toISOString());
+    if (t === "messages") chat.markSeen();
   };
+  // While the chat is open, new messages count as seen, and it scrolls to the newest.
+  const scroller = useRef<ScrollViewInstance>(null);
+  const count = chat.chat.messages.length;
+  const { markSeen } = chat;
+  useEffect(() => {
+    if (tab !== "messages") return;
+    markSeen();
+    const t = setTimeout(() => scroller.current?.scrollToEnd({ animated: true }), 50);
+    return () => clearTimeout(t);
+  }, [tab, count, markSeen]);
+  const keyboard = useKeyboardHeight();
+  const latest = [...chat.chat.messages].reverse().find((m) => !m.mine && !m.removed);
 
   // Offline, the change shows straight away and is sent when the connection is back.
   async function respond(response: "acknowledged" | "declined", reason: string | null) {
@@ -248,16 +261,17 @@ export function PushdownScreen({
       </View>
 
       <View style={styles.sheet}>
-        <ScrollView contentContainerStyle={[styles.sheetContent, { paddingBottom: insets.bottom + 110 }]}>
+        <ScrollView ref={scroller} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.sheetContent, { paddingBottom: (tab === "messages" ? keyboard + 190 : 110) + insets.bottom }]}>
           {tab === "me" ? (
-            <MeTab starts={starts} tasks={input.tasks} mine={mine} tz={tz} input={input} latest={broadcasts.history[0] ?? null} onOpenMessages={() => open("messages")} />
+            <MeTab starts={starts} tasks={input.tasks} mine={mine} tz={tz} input={input} latest={latest ? { body: latest.body ?? "", sentBy: latest.sender.name, sentAt: latest.sentAt } : null} onOpenMessages={() => open("messages")} />
           ) : tab === "all" ? (
             <AllTab starts={starts} delayMs={delayMs} data={data} tasks={input.tasks} mine={mine} participantId={participant?.id ?? null} tz={tz} current={input.currentTaskId} over={all.over} />
           ) : (
-            <MessagesTab items={broadcasts.history} tz={tz} />
+            <ChatTab eventId={eventId} chat={chat.chat} tz={tz} onChanged={() => void chat.reload()} />
           )}
         </ScrollView>
-        <Switcher tab={tab} hasMe={!!me} unread={unread && tab !== "messages"} onChange={open} bottom={insets.bottom + 12} />
+        {tab === "messages" && chat.chat.canSend ? <Composer bottom={keyboard ? keyboard + 8 : insets.bottom + 80} onSend={chat.send} /> : null}
+        {keyboard ? null : <Switcher tab={tab} hasMe={!!me} unread={unread && tab !== "messages"} onChange={open} bottom={insets.bottom + 12} />}
       </View>
 
       {playing && mouth ? (
@@ -265,7 +279,6 @@ export function PushdownScreen({
       ) : null}
       {undoFor ? <UndoToast key={undoFor} title={undoFor} bottom={insets.bottom + 76} onUndo={() => run("undo")} onDone={clearUndo} /> : null}
       {canDelay ? <DelaySheet visible={delaying} data={data} now={now} onClose={() => setDelaying(false)} onDelayed={onUpdated} /> : null}
-      <BroadcastModal broadcast={broadcasts.current} waiting={broadcasts.waiting} timezone={tz} onReply={broadcasts.reply} />
       <Menu
         visible={menu}
         top={insets.top + 60}
@@ -465,32 +478,6 @@ function AllTab(props: {
   );
 }
 
-function MessagesTab({ items, tz }: { items: { id: string; body: string; sentBy: string; sentAt: string; response: string }[]; tz: string }) {
-  if (items.length === 0) {
-    return (
-      <View style={styles.stack}>
-        <Text style={styles.label}>Messages</Text>
-        <Text style={styles.muted}>Messages from the planners will show here.</Text>
-      </View>
-    );
-  }
-  return (
-    <View style={styles.stack}>
-      <Text style={styles.label}>Messages</Text>
-      {items.map((b) => (
-        <View key={b.id} style={styles.message}>
-          <View style={styles.messageHead}>
-            <Text style={[styles.cardTitle, { flex: 1, fontSize: 14 }]}>{b.sentBy}</Text>
-            {b.response === "none" ? <View style={styles.unreadInline} /> : null}
-            <Text style={styles.muted}>{formatTime(b.sentAt, tz)}</Text>
-          </View>
-          <Text style={styles.messageBody}>{b.body}</Text>
-        </View>
-      ))}
-    </View>
-  );
-}
-
 function Menu(props: { visible: boolean; top: number; declined: boolean; attending: boolean; onEnd: (() => void) | null; onClose(): void; onDecline(): void; onAttend(): void }) {
   return (
     <Modal visible={props.visible} transparent animationType="fade" onRequestClose={props.onClose}>
@@ -609,3 +596,17 @@ const styles = StyleSheet.create({
   declineCard: { backgroundColor: "#101116", borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, paddingBottom: 40, gap: 12 },
   declineTitle: { color: colors.text, fontSize: 20, ...font("800") },
 });
+
+/** The on-screen keyboard's height (0 when hidden), so the chat's message bar sits above it. */
+function useKeyboardHeight(): number {
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    const show = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", (e) => setHeight(e.endCoordinates.height));
+    const hide = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", () => setHeight(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  return height;
+}

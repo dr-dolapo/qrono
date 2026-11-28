@@ -125,7 +125,8 @@ export class LiveEvent extends DurableObject<Env> {
           .catch((err) => console.error("Live card sync failed", err)),
       );
     }
-    if (result.broadcastsChanged) send(this.ctx.getWebSockets("manager"), JSON.stringify({ type: "broadcasts-changed" }));
+    // Everyone in the room: the chat is shared by the whole team.
+    if (result.broadcastsChanged) send(this.ctx.getWebSockets(), JSON.stringify({ type: "broadcasts-changed" }));
     if (result.planChanged) send(this.ctx.getWebSockets(), JSON.stringify({ type: "plan-changed" }));
   }
 

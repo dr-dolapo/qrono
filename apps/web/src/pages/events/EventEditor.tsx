@@ -12,7 +12,7 @@ import { StatCard } from "../../components/StatCard";
 import { formatClockLength, formatLongDate, formatTime, formatWhenWithZone } from "../../time";
 import { useLiveEvent } from "../../useLiveEvent";
 import { AgendaSection } from "./AgendaSection";
-import { BroadcastAlerts, BroadcastPanel, useBroadcastSignal } from "./Broadcasts";
+import { Chat, useBroadcastSignal, useChat } from "../../components/Chat";
 import { EventDetailsForm } from "./EventDetailsForm";
 import { LiveNow } from "./LiveNow";
 import { MyPart } from "./MyPart";
@@ -107,7 +107,8 @@ export function EventEditor() {
   const withEmail = participants.filter((p) => p.email).length;
   const confirmed = participants.filter((p) => p.response === "acknowledged").length;
   const published = event.status === "approved" || event.status === "live" || event.status === "past";
-  const showBroadcasts = (event.status === "approved" || event.status === "live") && permissions.canManage;
+  // The event chat, once the program is out (approved, live, and read-only afterwards).
+  const showBroadcasts = (event.status === "approved" || event.status === "live" || event.status === "past") && permissions.canManage;
   const showSummary = permissions.canEdit || permissions.canManage;
 
   const rail = <StatusRail detail={detail} mutate={mutate} onEditDetails={() => setEditingDetails(true)} />;
@@ -178,7 +179,6 @@ export function EventEditor() {
         </header>
       )}
 
-      {event.status === "live" && detail.me.participant && <BroadcastAlerts eventId={event.id} version={broadcastSignal.version} />}
       <LiveNow detail={detail} live={live} onStatusChange={load} />
       <MyPart detail={detail} mutate={mutate} />
 
@@ -224,7 +224,7 @@ export function EventEditor() {
           </Tabs.Tab>
           {showBroadcasts && (
             <Tabs.Tab value="broadcasts" className="tab">
-              Broadcasts
+              Chat
             </Tabs.Tab>
           )}
           <Tabs.Indicator className="tab-indicator" />
@@ -249,10 +249,15 @@ export function EventEditor() {
         </Tabs.Panel>
         {showBroadcasts && (
           <Tabs.Panel value="broadcasts" className="tab-panel">
-            <BroadcastPanel detail={detail} version={broadcastSignal.version} />
+            <EventChat eventId={event.id} timeZone={event.timezone} version={broadcastSignal.version} />
           </Tabs.Panel>
         )}
       </Tabs.Root>
     </AppShell>
   );
+}
+
+function EventChat({ eventId, timeZone, version }: { eventId: string; timeZone: string; version: number }) {
+  const { chat, reload } = useChat(eventId, version);
+  return <Chat eventId={eventId} chat={chat} timeZone={timeZone} onChanged={reload} />;
 }

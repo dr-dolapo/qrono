@@ -31,7 +31,8 @@ export interface EventAccess {
 /**
  * Loads an event the signed-in user may see:
  *  - Admins and Planners of its team see every event.
- *  - Members see events they're a participant in (PRD §6.1).
+ *  - Members see events they're a participant in, and the team's approved, live and past
+ *    events (to follow along and use the event chat). Drafts and reviews stay with the planners.
  * Anyone else gets 404, so event IDs can't be probed.
  */
 export async function loadEvent(c: Context<AppEnv>, eventId: string): Promise<EventAccess> {
@@ -50,7 +51,8 @@ export async function loadEvent(c: Context<AppEnv>, eventId: string): Promise<Ev
 
   if (!row) fail(404, "Event not found.");
   const canManage = MANAGERS.includes(row.my_role);
-  if (!canManage && !row.is_participant) fail(404, "Event not found.");
+  const open = row.status === "approved" || row.status === "live" || row.status === "past";
+  if (!canManage && !row.is_participant && !open) fail(404, "Event not found.");
 
   const { my_role, is_participant: _p, ...event } = row;
   return { event, role: my_role, canManage };

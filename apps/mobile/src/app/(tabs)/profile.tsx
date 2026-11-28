@@ -1,6 +1,6 @@
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import * as Updates from "expo-updates";
 import * as WebBrowser from "expo-web-browser";
 import { useCallback, useEffect, useState } from "react";
@@ -8,6 +8,7 @@ import { ActivityIndicator, Alert, AppState, Linking, Pressable, ScrollView, Sty
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LiveUpdates } from "../../../modules/qrono-live-updates/src";
 import { useAuth } from "../../auth/AuthProvider";
+import { loadBlocked, unblockPerson } from "../../chat/api";
 import { Button } from "../../components/Button";
 import { ApiError, api } from "../../lib/api";
 import { colors, font, radius, space } from "../../theme";
@@ -128,6 +129,9 @@ export default function Profile() {
         <Text style={styles.section}>Notifications</Text>
         <PushStatus />
 
+        <Text style={styles.section}>Blocked people</Text>
+        <BlockedPeople />
+
         <Text style={styles.section}>App</Text>
         <AppInfo />
 
@@ -199,6 +203,40 @@ function NameEditor() {
         <Button label="Cancel" variant="link" onPress={() => setEditing(false)} />
         <Button label={saving ? "Saving…" : "Save"} onPress={save} disabled={saving || !first.trim() || !last.trim()} />
       </View>
+    </View>
+  );
+}
+
+/** People I've blocked in event chats: their messages are hidden for me. Unblock here. */
+function BlockedPeople() {
+  const [blocked, setBlocked] = useState<{ userId: string; name: string }[] | null>(null);
+  const load = useCallback(() => {
+    loadBlocked()
+      .then((r) => setBlocked(r.blocked))
+      .catch(() => setBlocked((b) => b ?? []));
+  }, []);
+  useFocusEffect(load);
+  if (!blocked) return null;
+  if (blocked.length === 0) return <Text style={styles.muted}>Nobody. Hold a message in an event chat to block its sender.</Text>;
+  return (
+    <View style={{ gap: 4 }}>
+      {blocked.map((b) => (
+        <View key={b.userId} style={[styles.row, { minHeight: 44, justifyContent: "space-between" }]}>
+          <Text style={{ color: colors.text, fontSize: 16, flex: 1, ...font("500") }}>{b.name}</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Unblock ${b.name}`}
+            hitSlop={8}
+            onPress={() =>
+              void unblockPerson(b.userId)
+                .then(load)
+                .catch(() => Alert.alert("Couldn't unblock", "Check your connection and try again."))
+            }
+          >
+            <Text style={styles.link}>Unblock</Text>
+          </Pressable>
+        </View>
+      ))}
     </View>
   );
 }

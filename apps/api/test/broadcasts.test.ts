@@ -52,45 +52,90 @@ beforeEach(async () => {
 const goLive = () => ada.post(`/api/events/${eventId}/live/start`);
 const send = (body: object) => ada.post(`/api/events/${eventId}/broadcasts`, body);
 
-describe("sending broadcasts (QR038, QR039)", () => {
-  it("only while the event is live", async () => {
-    const res = await send({ body: "Doors open", audience: "everyone" });
-    expect(res.status).toBe(409);
-    expect(res.json.code).toBe("event_not_live");
+describe("the event chat", () => {
+  it("anyone on the team can post, before and during the event; it closes when the event is over", async () => {
+    expect((await chi.browser.post(`/api/events/${eventId}/broadcasts`, { body: "Running 5 minutes late" })).status).toBe(201);
+    expect((await send({ body: "No worries" })).status).toBe(201);
+    const list = (await dayo.browser.get(`/api/events/${eventId}/broadcasts`)).json;
+    expect(list.canSend).toBe(true);
+    expect(list.messages.map((m: { body: string; sender: { name: string; role: string | null } }) => [m.sender.name, m.sender.role, m.body])).toEqual([
+      ["Chi Test", null, "Running 5 minutes late"],
+      ["Ada Test", "Admin", "No worries"],
+    ]);
+    await goLive();
+    await ada.post(`/api/events/${eventId}/live/end`);
+    expect((await chi.browser.post(`/api/events/${eventId}/broadcasts`, { body: "Thanks all" })).status).toBe(409);
   });
 
-  it("only by Admins and Planners", async () => {
-    await goLive();
-    expect((await chi.browser.post(`/api/events/${eventId}/broadcasts`, { body: "Hi", audience: "everyone" })).status).toBe(403);
+  it("Members not on the program can open the event and its chat; drafts stay hidden", async () => {
+    const teamId = (await ada.get(`/api/events/${eventId}`)).json.event.teamId;
+    await ada.post(`/api/teams/${teamId}/invites`, { email: "eze@example.com", role: "member" });
+    const invite = t.emails.at(-1)!.text.match(/\/invite\/([A-Za-z0-9_-]+)/)![1];
+    const eze = await person("Eze", "eze@example.com");
+    await eze.post(`/api/invites/${invite}/accept`);
+    expect((await eze.get(`/api/events/${eventId}`)).status).toBe(200);
+    expect((await eze.post(`/api/events/${eventId}/broadcasts`, { body: "Can I help with chairs?" })).status).toBe(201);
+    expect((await eze.get("/api/me/events")).json.events.map((e: { id: string }) => e.id)).toEqual([eventId]);
+    const draft = (await ada.post(`/api/teams/${teamId}/events`, { name: "Planning", startAt: "2030-07-01T09:00:00.000Z", timezone: "UTC" })).json.event.id;
+    expect((await eze.get(`/api/events/${draft}`)).status).toBe(404);
   });
 
-  it("to everyone: every registered participant, not guests, delivered to their screens", async () => {
-    await goLive();
-    const res = await send({ body: "Speaker on in 5 minutes", audience: "everyone" });
-    expect(res.status).toBe(201);
-    expect(res.json.broadcast.recipients).toBe(2);
+  it("Admins' and Planners' messages are pushed to everyone on the program; Members' aren't pushed", async () => {
+    await send({ body: "Speaker on in 5 minutes" });
     expect(live().deliveries.map((d) => d.userId).sort()).toEqual([chi.userId, dayo.userId].sort());
-    expect(live().deliveries[0]!.message.broadcast).toMatchObject({ body: "Speaker on in 5 minutes", realert: false });
-  });
-
-  it("to selected participants only", async () => {
-    await goLive();
-    const res = await send({ body: "Chi, please come backstage", audience: "participants", participantIds: [chi.participant] });
-    expect(res.json.broadcast.recipients).toBe(1);
-    expect(live().deliveries.map((d) => d.userId)).toEqual([chi.userId]);
-    const theirs = await dayo.browser.get(`/api/events/${eventId}/broadcasts`);
-    expect(theirs.json.broadcasts).toEqual([]);
-  });
-
-  it("won't target guests or people outside the event", async () => {
-    await goLive();
-    expect((await send({ body: "Hi", audience: "participants", participantIds: [guest] })).json.fields.participantIds).toBe("Guests don't receive broadcasts.");
-    expect((await send({ body: "Hi", audience: "participants", participantIds: ["nobody"] })).json.fields.participantIds).toBe("Choose people from this event.");
+    const before = live().deliveries.length;
+    await chi.browser.post(`/api/events/${eventId}/broadcasts`, { body: "On my way" });
+    expect(live().deliveries.length).toBe(before);
   });
 
   it("keeps messages short", async () => {
-    await goLive();
-    expect((await send({ body: "x".repeat(281), audience: "everyone" })).json.fields.body).toBe("Keep it to 280 characters.");
+    expect((await send({ body: "x".repeat(1001) })).status).toBe(400);
+    expect((await send({ body: "   " })).status).toBe(400);
+  });
+
+  it("the sender or a team Admin can remove a message; others can't", async () => {
+    const id = (await chi.browser.post(`/api/events/${eventId}/broadcasts`, { body: "Oops, wrong event" })).json.broadcast.id;
+    expect((await dayo.browser.request("DELETE", `/api/events/${eventId}/broadcasts/${id}`)).status).toBe(403);
+    expect((await chi.browser.request("DELETE", `/api/events/${eventId}/broadcasts/${id}`)).status).toBe(200);
+    const id2 = (await chi.browser.post(`/api/events/${eventId}/broadcasts`, { body: "Something rude" })).json.broadcast.id;
+    expect((await ada.request("DELETE", `/api/events/${eventId}/broadcasts/${id2}`)).status).toBe(200);
+    const list = (await dayo.browser.get(`/api/events/${eventId}/broadcasts`)).json.messages;
+    expect(list.map((m: { removed: boolean; body: string | null }) => [m.removed, m.body])).toEqual([
+      [true, null],
+      [true, null],
+    ]);
+  });
+
+  it("reporting tells the team's Admins and emails Qrono", async () => {
+    const id = (await chi.browser.post(`/api/events/${eventId}/broadcasts`, { body: "Something rude" })).json.broadcast.id;
+    expect((await chi.browser.post(`/api/events/${eventId}/broadcasts/${id}/report`, {})).status).toBe(400); // not your own
+    t.emails.length = 0;
+    expect((await dayo.browser.post(`/api/events/${eventId}/broadcasts/${id}/report`, { reason: "Offensive" })).status).toBe(201);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(t.emails.map((e) => e.to)).toEqual(["support@qrono.co.uk"]);
+    expect(t.emails[0]!.text).toContain("Something rude");
+    const note = t.sqlite.prepare("SELECT kind, title FROM inbox_notes WHERE kind = 'message_reported'").all();
+    expect(note).toEqual([{ kind: "message_reported", title: "A message was reported in AGM" }]);
+  });
+
+  it("blocking hides that person's messages for me, everywhere, until I unblock them; they aren't pushed to me", async () => {
+    const teamId = (await ada.get(`/api/events/${eventId}`)).json.event.teamId;
+    await chi.browser.post(`/api/events/${eventId}/broadcasts`, { body: "Hello from Chi" });
+    expect((await dayo.browser.post("/api/me/blocks", { userId: chi.userId })).status).toBe(201);
+    expect((await dayo.browser.post("/api/me/blocks", { userId: dayo.userId })).status).toBe(400);
+    expect((await dayo.browser.get(`/api/events/${eventId}/broadcasts`)).json.messages).toEqual([]);
+    expect((await ada.get(`/api/events/${eventId}/broadcasts`)).json.messages).toHaveLength(1);
+    expect((await dayo.browser.get("/api/me/blocks")).json.blocked).toEqual([{ userId: chi.userId, name: "Chi Test" }]);
+
+    // Dayo blocked Ada too: Ada's messages aren't pushed to Dayo.
+    const adaId = (await ada.get("/api/auth/me")).json.user.id;
+    await dayo.browser.post("/api/me/blocks", { userId: adaId });
+    await send({ body: "Doors open" });
+    expect(live().deliveries.map((d) => d.userId)).toEqual([chi.userId]);
+
+    await dayo.browser.request("DELETE", `/api/me/blocks/${chi.userId}`);
+    expect((await dayo.browser.get(`/api/events/${eventId}/broadcasts`)).json.messages.map((m: { body: string }) => m.body)).toEqual(["Hello from Chi"]);
+    void teamId;
   });
 });
 
@@ -98,20 +143,15 @@ describe("replies (QR041, QR042)", () => {
   let broadcastId: string;
   beforeEach(async () => {
     await goLive();
-    broadcastId = (await send({ body: "Speaker on in 5 minutes", audience: "everyone" })).json.broadcast.id;
+    broadcastId = (await send({ body: "Speaker on in 5 minutes" })).json.broadcast.id;
   });
   const reply = (who: Browser, response: string) => who.post(`/api/events/${eventId}/broadcasts/${broadcastId}/respond`, { response });
 
-  it("recipients see their broadcasts and reply", async () => {
-    const mine = await chi.browser.get(`/api/events/${eventId}/broadcasts`);
-    expect(mine.json.broadcasts).toEqual([expect.objectContaining({ body: "Speaker on in 5 minutes", sentBy: "Ada Test", response: "none" })]);
+  it("recipients can still reply (older app versions)", async () => {
     expect((await reply(chi.browser, "acknowledged")).status).toBe(200);
     expect((await reply(dayo.browser, "done")).status).toBe(200);
-
-    const admin = await ada.get(`/api/events/${eventId}/broadcasts`);
-    expect(admin.json.canSend).toBe(true);
-    const replies = Object.fromEntries(admin.json.broadcasts[0].receipts.map((r: { name: string; response: string }) => [r.name, r.response]));
-    expect(replies).toEqual({ "Chi Test": "acknowledged", "Dayo Test": "done" });
+    const mine = await chi.browser.get(`/api/events/${eventId}/broadcasts`);
+    expect(mine.json.broadcasts).toEqual([expect.objectContaining({ body: "Speaker on in 5 minutes", sentBy: "Ada Test" })]);
   });
 
   it("people who didn't receive it can't reply", async () => {
