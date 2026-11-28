@@ -1,6 +1,6 @@
 import { broadcastMessage, nextSnoozeAt, recipientIds, releaseDueSnoozes, type BroadcastMessage } from "./broadcasts";
 import { flushChanges, notifyDueAt, type NotifyHooks } from "./changes";
-import { endEvent, goLive, LiveError, nextTask, snapshot, tick, undoNext, type LiveSnapshot } from "./engine";
+import { endEvent, goLive, LiveError, nextTask, snapshot, startReminder, tick, undoNext, type LiveSnapshot } from "./engine";
 
 /**
  * - start / next / undo / end: Planner controls (undo: straight after a next).
@@ -82,6 +82,13 @@ export async function runCommand(db: D1Database, eventId: string, cmd: LiveComma
 
     // Batched change notices (2 minutes after the last edit).
     if (hooks) noticesSent = await flushChanges(db, eventId, now, hooks);
+    // Start time passed and nobody has started it: remind the Admins and Planners, once.
+    const remind = hooks?.note ? await startReminder(db, eventId, now) : null;
+    if (remind && hooks?.note) {
+      await hooks
+        .note(remind.userIds, { kind: "start_due", teamId: remind.teamId, eventId, title: `${remind.name} is due to start`, body: "Slide to start it, or delay the start." })
+        .catch((err) => console.error("Start reminder failed", err));
+    }
     const wakeNotify = await notifyDueAt(db, eventId);
 
     return {

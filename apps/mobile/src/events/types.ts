@@ -24,6 +24,8 @@ export interface EventDetail {
     name: string;
     description: string | null;
     startAt: string;
+    /** The planned start before any delay; null if it hasn't been delayed. */
+    delayedFrom?: string | null;
     endAt: string;
     timezone: string;
     status: EventStatus;

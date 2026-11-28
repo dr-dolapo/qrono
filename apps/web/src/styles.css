@@ -1192,3 +1192,21 @@ a.pd-row-main:hover strong { text-decoration: underline; }
   vertical-align: 1px;
   white-space: nowrap;
 }
+
+.command-delay {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.command-delay select {
+  height: 40px;
+  border-radius: 10px;
+  padding: 0 10px;
+}
+.command-delay-tell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+}

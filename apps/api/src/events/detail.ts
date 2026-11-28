@@ -164,6 +164,8 @@ export async function eventDetail(c: Context<AppEnv>, access: EventAccess) {
       name: event.name,
       description: event.description,
       startAt: event.start_at,
+      /** The planned start before any delay; null if it hasn't been delayed. */
+      delayedFrom: event.delayed_from ?? null,
       endAt: event.end_at,
       timezone: event.timezone,
       status: event.status,

@@ -123,7 +123,9 @@ export function CommandCentre() {
           ) : startsIn > 0 ? (
             <strong className="command-hero-time"><Countdown ms={startsIn} /></strong>
           ) : (
-            <strong className="command-hero-time is-long">Starting…</strong>
+            <strong className="command-hero-time is-long">
+              Waiting to start{-startsIn >= 60_000 ? ` · ${Math.floor(-startsIn / 60_000)} min late` : ""}
+            </strong>
           )
         ) : event.status === "live" && view.current ? (
           <strong className={clsx("command-hero-time", Math.abs(view.remainingMs!) >= 3_600_000 ? "is-hours" : overrun && "is-plus")}>
@@ -155,6 +157,7 @@ export function CommandCentre() {
                 Start event now
               </button>
             )}
+            {event.status === "approved" && <DelayStart eventId={eventId} startAt={event.startAt} timeZone={tz} now={now} />}
             {event.status === "live" && (view.current || view.next) && (
               <button type="button" className="button button-primary button-auto command-main" disabled={busy} onClick={() => command("next")}>
                 {isLastTask ? "Finish last task" : "Next task →"}
@@ -194,5 +197,55 @@ export function CommandCentre() {
         </div>
       </footer>
     </main>
+  );
+}
+
+/** Delay the start: the whole program moves; optionally a chat message tells everyone (no email). */
+function DelayStart({ eventId, startAt, timeZone, now }: { eventId: string; startAt: string; timeZone: string; now: number }) {
+  const start = Date.parse(startAt);
+  const options = [5, 10, 15, 20, 30, 45, 60, 90, 120].filter((m) => start + m * 60_000 > now);
+  const [minutes, setMinutes] = useState<number | null>(null);
+  const [tell, setTell] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const chosen = minutes !== null && options.includes(minutes) ? minutes : (options[0] ?? null);
+  if (chosen === null) return null;
+  const at = new Date(start + chosen * 60_000).toISOString();
+  return (
+    <div className="command-delay">
+      <label>
+        <span className="visually-hidden">New start time</span>
+        <select value={chosen} onChange={(e) => setMinutes(Number(e.target.value))} disabled={busy}>
+          {options.map((m) => (
+            <option key={m} value={m}>
+              {formatTime(new Date(start + m * 60_000).toISOString(), timeZone)} ({m} min later)
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="command-delay-tell">
+        <input type="checkbox" checked={tell} onChange={(e) => setTell(e.target.checked)} /> Tell everyone
+      </label>
+      <button
+        type="button"
+        className="button button-auto"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          setError(null);
+          try {
+            await api(`/events/${eventId}/delay`, { method: "POST", body: { startAt: at, tell } });
+            setMinutes(null);
+          } catch (err) {
+            setError(err instanceof ApiError ? err.message : "Couldn't delay the start.");
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        Delay start
+      </button>
+      {error && <span className="command-error" role="alert">{error}</span>}
+    </div>
   );
 }

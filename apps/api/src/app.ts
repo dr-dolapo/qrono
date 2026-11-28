@@ -9,6 +9,7 @@ import { events, teamEvents } from "./routes/events";
 import { guest } from "./routes/guest";
 import { invites } from "./routes/invites";
 import { live } from "./routes/live";
+import { delay } from "./routes/delay";
 import { me } from "./routes/me";
 import { planning } from "./routes/planning";
 import { settings } from "./routes/settings";
@@ -70,6 +71,7 @@ app.route("/events", events);
 app.route("/events", review);
 app.route("/events", live);
 app.route("/events", broadcasts);
+app.route("/events", delay);
 app.route("/guest", guest);
 
 app.notFound((c) => c.json({ error: "Not found" }, 404));

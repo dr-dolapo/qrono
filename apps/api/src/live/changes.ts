@@ -28,7 +28,7 @@ export interface NotifyHooks {
   appOrigin: string;
   send: (email: OutgoingEmail) => Promise<unknown>;
   /** Puts a note in team members' Inboxes (and pushes it). Optional: tests may leave it out. */
-  note?: (userIds: string[], note: { kind: "part_changed" | "part_removed"; teamId: string; eventId: string; title: string; body: string }) => Promise<unknown>;
+  note?: (userIds: string[], note: { kind: "part_changed" | "part_removed" | "start_due"; teamId: string; eventId: string; title: string; body: string }) => Promise<unknown>;
 }
 
 interface Part {

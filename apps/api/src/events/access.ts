@@ -15,6 +15,8 @@ export interface EventRow {
   timezone: string;
   status: EventStatus;
   progression_mode: "auto" | "manual";
+  /** The start before any delay (null if never delayed). */
+  delayed_from?: string | null;
   created_by: string;
   created_at: string;
   updated_at: string;
