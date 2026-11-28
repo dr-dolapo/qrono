@@ -144,11 +144,22 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
   const [removing, setRemoving] = useState<{ id: string; title: string } | null>(null);
   const [swiped, setSwiped] = useState<string | null>(null);
   const commitRef = useRef<() => void>(() => undefined);
+  // Deleted items stay hidden until the server's copy no longer has them (no reappearing).
+  const [deleted, setDeleted] = useState<Set<string>>(() => new Set());
   commitRef.current = () => {
     if (!removing) return;
     const id = removing.id;
+    setDeleted((d) => new Set(d).add(id));
     setRemoving(null);
-    change(() => api<EventDetail>(`${path}/tasks/${encodeURIComponent(id)}`, { method: "DELETE" })).catch(() => undefined);
+    change(() => api<EventDetail>(`${path}/tasks/${encodeURIComponent(id)}`, { method: "DELETE" })).catch(() => {
+      // It didn't delete: bring it back (the error shows above the list).
+      LayoutAnimation.configureNext(ARRIVE);
+      setDeleted((d) => {
+        const next = new Set(d);
+        next.delete(id);
+        return next;
+      });
+    });
   };
   const removeItem = (t: Task) => {
     // Deleting another while one is waiting: the first one goes now.
@@ -165,8 +176,8 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
   useEffect(() => () => commitRef.current(), []);
 
   const shown = useMemo(
-    () => (order ? order.map((id) => tasks.find((t) => t.id === id)).filter((t): t is Task => !!t) : tasks).filter((t) => t.id !== removing?.id),
-    [order, tasks, removing],
+    () => (order ? order.map((id) => tasks.find((t) => t.id === id)).filter((t): t is Task => !!t) : tasks).filter((t) => t.id !== removing?.id && !deleted.has(t.id)),
+    [order, tasks, removing, deleted],
   );
   const [drag, setDrag] = useState<{ from: number; dy: number } | null>(null);
   const target = drag ? Math.max(0, Math.min(shown.length - 1, drag.from + Math.round(drag.dy / ROW))) : null;
@@ -325,7 +336,8 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
                     <Text style={styles.title} numberOfLines={1}>
                       {t.title}
                     </Text>
-                    <View style={styles.metaWrap}>
+                    {/* Swiped open: just the name, so it stays readable next to the bin. */}
+                    <View style={[styles.metaWrap, swiped === t.id && { display: "none" }]}>
                       {meta ? (
                         <Text style={styles.meta} numberOfLines={1}>
                           {meta}
@@ -431,49 +443,70 @@ const initials = (name: string) =>
     .map((w) => w[0]?.toUpperCase() ?? "")
     .join("");
 
-const DELETE_WIDTH = 92;
+const DELETE_WIDTH = 76;
 
-/** Swipe left to reveal Delete on the far right; tapping Delete removes the item (with Undo). */
+/**
+ * Swipe left to reveal a bin on the far right. The row doesn't slide away: it makes room for the
+ * bin and fades to half, so you can still read which item you're about to delete.
+ */
 function SwipeRow(props: { open: boolean; enabled: boolean; title: string; onOpen(): void; onClose(): void; onDelete(): void; children: React.ReactNode }) {
-  const x = useRef(new Animated.Value(0)).current;
+  // How far it's swiped (0 to DELETE_WIDTH). Drives the room for the bin and the fade.
+  const pull = useRef(new Animated.Value(0)).current;
   const live = useRef(props);
   live.current = props;
+  const settle = (to: number) => Animated.spring(pull, { toValue: to, useNativeDriver: false, bounciness: 0, speed: 20 }).start();
   useEffect(() => {
-    Animated.spring(x, { toValue: props.open ? -DELETE_WIDTH : 0, useNativeDriver: true, bounciness: 0, speed: 20 }).start();
-  }, [props.open, x]);
+    settle(props.open ? DELETE_WIDTH : 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.open]);
   const pan = useRef(
     PanResponder.create({
       // Only clear sideways swipes, so scrolling the list still works.
       onMoveShouldSetPanResponder: (_e, g) => live.current.enabled && Math.abs(g.dx) > 10 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
       onPanResponderTerminationRequest: () => false,
-      onPanResponderMove: (_e, g) => x.setValue(Math.max(-DELETE_WIDTH - 24, Math.min(0, g.dx + (live.current.open ? -DELETE_WIDTH : 0)))),
+      onPanResponderMove: (_e, g) => pull.setValue(Math.max(0, Math.min(DELETE_WIDTH + 16, -g.dx + (live.current.open ? DELETE_WIDTH : 0)))),
       onPanResponderRelease: (_e, g) => {
-        const end = g.dx + (live.current.open ? -DELETE_WIDTH : 0);
-        if (end < -DELETE_WIDTH / 2) {
+        const end = -g.dx + (live.current.open ? DELETE_WIDTH : 0);
+        if (end > DELETE_WIDTH / 2) {
           live.current.onOpen();
-          Animated.spring(x, { toValue: -DELETE_WIDTH, useNativeDriver: true, bounciness: 0, speed: 20 }).start();
+          settle(DELETE_WIDTH);
         } else {
           live.current.onClose();
-          Animated.spring(x, { toValue: 0, useNativeDriver: true, bounciness: 0, speed: 20 }).start();
+          settle(0);
         }
       },
-      onPanResponderTerminate: () => Animated.spring(x, { toValue: live.current.open ? -DELETE_WIDTH : 0, useNativeDriver: true }).start(),
+      onPanResponderTerminate: () => settle(live.current.open ? DELETE_WIDTH : 0),
     }),
   ).current;
+  const fade = pull.interpolate({ inputRange: [0, DELETE_WIDTH], outputRange: [1, 0.5], extrapolate: "clamp" });
   return (
-    <View style={styles.swipe}>
-      <Pressable
-        onPress={props.onDelete}
-        accessibilityRole="button"
-        accessibilityLabel={`Delete ${props.title}`}
-        style={({ pressed }) => [styles.deleteAction, pressed && { opacity: 0.85 }]}
-        importantForAccessibility={props.open ? "yes" : "no-hide-descendants"}
-      >
-        <Text style={styles.deleteActionText}>Delete</Text>
-      </Pressable>
-      <Animated.View {...pan.panHandlers} style={[styles.swipeFront, { transform: [{ translateX: x }] }]}>
-        {props.children}
+    <View style={styles.swipe} {...pan.panHandlers}>
+      <Animated.View style={[styles.swipeFront, { marginRight: pull, opacity: fade }]}>{props.children}</Animated.View>
+      <Animated.View style={[styles.binWrap, { width: pull }]}>
+        <Pressable
+          onPress={props.onDelete}
+          accessibilityRole="button"
+          accessibilityLabel={`Delete ${props.title}`}
+          style={({ pressed }) => [styles.bin, pressed && { opacity: 0.85 }]}
+          importantForAccessibility={props.open ? "yes" : "no-hide-descendants"}
+        >
+          <BinIcon />
+        </Pressable>
       </Animated.View>
+    </View>
+  );
+}
+
+/** A recycle-bin icon, drawn: lid with handle, and a can with two ridges. */
+function BinIcon({ color = "#fff" }: { color?: string }) {
+  return (
+    <View style={{ alignItems: "center" }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View style={{ width: 8, height: 3, borderTopLeftRadius: 2, borderTopRightRadius: 2, borderWidth: 1.6, borderBottomWidth: 0, borderColor: color }} />
+      <View style={{ width: 18, height: 2, borderRadius: 1, backgroundColor: color }} />
+      <View style={{ width: 14, height: 15, marginTop: 1.5, borderWidth: 1.6, borderTopWidth: 0, borderColor: color, borderBottomLeftRadius: 3, borderBottomRightRadius: 3, flexDirection: "row", justifyContent: "center", gap: 3, paddingTop: 3 }}>
+        <View style={{ width: 1.6, height: 8, backgroundColor: color, borderRadius: 1 }} />
+        <View style={{ width: 1.6, height: 8, backgroundColor: color, borderRadius: 1 }} />
+      </View>
     </View>
   );
 }
@@ -585,9 +618,10 @@ const styles = StyleSheet.create({
   metaWrap: { flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "58%" },
   meta: { color: colors.muted, fontSize: 13, flexShrink: 1, ...font("400") },
   swipe: { flex: 1, height: ROW, justifyContent: "center", overflow: "hidden" },
-  swipeFront: { flex: 1, backgroundColor: "#000" },
-  deleteAction: { position: "absolute", right: 0, top: 6, bottom: 6, width: DELETE_WIDTH - 8, borderRadius: 12, backgroundColor: "#c62828", alignItems: "center", justifyContent: "center" },
-  deleteActionText: { color: "#fff", fontSize: 15, ...font("700") },
+  swipeFront: { flex: 1 },
+  binWrap: { position: "absolute", right: 0, top: 0, bottom: 0, overflow: "hidden", alignItems: "flex-end", justifyContent: "center" },
+  // A softer red than the live "over time" red: clear without shouting.
+  bin: { width: DELETE_WIDTH - 20, height: ROW - 16, borderRadius: 12, backgroundColor: "#b5484a", alignItems: "center", justifyContent: "center" },
   toast: { position: "absolute", left: 16, right: 16, flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, paddingLeft: 16, paddingRight: 10, borderRadius: 16, backgroundColor: "#f4f5f7", elevation: 10, shadowColor: "#000", shadowOpacity: 0.5, shadowRadius: 16 },
   toastText: { flex: 1, color: "#0b0c10", fontSize: 15, ...font("500") },
   undo: { height: 38, paddingHorizontal: 14, borderRadius: 19, backgroundColor: "#0b0c10", justifyContent: "center" },
