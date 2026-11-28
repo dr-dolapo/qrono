@@ -220,7 +220,7 @@ export function formatWait(ms: number): string {
     if (hours >= 48) return `${Math.floor(hours / 24)} days`;
     const h = Math.floor(hours);
     const m = Math.floor((ms % 3_600_000) / MINUTE);
-    return m ? `${h} h ${m} min` : `${h} h`;
+    return `${h} h ${String(m).padStart(2, "0")} min`;
   }
   const total = Math.floor(ms / 1000);
   return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;

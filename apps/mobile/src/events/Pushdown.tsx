@@ -2,7 +2,7 @@ import { Stack, router } from "expo-router";
 import { useKeepAwake } from "expo-keep-awake";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AccessibilityInfo, Alert, Modal, Pressable, ScrollView, StyleSheet, type ScrollViewInstance, Text, Vibration, View, useWindowDimensions } from "react-native";
+import { AccessibilityInfo, Alert, Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, type ScrollViewInstance, Text, Vibration, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChatTab, Composer } from "../chat/ChatTab";
 import { useChat } from "../chat/useChat";
@@ -143,6 +143,12 @@ export function PushdownScreen({
   }, [tab, count, markSeen]);
   const keyboard = useKeyboardHeight();
   const latest = [...chat.chat.messages].reverse().find((m) => !m.mine && !m.removed);
+  // On Messages the pushdown draws up to just the caption and the time left, so the chat has
+  // room; going back to Me or All it opens out again. The text grows and shrinks with it.
+  const expand = useRef(new Animated.Value(tab === "messages" ? 0 : 1)).current;
+  useEffect(() => {
+    Animated.timing(expand, { toValue: tab === "messages" ? 0 : 1, duration: 280, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
+  }, [tab, expand]);
 
   // Offline, the change shows straight away and is sent when the connection is back.
   async function respond(response: "acknowledged" | "declined", reason: string | null) {
@@ -213,8 +219,8 @@ export function PushdownScreen({
         {/* Offline: a slim strip in a darker shade of the pushdown, so the colour still runs to the top. */}
         <OfflineBanner savedAt={savedAt} following={following} tint="rgba(0,0,0,0.25)" color={tone.fg} />
       </View>
-      <View
-        style={[styles.top, { paddingTop: 8 }, celebrate && { paddingBottom: 100 }]}
+      <Animated.View
+        style={[styles.top, { paddingTop: 8, paddingBottom: expand.interpolate({ inputRange: [0, 1], outputRange: [40, 48] }) }, celebrate && { paddingBottom: 100 }]}
         onLayout={(e) => setTop({ y: e.nativeEvent.layout.y, width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}
       >
         <View style={styles.topRow}>
@@ -232,13 +238,16 @@ export function PushdownScreen({
           ) : null}
         </View>
         {delayMinutes > 0 ? (
-          <Text style={[styles.delayed, { color: tone.fg }]} accessibilityLabel={`Start delayed ${delayMinutes} minutes`}>
-            DELAYED {delayMinutes} MIN
-          </Text>
+          <Fold open={expand}>
+            <Text style={[styles.delayed, { color: tone.fg, marginTop: 14 }]} accessibilityLabel={`Start delayed ${delayMinutes} minutes`}>
+              DELAYED {delayMinutes} MIN
+            </Text>
+          </Fold>
         ) : null}
-        <Countdown face={face} now={now} fg={tone.fg} sub={tone.sub} />
+        <Countdown face={face} now={now} fg={tone.fg} sub={tone.sub} expand={expand} />
         {step || canDelay ? (
-          <View style={styles.controls}>
+          <Fold open={expand}>
+          <View style={[styles.controls, { marginTop: 14 }]}>
             {step ? (
               <View style={{ flex: 1 }}>
                 <SlideControl step={step} online={online} fg={tone.fg} bg={tone.bg} track={tone.button} run={run} onSkipped={setUndoFor} />
@@ -256,19 +265,20 @@ export function PushdownScreen({
               </Pressable>
             ) : null}
           </View>
+          </Fold>
         ) : null}
         {/* Drawn before the sheet, so the sheet hides its lower half. */}
         {playing ? <Horn key={`horn-${round}`} /> : celebrate && reduceMotion ? <Horn still /> : null}
-      </View>
+      </Animated.View>
 
       <View style={styles.sheet}>
-        <ScrollView ref={scroller} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.sheetContent, { paddingBottom: (tab === "messages" ? keyboard + 190 : 110) + insets.bottom }]}>
+        <ScrollView ref={scroller} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.sheetContent, { paddingBottom: tab !== "messages" ? 110 + insets.bottom : keyboard ? keyboard + 76 : 190 + insets.bottom }]}>
           {tab === "me" ? (
             <MeTab starts={starts} tasks={input.tasks} mine={mine} tz={tz} input={input} latest={latest ? { body: latest.body ?? "", sentBy: latest.sender.name, sentAt: latest.sentAt } : null} onOpenMessages={() => open("messages")} />
           ) : tab === "all" ? (
             <AllTab starts={starts} delayMs={delayMs} data={data} tasks={input.tasks} mine={mine} participantId={participant?.id ?? null} tz={tz} current={input.currentTaskId} over={all.over} />
           ) : (
-            <ChatTab eventId={eventId} chat={chat.chat} tz={tz} onChanged={() => void chat.reload()} />
+            <ChatTab eventId={eventId} chat={chat.chat} tz={tz} onChanged={() => void chat.reload()} onRetry={chat.retry} />
           )}
         </ScrollView>
         {tab === "messages" && chat.chat.canSend ? <Composer bottom={keyboard ? keyboard + 8 : insets.bottom + 80} onSend={chat.send} /> : null}
@@ -313,26 +323,42 @@ function RoundButton({ label, color, onPress, children }: { label: string; color
   );
 }
 
-function Countdown({ face, now, fg, sub }: { face: Face; now: number; fg: string; sub: string }) {
+function Countdown({ face, now, fg, sub, expand }: { face: Face; now: number; fg: string; sub: string; expand: Animated.Value }) {
   const big = formatFace(face, now);
   const size = big.length <= 5 ? 96 : big.length <= 6 ? 84 : big.length <= 9 ? 56 : 44;
+  // Drawn up (Messages tab): a smaller countdown.
+  const fontSize = expand.interpolate({ inputRange: [0, 1], outputRange: [32, size] });
+  const lineHeight = expand.interpolate({ inputRange: [0, 1], outputRange: [36, size * 1.05] });
   const left = face.target !== null && !face.over && face.from !== null && !face.estimated;
   return (
-    <View style={styles.count} accessible accessibilityLiveRegion="none" accessibilityLabel={`${face.caption}. ${face.estimated ? "About " : ""}${big}${left ? " left" : ""}`}>
+    <View style={[styles.count, { marginTop: 14 }]} accessible accessibilityLiveRegion="none" accessibilityLabel={`${face.caption}. ${face.estimated ? "About " : ""}${big}${left ? " left" : ""}`}>
       <Text style={[styles.caption, { color: sub }]} numberOfLines={1}>
         {face.caption}
       </Text>
       <View style={styles.bigRow}>
         {face.estimated && face.target !== null ? <Text style={[styles.left, { color: sub, marginLeft: 0, marginRight: 6 }]}>about</Text> : null}
-        <Text style={[styles.big, { color: fg, fontSize: size, lineHeight: size * 1.05 }]} numberOfLines={1} adjustsFontSizeToFit>
-          {big}
-        </Text>
-        {left ? <Text style={[styles.left, { color: sub }]}>left</Text> : null}
+        <Animated.Text style={[styles.big, { color: fg, fontSize, lineHeight, letterSpacing: expand.interpolate({ inputRange: [0, 1], outputRange: [-1, -3] }) }]} numberOfLines={1}>
+          {/* "1 h 59 min": the units faded, so the numbers stand out. */}
+          {face.target === null
+            ? big
+            : big.split(/(\d[\d:]*)/).map((part, i) =>
+                /\d/.test(part) ? (
+                  <Text key={i}>{part}</Text>
+                ) : part ? (
+                  <Text key={i} style={{ opacity: 0.3 }}>
+                    {part}
+                  </Text>
+                ) : null,
+              )}
+        </Animated.Text>
+        {left ? <Animated.Text style={[styles.left, { color: sub, fontSize: expand.interpolate({ inputRange: [0, 1], outputRange: [14, 20] }) }]}>left</Animated.Text> : null}
       </View>
       {face.from !== null && face.target !== null ? (
-        <View style={[styles.bar, { backgroundColor: fg === "#ffffff" ? "rgba(255,255,255,0.22)" : "rgba(0,0,0,0.18)" }]}>
-          <View style={[styles.barFill, { backgroundColor: fg, width: `${Math.round(faceProgress(face, now) * 100)}%` }]} />
-        </View>
+        <Fold open={expand}>
+          <View style={[styles.bar, { backgroundColor: fg === "#ffffff" ? "rgba(255,255,255,0.22)" : "rgba(0,0,0,0.18)" }]}>
+            <View style={[styles.barFill, { backgroundColor: fg, width: `${Math.round(faceProgress(face, now) * 100)}%` }]} />
+          </View>
+        </Fold>
       ) : null}
     </View>
   );
@@ -542,7 +568,7 @@ const styles = StyleSheet.create({
   delay: { height: 60, paddingHorizontal: 20, borderRadius: 30, alignItems: "center", justifyContent: "center", marginTop: 6 },
   delayText: { fontSize: 15, ...font("700") },
   screen: { flex: 1 },
-  top: { paddingHorizontal: 20, paddingBottom: 48, gap: 14 },
+  top: { paddingHorizontal: 20 },
   topRow: { flexDirection: "row", justifyContent: "space-between" },
   round: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   glyph: { fontSize: 34, lineHeight: 38, marginTop: -4, marginLeft: -2, ...font("400") },
@@ -599,3 +625,16 @@ const styles = StyleSheet.create({
   declineTitle: { color: colors.text, fontSize: 20, ...font("800") },
 });
 
+
+/** Folds its content away (height and fade) as `open` goes from 1 to 0. */
+function Fold({ open, children }: { open: Animated.Value; children: React.ReactNode }) {
+  const [height, setHeight] = useState<number | null>(null);
+  return (
+    <Animated.View
+      style={height === null ? undefined : { height: open.interpolate({ inputRange: [0, 1], outputRange: [0, height] }), opacity: open, overflow: "hidden" }}
+      pointerEvents="box-none"
+    >
+      <View onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>{children}</View>
+    </Animated.View>
+  );
+}

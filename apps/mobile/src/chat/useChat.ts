@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Vibration } from "react-native";
 import { readCache, writeCache } from "../lib/cache";
-import { loadChat, sendChat, type Chat } from "./api";
+import { loadChat, sendChat, type Chat, type ChatMessage } from "./api";
 
 /**
  * The event's group chat: the saved copy first (readable offline), refreshed when the live room
@@ -33,12 +33,47 @@ export function useChat(eventId: string) {
     void reload();
   }, [reload]);
 
-  const send = useCallback(
-    async (body: string) => {
-      await sendChat(eventId, body);
-      await reload();
+  // Sent messages show straight away (like any messaging app) and are swapped for the saved copy
+  // when the server has it. One that doesn't get through stays, marked, with Retry.
+  const [outbox, setOutbox] = useState<ChatMessage[]>([]);
+  const deliver = useCallback(
+    async (msg: ChatMessage) => {
+      try {
+        await sendChat(eventId, msg.body ?? "");
+        const next = await loadChat(eventId);
+        writeCache(key, next);
+        setChat(next);
+        setOutbox((o) => o.filter((m) => m.id !== msg.id));
+      } catch {
+        setOutbox((o) => o.map((m) => (m.id === msg.id ? { ...m, local: "failed" } : m)));
+      }
     },
-    [eventId, reload],
+    [eventId, key],
+  );
+  const send = useCallback(
+    (body: string) => {
+      const msg: ChatMessage = {
+        id: `local-${Date.now()}`,
+        body,
+        removed: false,
+        sentAt: new Date().toISOString(),
+        sender: { userId: "me", name: "You", role: null },
+        mine: true,
+        local: "sending",
+      };
+      setOutbox((o) => [...o, msg]);
+      void deliver(msg);
+    },
+    [deliver],
+  );
+  const retry = useCallback(
+    (id: string) => {
+      const msg = outbox.find((m) => m.id === id);
+      if (!msg) return;
+      setOutbox((o) => o.map((m) => (m.id === id ? { ...m, local: "sending" } : m)));
+      void deliver({ ...msg, local: "sending" });
+    },
+    [outbox, deliver],
   );
 
   const markSeen = useCallback(() => {
@@ -48,5 +83,6 @@ export function useChat(eventId: string) {
   }, [seenKey]);
 
   const unread = chat.messages.some((m) => !m.mine && !m.removed && m.sentAt > seenAt);
-  return { chat, reload, incoming, send, unread, markSeen };
+  const shown = outbox.length ? { ...chat, messages: [...chat.messages, ...outbox] } : chat;
+  return { chat: shown, reload, incoming, send, retry, unread, markSeen };
 }

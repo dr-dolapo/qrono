@@ -12,7 +12,7 @@ const MINE = "#5b1f9e";
  * The event's group chat, like a messaging app: mine on the right, others on the left with their
  * name (and Admin / Planner). Hold a message for Report, Block, or Remove.
  */
-export function ChatTab({ eventId, chat, tz, onChanged }: { eventId: string; chat: Chat; tz: string; onChanged(): void }) {
+export function ChatTab({ eventId, chat, tz, onChanged, onRetry }: { eventId: string; chat: Chat; tz: string; onChanged(): void; onRetry(id: string): void }) {
   const [held, setHeld] = useState<ChatMessage | null>(null);
   if (chat.messages.length === 0) {
     return (
@@ -39,17 +39,22 @@ export function ChatTab({ eventId, chat, tz, onChanged }: { eventId: string; cha
               </Text>
             ) : null}
             <Pressable
-              onLongPress={() => !m.removed && setHeld(m)}
+              onPress={() => m.local === "failed" && onRetry(m.id)}
+              onLongPress={() => !m.removed && !m.local && setHeld(m)}
               delayLongPress={350}
               accessibilityRole="text"
               accessibilityLabel={`${m.mine ? "You" : m.sender.name}: ${m.removed ? "message removed" : m.body}, ${formatTime(m.sentAt, tz)}`}
               accessibilityHint={m.removed ? undefined : "Hold for options"}
               accessibilityActions={m.removed ? undefined : [{ name: "longpress", label: "Options" }]}
               onAccessibilityAction={() => !m.removed && setHeld(m)}
-              style={({ pressed }) => [styles.bubble, m.mine ? styles.bubbleMine : styles.bubbleOther, m.sender.role && !m.mine && styles.bubbleLead, pressed && { opacity: 0.85 }]}
+              style={({ pressed }) => [styles.bubble, m.mine ? styles.bubbleMine : styles.bubbleOther, m.local === "failed" && styles.bubbleFailed, m.sender.role && !m.mine && styles.bubbleLead, pressed && { opacity: 0.85 }]}
             >
               {m.removed ? <Text style={styles.removed}>Message removed</Text> : <Text style={styles.body}>{m.body}</Text>}
-              <Text style={[styles.time, m.mine && { color: "rgba(255,255,255,0.7)" }]}>{formatTime(m.sentAt, tz)}</Text>
+              {m.local === "failed" ? (
+                <Text style={styles.failed}>Not sent · tap to retry</Text>
+              ) : (
+                <Text style={[styles.time, m.mine && { color: "rgba(255,255,255,0.7)" }, m.local && { opacity: 0.6 }]}>{m.local ? "Sending…" : formatTime(m.sentAt, tz)}</Text>
+              )}
             </Pressable>
           </View>
         );
@@ -60,21 +65,14 @@ export function ChatTab({ eventId, chat, tz, onChanged }: { eventId: string; cha
 }
 
 /** The bar for writing a message: shown above the tab switcher while the chat is open. */
-export function Composer({ bottom, onSend }: { bottom: number; onSend(body: string): Promise<void> }) {
+export function Composer({ bottom, onSend }: { bottom: number; onSend(body: string): void }) {
   const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
-  async function send() {
+  // The message shows in the chat at once; the box clears for the next one.
+  function send() {
     const body = text.trim();
-    if (!body || busy) return;
-    setBusy(true);
-    try {
-      await onSend(body);
-      setText("");
-    } catch (err) {
-      Alert.alert("Message not sent", err instanceof ApiError ? err.message : "Check your connection and try again.");
-    } finally {
-      setBusy(false);
-    }
+    if (!body) return;
+    setText("");
+    onSend(body);
   }
   return (
     <View style={[styles.composer, { bottom }]}>
@@ -91,10 +89,10 @@ export function Composer({ bottom, onSend }: { bottom: number; onSend(body: stri
       />
       <Pressable
         onPress={send}
-        disabled={!text.trim() || busy}
+        disabled={!text.trim()}
         accessibilityRole="button"
         accessibilityLabel="Send"
-        style={({ pressed }) => [styles.send, (!text.trim() || busy) && { opacity: 0.4 }, pressed && { opacity: 0.8 }]}
+        style={({ pressed }) => [styles.send, !text.trim() && { opacity: 0.4 }, pressed && { opacity: 0.8 }]}
       >
         <Text style={styles.sendText}>↑</Text>
       </Pressable>
@@ -184,6 +182,8 @@ const styles = StyleSheet.create({
   bubble: { maxWidth: "82%", paddingHorizontal: 14, paddingTop: 9, paddingBottom: 7, borderRadius: 18, gap: 2 },
   bubbleMine: { backgroundColor: MINE, borderBottomRightRadius: 6 },
   bubbleOther: { backgroundColor: "#1b1c22", borderBottomLeftRadius: 6 },
+  bubbleFailed: { opacity: 0.7, borderWidth: 1, borderColor: "#ff8a80" },
+  failed: { color: "#ffd0cc", fontSize: 11, alignSelf: "flex-end", ...font("600") },
   bubbleLead: { borderWidth: 1, borderColor: "#4a3a6b" },
   body: { color: colors.text, fontSize: 16, lineHeight: 22, ...font("400") },
   removed: { color: colors.muted, fontSize: 15, fontStyle: "italic", ...font("400") },
