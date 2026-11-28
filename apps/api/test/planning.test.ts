@@ -113,14 +113,10 @@ describe("Who on an agenda item", () => {
     }
   });
 
-  it("asks for emails before review, then invites new people when the program is approved", async () => {
+  it("people without an email can be on the program; once they have one, they're invited when it's approved", async () => {
     const jack = await addContact("Jack Sparrow");
     const id = await newEvent();
     await ada.post(`/api/events/${id}/tasks`, { title: "Opening prayer", durationMinutes: 15, who: [{ contactId: jack.contactId }] });
-
-    const blocked = await ada.post(`/api/events/${id}/submit`, { approverIds: [adaId] });
-    expect(blocked.status).toBe(409);
-    expect(blocked.json).toMatchObject({ code: "missing_emails", error: expect.stringContaining("Jack Sparrow") });
 
     const listed = (await ada.get(`/api/teams/${teamId}/events`)).json.events[0];
     expect(listed).toMatchObject({ missingEmailCount: 1, awaitingMyApproval: false });
@@ -153,6 +149,23 @@ describe("Who on an agenda item", () => {
     expect((await jackBrowser.get("/api/me/events")).json.events.map((e: { id: string }) => e.id)).toEqual([id]);
     const list = (await ada.get(`/api/teams/${teamId}/people`)).json.people;
     expect(list.filter((p: { email: string }) => p.email === "jack@example.com")).toEqual([expect.objectContaining({ status: "member" })]);
+  });
+
+  it("a program can be sent, approved and changed with people who aren't on Qrono, and nobody tries to email them", async () => {
+    const funmi = await addContact("Funmi Ade");
+    const id = await newEvent();
+    await ada.post(`/api/events/${id}/tasks`, { title: "Welcome", durationMinutes: 10, who: [{ contactId: funmi.contactId }] });
+    expect((await ada.post(`/api/events/${id}/submit`, { approverIds: [adaId] })).status).toBe(200);
+    t.emails.length = 0;
+    expect((await ada.post(`/api/events/${id}/approve`)).status).toBe(200);
+    await settle();
+    expect(t.emails.every((e) => !!e.to)).toBe(true);
+    const detail = (await ada.get(`/api/events/${id}`)).json;
+    expect(detail.participants).toEqual([expect.objectContaining({ name: "Funmi Ade", kind: "guest", email: null })]);
+    const task = detail.tasks[0];
+    expect((await ada.request("PATCH", `/api/events/${id}/tasks/${task.id}`, { durationMinutes: 20 })).status).toBe(200);
+    await settle();
+    expect(t.emails.every((e) => !!e.to)).toBe(true);
   });
 
   it("needs a new person's email before adding them to an approved program", async () => {

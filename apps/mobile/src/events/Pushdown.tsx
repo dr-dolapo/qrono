@@ -21,6 +21,7 @@ import { colors, font } from "../theme";
 import { ConfettiBurst, Horn, HORN, ROUND_MS, ROUNDS } from "./Celebration";
 import { allFace, expectedStarts, faceProgress, followPlan, formatFace, meFace, PART_DONE, type Face, type FaceTask, type Tone } from "./faces";
 import type { EventDetail } from "./types";
+import { WhoText, whoOf } from "../components/Who";
 
 type Tab = "me" | "all" | "messages";
 
@@ -76,7 +77,6 @@ export function PushdownScreen({
     () => new Set(participant && !declined ? data.tasks.filter((t) => t.assigneeIds.includes(participant.id)).map((t) => t.id) : []),
     [data, participant, declined],
   );
-  const names = useMemo(() => new Map(data.participants.map((p) => [p.id, p.name])), [data]);
 
   // The live room's view of each item (status, when it actually started) over the plan.
   const live = new Map((state?.tasks ?? []).map((t) => [t.id, t]));
@@ -221,7 +221,7 @@ export function PushdownScreen({
           {tab === "me" ? (
             <MeTab starts={starts} tasks={input.tasks} mine={mine} tz={tz} input={input} latest={broadcasts.history[0] ?? null} onOpenMessages={() => open("messages")} />
           ) : tab === "all" ? (
-            <AllTab starts={starts} data={data} tasks={input.tasks} mine={mine} names={names} participantId={participant?.id ?? null} tz={tz} current={input.currentTaskId} over={all.over} />
+            <AllTab starts={starts} data={data} tasks={input.tasks} mine={mine} participantId={participant?.id ?? null} tz={tz} current={input.currentTaskId} over={all.over} />
           ) : (
             <MessagesTab items={broadcasts.history} tz={tz} />
           )}
@@ -373,13 +373,12 @@ function AllTab(props: {
   data: EventDetail;
   tasks: FaceTask[];
   mine: Set<string>;
-  names: Map<string, string>;
   participantId: string | null;
   tz: string;
   current: string | null;
   over: boolean;
 }) {
-  const { data, tasks, mine, names, participantId, tz, current, over } = props;
+  const { data, tasks, mine, participantId, tz, current, over } = props;
   if (tasks.length === 0) return <Text style={styles.muted}>The program hasn't been planned yet.</Text>;
   return (
     <View>
@@ -388,7 +387,7 @@ function AllTab(props: {
         const done = t.status === "done" || t.status === "skipped";
         const isNow = t.id === current && t.status === "in_progress";
         const isMine = mine.has(t.id);
-        const people = (data.tasks.find((x) => x.id === t.id)?.assigneeIds ?? []).map((id) => (id === participantId ? "You" : names.get(id) ?? "Someone"));
+        const people = whoOf(data, data.tasks.find((x) => x.id === t.id)?.assigneeIds ?? [], participantId);
         const dot = isNow ? (over ? "#c62828" : colors.live) : done ? "#3a3f4c" : isMine ? MINE : "#3a3f4c";
         return (
           <Pressable
@@ -409,7 +408,13 @@ function AllTab(props: {
                 {isNow ? <Text style={{ color: over ? colors.danger : colors.live, fontSize: 12 }}>{over ? "  Over time" : "  On now"}</Text> : null}
               </Text>
               <Text style={[styles.rowSub, isMine && !done && { color: MINE }, done && styles.doneText, done && styles.strike]}>
-                {[people.join(", "), formatDuration(t.durationMinutes)].filter(Boolean).join(" · ")}
+                {people.length ? (
+                  <>
+                    <WhoText people={people} />
+                    {" · "}
+                  </>
+                ) : null}
+                {formatDuration(t.durationMinutes)}
               </Text>
             </View>
           </Pressable>

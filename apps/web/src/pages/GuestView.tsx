@@ -135,7 +135,7 @@ export function GuestView() {
         })),
       }}
       // Titles and timings only: guests don't see other people's names.
-      rows={program.map((t) => ({ id: t.id, title: t.title, plannedStartAt: t.startAt, durationMinutes: t.durationMinutes, people: t.mine ? "You" : null }))}
+      rows={program.map((t) => ({ id: t.id, title: t.title, plannedStartAt: t.startAt, durationMinutes: t.durationMinutes, people: t.mine ? [{ name: "You", offApp: false }] : null }))}
       messages={null}
       back={null}
       offline={offline && { savedAt: offline.savedAt ?? lastFresh }}

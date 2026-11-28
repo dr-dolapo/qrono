@@ -1,5 +1,4 @@
 import { Stack, useLocalSearchParams } from "expo-router";
-import { useMemo } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { Button } from "../../../../components/Button";
 import { Screen } from "../../../../components/Screen";
@@ -7,6 +6,7 @@ import type { EventDetail } from "../../../../events/types";
 import { formatDate, formatDuration, formatTime } from "../../../../lib/time";
 import { eventCheckEvery, useCachedApi } from "../../../../lib/useCachedApi";
 import { colors, font, space } from "../../../../theme";
+import { WhoText, whoLabel, whoOf } from "../../../../components/Who";
 
 /** One task: when it is, how long, who runs it and its notes. */
 export default function TaskScreen() {
@@ -16,7 +16,6 @@ export default function TaskScreen() {
   const { data, error, loading, refresh } = useCachedApi<EventDetail>(path, `event:${id}`, (d) => eventCheckEvery(d?.event));
 
   const task = data?.tasks.find((t) => t.id === taskId);
-  const names = useMemo(() => new Map((data?.participants ?? []).map((p) => [p.id, p.name])), [data]);
   const myParticipantId = data?.me.participant?.id ?? null;
 
   if (loading && !data) {
@@ -37,7 +36,7 @@ export default function TaskScreen() {
   }
 
   const tz = data.event.timezone;
-  const people = task.assigneeIds.map((pid) => (pid === myParticipantId ? "You" : names.get(pid) ?? "Someone"));
+  const people = whoOf(data, task.assigneeIds, myParticipantId);
 
   return (
     <Screen>
@@ -52,7 +51,13 @@ export default function TaskScreen() {
         <Text style={styles.muted}>
           {data.event.name} · {formatDate(task.startAt, tz)}
         </Text>
-        {people.length ? <Text style={styles.people}>{people.join(", ")}</Text> : <Text style={styles.muted}>Nobody assigned yet</Text>}
+        {people.length ? (
+          <Text style={styles.people} accessibilityLabel={whoLabel(people)}>
+            <WhoText people={people} />
+          </Text>
+        ) : (
+          <Text style={styles.muted}>Nobody assigned yet</Text>
+        )}
         {task.description ? <Text style={styles.description}>{task.description}</Text> : null}
       </View>
 

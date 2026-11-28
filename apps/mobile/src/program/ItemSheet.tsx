@@ -193,7 +193,7 @@ export function ItemSheet(props: {
                       </View>
                       <View style={{ flex: 1 }}>
                         <Text style={styles.personName}>{p.name}</Text>
-                        {p.kind === "contact" ? <Text style={styles.personSub}>{p.email ? "Guest" : "Guest · no email yet"}</Text> : null}
+                        {p.kind === "contact" ? <Text style={styles.personSub}>{p.email ? "◌ Not on Qrono · gets the program by email" : "◌ Not on Qrono · no email"}</Text> : null}
                       </View>
                       <View style={[styles.check, on && styles.checkOn]}>{on ? <Text style={styles.tick}>✓</Text> : null}</View>
                     </Pressable>

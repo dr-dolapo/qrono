@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router";
 import clsx from "clsx";
+import { Who, type WhoPerson } from "./Who";
 import { allFace, expectedStarts, faceProgress, followPlan, formatFace, meFace, PART_DONE, type Face, type FaceInput, type Tone } from "../faces";
 import { formatDuration, formatTime } from "../time";
 
@@ -12,8 +13,8 @@ export interface PushdownRow {
   title: string;
   plannedStartAt: string;
   durationMinutes: number;
-  /** "Ada Obi, You"; null when names aren't shown (guests). */
-  people: string | null;
+  /** Who runs it ("Ada Obi", "You"); null when names aren't shown (guests). */
+  people: WhoPerson[] | null;
 }
 
 export interface PushdownMessage {
@@ -347,7 +348,12 @@ function AllTab({ rows, input, tz, over, itemLink }: { rows: PushdownRow[]; inpu
                 {isNow && <span className={clsx("pd-now", over && "is-over")}>{over ? "Over time" : "On now"}</span>}
               </strong>
               <span className={clsx("pd-sub", mine && !done && "is-mine", done && "is-struck")}>
-                {[r.people, formatDuration(r.durationMinutes)].filter(Boolean).join(" · ")}
+                {r.people?.length ? (
+                  <>
+                    <Who people={r.people} /> ·{" "}
+                  </>
+                ) : null}
+                {formatDuration(r.durationMinutes)}
               </span>
             </>
           );

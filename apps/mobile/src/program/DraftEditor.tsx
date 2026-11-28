@@ -28,6 +28,7 @@ import { DetailsSheet } from "./DetailsSheet";
 import { ItemSheet, whoBody, type ItemChanges } from "./ItemSheet";
 import { useTeamPeople } from "./people";
 import { SendSheet } from "./SendSheet";
+import { whoLabel, whoOf } from "../components/Who";
 
 type Task = EventDetail["tasks"][number];
 const ROW = 58;
@@ -162,7 +163,6 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
     ]);
   }
 
-  const names = new Map(data.participants.map((p) => [p.id, p.name]));
   const when = toZoned(data.event.startAt, data.event.timezone);
   const dateLine = `${new Date(`${when.day}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })} · ${formatTime(data.event.startAt, data.event.timezone)}`;
 
@@ -217,7 +217,8 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
               if (drag.from > target && i < drag.from && i >= target) shift = ROW;
             }
             const dragging = drag?.from === i;
-            const meta = [t.durationMinutes !== null ? formatDuration(t.durationMinutes) : null, t.assigneeIds.map((id) => names.get(id) ?? "Someone").join(", ") || null].filter(Boolean).join(" · ");
+            const who = whoOf(data, t.assigneeIds);
+            const meta = [t.durationMinutes !== null ? formatDuration(t.durationMinutes) : null, whoLabel(who) || null].filter(Boolean).join(" · ");
             return (
               <View
                 key={t.id}

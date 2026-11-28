@@ -105,7 +105,7 @@ export function EventsList() {
           </li>
           {data.canCreate && (
             <li>
-              <b className={missingEmails ? "tone-bad-text" : undefined}>{missingEmails}</b> {missingEmails === 1 ? "person needs" : "people need"} an email
+              <b>{missingEmails}</b> {missingEmails === 1 ? "person isn't" : "people aren't"} on Qrono (no email)
             </li>
           )}
         </ul>

@@ -61,8 +61,9 @@ export function PeopleSection({
           : "Everyone chosen under Who. When the program is approved, they're emailed their part, and anyone new is invited to join the team."}
       </p>
       {missingEmail.length > 0 && permissions.canEdit && (
-        <Notice kind="warn" title={`Add an email for ${missingEmail.map((p) => p.name).join(", ")}`}>
-          The program can't go for review until everyone on it has an email.
+        <Notice kind="info" title={`${missingEmail.map((p) => p.name).join(", ")} ${missingEmail.length === 1 ? "has" : "have"} no email`}>
+          They can still be on the program, but they won't be sent it or follow it in the app. Someone on the team will need to nudge them when they're on. Add
+          an email to send them their part.
         </Notice>
       )}
       <Alert>{error}</Alert>
@@ -75,7 +76,10 @@ export function PeopleSection({
             <li key={p.id} className="list-row">
               <Avatar name={p.name} size={34} />
               <span className="list-main">
-                <span className="list-name">{p.name}</span>
+                <span className="list-name">
+                  {p.name}
+                  {p.kind === "guest" && <span className="off-app" title="Not on Qrono, so not following the program in the app.">not on Qrono</span>}
+                </span>
                 <span className="list-sub">
                   {p.email ?? "No email yet"} · {n ? `${n} item${n === 1 ? "" : "s"}` : "not on any item"}
                 </span>
