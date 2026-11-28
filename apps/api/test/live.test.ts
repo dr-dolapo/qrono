@@ -179,3 +179,16 @@ describe("delaying the start", () => {
     expect(t.sqlite.prepare("SELECT COUNT(*) AS n FROM broadcasts WHERE event_id = ?").get(eventId)).toEqual({ n: 0 });
   });
 });
+
+describe("the start reminder", () => {
+  it("Admins and Planners get one Inbox note (and push) once the start time passes", async () => {
+    await approve();
+    const { runCommand } = await import("../src/live/commands");
+    const { notifyNote } = await import("../src/inbox");
+    const hooks = { appOrigin: "https://app.test", send: async () => true, note: (ids: string[], n: Parameters<typeof notifyNote>[2]) => notifyNote(t.env, ids, n) };
+    await runCommand(t.env.DB, eventId, { action: "tick", by: null }, Date.parse(START) + 60_000, hooks);
+    await runCommand(t.env.DB, eventId, { action: "tick", by: null }, Date.parse(START) + 120_000, hooks);
+    const notes = t.sqlite.prepare("SELECT kind, title FROM inbox_notes WHERE kind = 'start_due'").all();
+    expect(notes).toEqual([{ kind: "start_due", title: "AGM is due to start" }]);
+  });
+});
