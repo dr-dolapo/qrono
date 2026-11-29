@@ -1,12 +1,16 @@
 import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { MonthSheet } from "../calendar/MonthSheet";
 import { fromKey } from "../calendar/dates";
+import { WheelBand, WheelColumn } from "../components/Wheel";
 import { colors, font } from "../theme";
+
+/** Programs start on the quarter hour. */
+const QUARTERS = [0, 15, 30, 45];
 
 /**
  * A date and a start time, phone-first: the date from the month calendar, the time from a
- * row of hours and four quarter-hour chips (programs start on the quarter hour).
+ * scroll wheel (hour, minutes on the quarter hour, AM/PM). Times that have passed are greyed.
  */
 export function WhenPicker({
   day,
@@ -27,8 +31,8 @@ export function WhenPicker({
   const [calendar, setCalendar] = useState(false);
   const hour = Math.floor(minutes / 60);
   const quarter = minutes % 60;
+  const pm = hour >= 12;
   const before = (m: number) => !!earliest && (day < earliest.day || (day === earliest.day && m < earliest.minutes));
-  const hourLabel = (h: number) => (clock === "24h" ? `${String(h).padStart(2, "0")}` : `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? "AM" : "PM"}`);
 
   return (
     <View style={{ gap: 14 }}>
@@ -41,35 +45,49 @@ export function WhenPicker({
       </View>
       <View style={{ gap: 8 }}>
         <Text style={styles.label}>Starts at</Text>
-        {/* Starts scrolled to the morning, where most programs begin. */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentOffset={{ x: Math.max(0, hour - 2) * 76, y: 0 }} contentContainerStyle={{ gap: 8 }}>
-          {Array.from({ length: 24 }, (_, h) => (
-            <Pressable
-              key={h}
-              onPress={() => onChange(day, h * 60 + quarter)}
-              disabled={before(h * 60 + 45)}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: h === hour, disabled: before(h * 60 + 45) }}
-              style={({ pressed }) => [styles.chip, { width: 68 }, h === hour && styles.chipOn, before(h * 60 + 45) && styles.past, pressed && { opacity: 0.8 }]}
-            >
-              <Text style={[styles.chipText, h === hour && styles.on]}>{hourLabel(h)}</Text>
-            </Pressable>
-          ))}
-        </ScrollView>
-        <View style={{ flexDirection: "row", gap: 8 }}>
-          {[0, 15, 30, 45].map((m) => (
-            <Pressable
-              key={m}
-              onPress={() => onChange(day, hour * 60 + m)}
-              disabled={before(hour * 60 + m)}
-              accessibilityRole="radio"
-              accessibilityLabel={`${m} minutes past`}
-              accessibilityState={{ selected: m === quarter, disabled: before(hour * 60 + m) }}
-              style={({ pressed }) => [styles.chip, { flex: 1 }, m === quarter && styles.chipOn, before(hour * 60 + m) && styles.past, pressed && { opacity: 0.8 }]}
-            >
-              <Text style={[styles.chipText, m === quarter && styles.on]}>:{String(m).padStart(2, "0")}</Text>
-            </Pressable>
-          ))}
+        {/* A scroll wheel, like the iPhone Timer, drawn by the app so Android gets the same. */}
+        <View style={styles.wheels}>
+          <WheelBand />
+          {clock === "24h" ? (
+            <WheelColumn
+              label="Hour"
+              width={80}
+              items={Array.from({ length: 24 }, (_, h) => ({ key: h, label: String(h).padStart(2, "0"), dim: before(h * 60 + 45) }))}
+              index={hour}
+              onChange={(h) => onChange(day, h * 60 + quarter)}
+            />
+          ) : (
+            <WheelColumn
+              label="Hour"
+              width={80}
+              items={Array.from({ length: 12 }, (_, i) => {
+                const h = i + (pm ? 12 : 0);
+                return { key: i, label: String(i === 0 ? 12 : i), dim: before(h * 60 + 45) };
+              })}
+              index={hour % 12}
+              onChange={(i) => onChange(day, (i + (pm ? 12 : 0)) * 60 + quarter)}
+            />
+          )}
+          <Text style={styles.colon}>:</Text>
+          <WheelColumn
+            label="Minutes"
+            width={80}
+            items={QUARTERS.map((m) => ({ key: m, label: String(m).padStart(2, "0"), dim: before(hour * 60 + m) }))}
+            index={QUARTERS.indexOf(quarter)}
+            onChange={(i) => onChange(day, hour * 60 + QUARTERS[i]!)}
+          />
+          {clock === "24h" ? null : (
+            <WheelColumn
+              label="AM or PM"
+              width={80}
+              items={[
+                { key: "am", label: "AM", dim: before(11 * 60 + 45) },
+                { key: "pm", label: "PM", dim: before(23 * 60 + 45) },
+              ]}
+              index={pm ? 1 : 0}
+              onChange={(i) => onChange(day, ((hour % 12) + (i === 1 ? 12 : 0)) * 60 + quarter)}
+            />
+          )}
         </View>
       </View>
       <MonthSheet visible={calendar} selected={day} eventDays={new Set()} onSelect={(d) => (onChange(d, minutes), setCalendar(false))} onClose={() => setCalendar(false)} />
@@ -78,6 +96,8 @@ export function WhenPicker({
 }
 
 const styles = StyleSheet.create({
+  wheels: { flexDirection: "row", alignItems: "center", justifyContent: "center", alignSelf: "stretch" },
+  colon: { color: colors.text, fontSize: 24, marginHorizontal: 2, marginTop: -2, ...font("600") },
   label: { color: colors.muted, fontSize: 13, ...font("600") },
   field: { minHeight: 50, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: "#0b0c10", paddingHorizontal: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   fieldText: { color: colors.text, fontSize: 16, ...font("500") },

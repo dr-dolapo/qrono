@@ -143,13 +143,13 @@ export default function NewProgram() {
         <View style={[styles.bottom, { paddingBottom: keyboard ? keyboard + 12 : Math.max(insets.bottom, 12) }]}>
           <Pressable
             onPress={create}
-            disabled={busy || !team}
+            disabled={busy || !team || !name.trim()}
             accessibilityRole="button"
-            accessibilityState={{ disabled: busy || !team, busy }}
-            style={({ pressed }) => [styles.create, (busy || !team) && { opacity: 0.6 }, pressed && { opacity: 0.85 }]}
+            accessibilityState={{ disabled: busy || !team || !name.trim(), busy }}
+            style={({ pressed }) => [styles.create, (busy || !team || !name.trim()) && styles.createOff, pressed && { opacity: 0.85 }]}
           >
             {busy ? <ActivityIndicator color="#fff" size="small" /> : null}
-            <Text style={styles.createText}>{busy ? "Creating program…" : "Create program"}</Text>
+            <Text style={[styles.createText, !name.trim() && { color: "#8d7bb0" }]}>{busy ? "Creating program…" : "Create program"}</Text>
           </Pressable>
         </View>
       </View>
@@ -165,6 +165,8 @@ const styles = StyleSheet.create({
   headerTitle: { flex: 1, textAlign: "center", color: colors.text, fontSize: 17, ...font("700") },
   bottom: { paddingHorizontal: 20, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: "#1c1d24", backgroundColor: "#000" },
   create: { height: 52, borderRadius: 26, backgroundColor: colors.accent, flexDirection: "row", gap: 10, alignItems: "center", justifyContent: "center" },
+  // Off until the program has a name.
+  createOff: { backgroundColor: "#2a1d40" },
   createText: { color: "#fff", fontSize: 16, ...font("700") },
   body: { padding: 20, gap: 20 },
   label: { color: colors.muted, fontSize: 13, ...font("600") },
