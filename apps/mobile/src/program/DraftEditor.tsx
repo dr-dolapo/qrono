@@ -445,8 +445,9 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
                 maxLength={120}
               />
               {draft ? null : <Text style={styles.addHint}>return adds the next</Text>}
+              {/* Inside the add box, so it rides up and down with it and the keyboard. */}
+              <FirstItemHint show={online && !draft && tasks.length === 0 && pending.length === 0} />
           </View>
-          <FirstItemHint show={online && !draft && tasks.length === 0 && pending.length === 0} />
         </View>
 
         {/* Steps aside while typing, for more room; back when the keyboard closes. */}
@@ -762,8 +763,9 @@ const styles = StyleSheet.create({
   addInput: { flex: 1, color: colors.text, fontSize: 16, height: 52, ...font("500") },
   addHint: { color: colors.muted, fontSize: 12, ...font("400") },
   pills: { flexDirection: "row", gap: 6 },
-  // The note sits above the add box; the arrow's tip lands just over the cursor (16 dock + 12 box + "+" + 10 gap).
-  hint: { position: "absolute", left: 50, bottom: "100%", marginBottom: -16, width: 260, height: 62, zIndex: 5 },
+  // Pinned to the add box (fixed offsets, not percentages): the arrow's tip lands just over the
+  // cursor (12 padding + "+" + 10 gap from the box's left edge, 10 down from its top).
+  hint: { position: "absolute", left: 34, bottom: 42, width: 260, height: 62, zIndex: 5 },
   hintText: { position: "absolute", left: 30, top: 0, color: "#c9b3ff", fontSize: 23, fontFamily: "Caveat_600SemiBold", transform: [{ rotate: "-3deg" }] },
   hintArc: { position: "absolute", left: 0, top: 15, width: 26, height: 45, borderLeftWidth: 1.8, borderTopWidth: 1.8, borderTopLeftRadius: 26, borderColor: "#c9b3ff" },
   hintHead: { position: "absolute", left: -3.6, top: 52, width: 9, height: 9, borderRightWidth: 1.8, borderBottomWidth: 1.8, borderColor: "#c9b3ff", transform: [{ rotate: "45deg" }] },
