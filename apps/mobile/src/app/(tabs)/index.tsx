@@ -82,16 +82,6 @@ export default function Events() {
             <Text style={styles.monthText}>{monthLabel(fromKey(selected))}</Text>
             <CalendarIcon color={colors.text} size={18} />
           </Pressable>
-          {canCreate ? (
-            <Pressable
-              onPress={() => router.push({ pathname: "/events/new", params: { day: selected >= todayKey() ? selected : todayKey() } })}
-              style={({ pressed }) => [styles.add, pressed && { opacity: 0.85 }]}
-              accessibilityRole="button"
-              accessibilityLabel="New program"
-            >
-              <Text style={styles.addText}>+</Text>
-            </Pressable>
-          ) : null}
         </View>
       </View>
 
@@ -127,6 +117,19 @@ export default function Events() {
           ) : undefined
         }
       />
+
+      {/* New program: bottom right, where a right thumb rests. */}
+      {canCreate ? (
+        <Pressable
+          onPress={() => router.push({ pathname: "/events/new", params: { day: selected >= todayKey() ? selected : todayKey() } })}
+          style={({ pressed }) => [styles.add, pressed && { opacity: 0.85, transform: [{ scale: 0.96 }] }]}
+          accessibilityRole="button"
+          accessibilityLabel="New program"
+          hitSlop={8}
+        >
+          <Text style={styles.addText}>+</Text>
+        </Pressable>
+      ) : null}
 
       <MonthSheet visible={monthOpen} selected={selected} eventDays={eventDays} onSelect={choose} onClose={() => setMonthOpen(false)} />
     </SafeAreaView>
@@ -187,10 +190,27 @@ const styles = StyleSheet.create({
   chip: { paddingHorizontal: space.md, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: colors.border },
   chipText: { color: colors.text, fontSize: 13, ...font("600") },
   monthButton: { flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: space.md, paddingRight: space.md, paddingVertical: 7, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.07)" },
-  add: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" },
-  addText: { color: "#fff", fontSize: 24, lineHeight: 26, marginTop: -2, ...font("500") },
+  // 50% bigger than the old header button (36 → 54), floating just above the tab bar.
+  add: {
+    position: "absolute",
+    right: 20,
+    bottom: 20,
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: colors.accent,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#000",
+    shadowOpacity: 0.45,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 8,
+  },
+  addText: { color: "#fff", fontSize: 34, lineHeight: 38, marginTop: -3, ...font("400") },
   monthText: { color: colors.text, fontSize: 13, ...font("600") },
-  content: { paddingHorizontal: space.xl, paddingBottom: space.xxl, flexGrow: 1 },
+  // Room at the bottom so the last card can scroll clear of the + button.
+  content: { paddingHorizontal: space.xl, paddingBottom: 96, flexGrow: 1 },
   dayTitle: { color: colors.muted, fontSize: 13, ...font("700"), letterSpacing: 0.6, textTransform: "uppercase", marginTop: space.xl, marginBottom: space.md },
   empty: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: radius.lg, padding: space.lg, gap: space.sm },
   emptyTitle: { color: colors.text, fontSize: 16, ...font("600") },
