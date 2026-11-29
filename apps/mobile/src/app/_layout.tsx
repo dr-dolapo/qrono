@@ -1,4 +1,5 @@
 import { useFonts } from "expo-font";
+import { Caveat_600SemiBold } from "@expo-google-fonts/caveat";
 import { Inter_400Regular } from "@expo-google-fonts/inter/400Regular";
 import { Inter_500Medium } from "@expo-google-fonts/inter/500Medium";
 import { Inter_600SemiBold } from "@expo-google-fonts/inter/600SemiBold";
@@ -32,6 +33,8 @@ export default function RootLayout() {
     Inter_600SemiBold,
     Inter_700Bold,
     Inter_800ExtraBold,
+    // Handwriting, for the little "Type your first agenda" note on a new program.
+    Caveat_600SemiBold,
   });
   if (!fontsLoaded && !fontError) return <View style={backdrop} />;
 

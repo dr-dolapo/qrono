@@ -38,7 +38,12 @@ import { SendSheet } from "./SendSheet";
 import { GuestKey, WhoText, whoLabel, whoOf } from "../components/Who";
 
 type Task = EventDetail["tasks"][number];
-const ROW = 72;
+// Each item is a card; ROW is the distance from one card to the next (card + gap), used for dragging.
+const GAP = 8;
+const ROW = 76;
+const CARD = ROW - GAP;
+// A faint wash of the brand purple, so cards stand off the black without shouting.
+const CARD_BG = "#161021";
 /** Colours for other editors' markers, picked by name so each person keeps theirs. */
 const EDITOR_COLORS = ["#0e7490", "#b45309", "#7c3aed", "#be185d", "#15803d"];
 const colorFor = (userId: string) => EDITOR_COLORS[[...userId].reduce((n, c) => n + c.charCodeAt(0), 0) % EDITOR_COLORS.length]!;
@@ -98,6 +103,14 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
   }, [keyboard]);
   const [draft, setDraft] = useState("");
   const input = useRef<TextInputInstance>(null);
+  // A brand-new program opens ready to type: cursor in "Add an item", keyboard up.
+  const startedEmpty = useRef(data.tasks.length === 0);
+  useEffect(() => {
+    if (!startedEmpty.current || !online) return;
+    const t = setTimeout(() => input.current?.focus(), 350);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // New items show in the list the moment return is pressed, and save in the background, one
   // after another so they keep their order. If one doesn't save, it stays, with Retry.
   const [pending, setPending] = useState<Pending[]>([]);
@@ -288,16 +301,15 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
         <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} style={styles.round}>
           <Text style={styles.glyph}>‹</Text>
         </Pressable>
-        <Pressable style={{ flex: 1, minWidth: 0 }} onPress={() => setDetails(true)} accessibilityRole="button" accessibilityHint="Edit the name, date and start time">
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <Text style={styles.name} numberOfLines={1}>
+        <Pressable style={styles.headCentre} onPress={() => setDetails(true)} accessibilityRole="button" accessibilityHint="Edit the name, date and start time">
+          <View style={styles.nameRow}>
+            <Text style={styles.name} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.55}>
               {data.event.name}
             </Text>
             <Text style={[styles.pill, inReview && styles.pillReview]}>{inReview ? "In review" : "Draft"}</Text>
           </View>
           <Text style={styles.when} numberOfLines={1}>
             {dateLine}
-            {data.team?.name ? ` · ${data.team.name}` : ""}
           </Text>
         </Pressable>
         {others.length ? (
@@ -347,7 +359,7 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
                   styles.row,
                   { transform: [{ translateY: dragging ? drag!.dy : shift }] },
                   dragging && styles.rowDragging,
-                  editor && { borderColor: colorFor(editor.userId), borderWidth: 1.5, borderRadius: 12 },
+                  editor && { borderColor: colorFor(editor.userId), borderWidth: 1.5 },
                 ]}
               >
                 {editor ? (
@@ -383,14 +395,16 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
                           {who.length > 2 ? <Text style={styles.more}> +{who.length - 2} more</Text> : null}
                         </Text>
                       ) : (
-                        <View style={{ flexDirection: "row" }}>
+                        // Nobody yet: the two empty pills sit side by side under the title.
+                        <View style={styles.pills}>
+                          {t.durationMinutes === null ? <Text style={styles.missing}>+ length</Text> : null}
                           <Text style={styles.missing}>+ who</Text>
                         </View>
                       )}
                     </View>
                     {/* The length on the right. Hidden while swiped open, to make room for the bin. */}
                     {swiped === t.id ? null : t.durationMinutes === null ? (
-                      <Text style={styles.missing}>+ length</Text>
+                      who.length ? <Text style={styles.missing}>+ length</Text> : null
                     ) : (
                       <Text style={styles.length}>{formatDuration(t.durationMinutes)}</Text>
                     )}
@@ -404,7 +418,6 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
             <PendingRow key={p.key} item={p} onRetry={() => retry(p)} onDiscard={() => discard(p)} />
           ))}
 
-          <Text style={styles.tip}>Tip: paste a list, and each line becomes an item.</Text>
           <GuestKey show={data.participants.some((p) => p.kind === "guest")} />
         </ScrollView>
 
@@ -433,6 +446,7 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
               />
               {draft ? null : <Text style={styles.addHint}>return adds the next</Text>}
           </View>
+          <FirstItemHint show={online && !draft && tasks.length === 0 && pending.length === 0} />
         </View>
 
         {/* Steps aside while typing, for more room; back when the keyboard closes. */}
@@ -618,6 +632,25 @@ function DeleteToast({ title, bottom, onUndo, onDone }: { title: string; bottom:
   );
 }
 
+/**
+ * A little handwritten note on a brand-new program: "Type your first agenda", with a drawn
+ * arrow curving down to the cursor. Fades out on the first letter, back if the box is
+ * emptied, and gone for good once there's an item.
+ */
+function FirstItemHint({ show }: { show: boolean }) {
+  const fade = useRef(new Animated.Value(show ? 1 : 0)).current;
+  useEffect(() => {
+    Animated.timing(fade, { toValue: show ? 1 : 0, duration: show ? 220 : 120, useNativeDriver: true }).start();
+  }, [show, fade]);
+  return (
+    <Animated.View pointerEvents="none" style={[styles.hint, { opacity: fade }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Text style={styles.hintText}>Type your first agenda</Text>
+      <View style={styles.hintArc} />
+      <View style={styles.hintHead} />
+    </Animated.View>
+  );
+}
+
 interface Pending {
   key: string;
   title: string;
@@ -684,20 +717,22 @@ const styles = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10 },
   round: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: colors.border, backgroundColor: "#0b0c10", alignItems: "center", justifyContent: "center" },
   glyph: { color: colors.text, fontSize: 30, lineHeight: 34, marginTop: -3, ...font("400") },
-  name: { color: colors.text, fontSize: 17, flexShrink: 1, ...font("700") },
+  headCentre: { flex: 1, minWidth: 0, alignItems: "center" },
+  nameRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, maxWidth: "100%" },
+  name: { color: colors.text, fontSize: 34, lineHeight: 40, flexShrink: 1, ...font("700") },
   pillReview: { color: "#1a1300", backgroundColor: "#f5b301" },
   pill: { color: colors.muted, backgroundColor: colors.border, fontSize: 11, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, overflow: "hidden", ...font("700") },
-  when: { color: colors.muted, fontSize: 12, marginTop: 2, ...font("400") },
+  when: { color: colors.muted, fontSize: 13, marginTop: 2, textAlign: "center", ...font("400") },
   avatars: { flexDirection: "row", paddingLeft: 6 },
   avatar: { width: 28, height: 28, borderRadius: 14, marginLeft: -6, borderWidth: 2, borderColor: "#000", alignItems: "center", justifyContent: "center" },
   avatarText: { color: "#fff", fontSize: 10, ...font("700") },
   error: { color: colors.danger, fontSize: 14, marginBottom: 8, ...font("500") },
-  row: { height: ROW, flexDirection: "row", alignItems: "center", borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#1c1d24", backgroundColor: "#000" },
-  rowDragging: { zIndex: 2, backgroundColor: "#16171d", borderRadius: 12, shadowColor: "#000", shadowOpacity: 0.6, shadowRadius: 12, elevation: 6 },
+  row: { height: CARD, marginBottom: GAP, flexDirection: "row", alignItems: "center", borderRadius: 14, backgroundColor: CARD_BG },
+  rowDragging: { zIndex: 2, backgroundColor: "#221a33", shadowColor: "#000", shadowOpacity: 0.6, shadowRadius: 12, elevation: 6 },
   editing: { position: "absolute", top: -9, right: 12, zIndex: 3, color: "#fff", fontSize: 10, paddingHorizontal: 7, paddingVertical: 1, borderRadius: 8, overflow: "hidden", ...font("700") },
-  grip: { width: 40, height: ROW, alignItems: "center", justifyContent: "center" },
+  grip: { width: 40, height: CARD, alignItems: "center", justifyContent: "center" },
   gripText: { color: "#4a4f5c", fontSize: 16, letterSpacing: -2, ...font("700") },
-  rowMain: { flex: 1, minWidth: 0, height: ROW, flexDirection: "row", alignItems: "center", gap: 8, paddingRight: 8 },
+  rowMain: { flex: 1, minWidth: 0, height: CARD, flexDirection: "row", alignItems: "center", gap: 8, paddingRight: 12 },
   cardText: { flex: 1, minWidth: 0, gap: 3 },
   title: { color: colors.text, fontSize: 16, ...font("600") },
   titleDeleting: { color: "#ff8a80" },
@@ -705,11 +740,11 @@ const styles = StyleSheet.create({
   more: { color: colors.muted, ...font("400") },
   metaWrap: { flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "58%" },
   meta: { color: colors.muted, fontSize: 13, flexShrink: 1, ...font("400") },
-  swipe: { flex: 1, height: ROW, justifyContent: "center", overflow: "hidden" },
+  swipe: { flex: 1, height: CARD, justifyContent: "center", overflow: "hidden" },
   swipeFront: { flex: 1 },
   binWrap: { position: "absolute", right: 0, top: 0, bottom: 0, overflow: "hidden", alignItems: "flex-end", justifyContent: "center" },
   // A softer red than the live "over time" red: clear without shouting.
-  binRow: { width: DELETE_WIDTH, height: ROW, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 10 },
+  binRow: { width: DELETE_WIDTH, height: CARD, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 10 },
   bin: { width: BIN, height: BIN, borderRadius: 12, backgroundColor: "#b5484a", alignItems: "center", justifyContent: "center" },
   tapToDelete: { color: "#ffb4ae", fontSize: 13, ...font("600") },
   toast: { position: "absolute", left: 16, right: 16, flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, paddingLeft: 16, paddingRight: 10, borderRadius: 16, backgroundColor: "#f4f5f7", elevation: 10, shadowColor: "#000", shadowOpacity: 0.5, shadowRadius: 16 },
@@ -726,7 +761,12 @@ const styles = StyleSheet.create({
   plus: { color: "#c48cff", fontSize: 22, ...font("600") },
   addInput: { flex: 1, color: colors.text, fontSize: 16, height: 52, ...font("500") },
   addHint: { color: colors.muted, fontSize: 12, ...font("400") },
-  tip: { color: "#6b7180", fontSize: 12, marginTop: 8, marginLeft: 4, ...font("400") },
+  pills: { flexDirection: "row", gap: 6 },
+  // The note sits above the add box; the arrow's tip lands just over the cursor (16 dock + 12 box + "+" + 10 gap).
+  hint: { position: "absolute", left: 50, bottom: "100%", marginBottom: -16, width: 260, height: 62, zIndex: 5 },
+  hintText: { position: "absolute", left: 30, top: 0, color: "#c9b3ff", fontSize: 23, fontFamily: "Caveat_600SemiBold", transform: [{ rotate: "-3deg" }] },
+  hintArc: { position: "absolute", left: 0, top: 15, width: 26, height: 45, borderLeftWidth: 1.8, borderTopWidth: 1.8, borderTopLeftRadius: 26, borderColor: "#c9b3ff" },
+  hintHead: { position: "absolute", left: -3.6, top: 52, width: 9, height: 9, borderRightWidth: 1.8, borderBottomWidth: 1.8, borderColor: "#c9b3ff", transform: [{ rotate: "45deg" }] },
   footer: { paddingHorizontal: 16, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: "#1c1d24", backgroundColor: "#000", gap: 8 },
   status: { color: colors.muted, fontSize: 12, textAlign: "center", ...font("500") },
   send: { height: 50, borderRadius: 25, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" },
