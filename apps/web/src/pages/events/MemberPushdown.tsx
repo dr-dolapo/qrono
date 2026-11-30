@@ -73,7 +73,8 @@ export function MemberPushdown({
         id: t.id,
         title: t.title,
         plannedStartAt: t.startAt,
-        durationMinutes: t.durationMinutes ?? 0,
+        // A finished item shows how long it actually ran (moved on after 4 of 10 minutes → 4 min).
+        durationMinutes: ranMinutes(liveTasks.get(t.id)) ?? t.durationMinutes ?? 0,
         people: t.assigneeIds.map((id) => (id === participant?.id ? { name: "You", offApp: false } : { name: names.get(id) ?? "Someone", offApp: offApp.has(id) })),
       }))}
       messages={list}
@@ -84,4 +85,9 @@ export function MemberPushdown({
     >
     </Pushdown>
   );
+}
+
+function ranMinutes(t: { status: string; actualStartAt: string | null; actualEndAt: string | null } | undefined): number | null {
+  if (!t || t.status !== "done" || !t.actualStartAt || !t.actualEndAt) return null;
+  return Math.max(1, Math.round((Date.parse(t.actualEndAt) - Date.parse(t.actualStartAt)) / 60_000));
 }

@@ -36,12 +36,28 @@ export function WhoText({ people }: { people: WhoPerson[] }) {
   );
 }
 
-/** The key for teal names, shown under a program that has guests on it. */
-export function GuestKey({ show }: { show: boolean }) {
-  if (!show) return null;
+
+
+/** Guests on the program's items (each once, in program order). */
+export function guestNames(detail: { participants: { id: string; name: string; kind: string }[]; tasks: { assigneeIds: string[] }[] }): string[] {
+  const guests = new Map(detail.participants.filter((p) => p.kind === "guest").map((p) => [p.id, p.name]));
+  const seen = new Set<string>();
+  for (const t of detail.tasks) for (const id of t.assigneeIds) if (guests.has(id)) seen.add(guests.get(id)!);
+  return [...seen];
+}
+
+/** Under a program with guests: "Guest Speaker, Compere and Pastor Moghalu aren't on Qrono…", names in teal. */
+export function GuestKey({ names }: { names: string[] }) {
+  if (!names.length) return null;
   return (
     <Text style={styles.key}>
-      <Text style={styles.guest}>Teal names</Text> are guests from outside the team. They aren't on Qrono, so someone may need to nudge them.
+      {names.map((n, i) => (
+        <Text key={`${n}-${i}`}>
+          {i === 0 ? "" : i === names.length - 1 ? " and " : ", "}
+          <Text style={styles.guest}>{n}</Text>
+        </Text>
+      ))}
+      {names.length === 1 ? " isn't" : " aren't"} on Qrono, so someone may need to nudge them.
     </Text>
   );
 }

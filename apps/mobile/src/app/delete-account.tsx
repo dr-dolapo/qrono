@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../auth/AuthProvider";
-import { useKeyboardHeight } from "../lib/keyboard";
+import { useKeyboardHeight, dismissKeyboardOnSwipe } from "../lib/keyboard";
 import { ApiError, api } from "../lib/api";
 import { colors, font, radius, space } from "../theme";
 
@@ -42,7 +42,7 @@ export default function DeleteAccount() {
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
       <View style={{ flex: 1 }}>
-        <ScrollView
+        <ScrollView {...dismissKeyboardOnSwipe}
           contentContainerStyle={[styles.content, Platform.OS === "android" && keyboard ? { paddingBottom: keyboard + 24 } : null]}
           keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets

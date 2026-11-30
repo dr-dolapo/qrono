@@ -29,13 +29,13 @@ import { useOnline } from "../lib/connectivity";
 import { formatDuration, formatTime, toZoned } from "../lib/time";
 import { useLiveEvent, type Editor } from "../live/useLiveEvent";
 import { ApprovalPanel } from "../events/ApprovalPanel";
-import { useKeyboardHeight } from "../lib/keyboard";
+import { dismissKeyboardOnSwipe, swipeDownToDismiss, useKeyboardHeight } from "../lib/keyboard";
 import { colors, font } from "../theme";
 import { DetailsSheet } from "./DetailsSheet";
 import { ItemSheet, whoBody, type ItemChanges } from "./ItemSheet";
 import { useTeamPeople } from "./people";
 import { SendSheet } from "./SendSheet";
-import { GuestKey, WhoText, whoLabel, whoOf } from "../components/Who";
+import { GuestKey, WhoText, guestNames, whoLabel, whoOf } from "../components/Who";
 
 type Task = EventDetail["tasks"][number];
 // Each item is a card; ROW is the distance from one card to the next (card + gap), used for dragging.
@@ -95,6 +95,7 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
 
   // ── Quick add ──
   const keyboard = useKeyboardHeight();
+  const dockSwipe = useMemo(swipeDownToDismiss, []);
   const list = useRef<ScrollViewInstance>(null);
   // While adding items, keep the newest in view just above the add bar.
   const follow = useRef(false);
@@ -159,8 +160,31 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
     } else setDraft(text);
   };
 
+  // ── Item edits show straight away ──
+  // Saving an item closes its sheet at once; the change shows on the card while it saves in the
+  // background, and quietly gives way to the server's copy when that arrives.
+  type Edit = { token: number; title: string; durationMinutes: number | null; stageId: string | null; who: ItemChanges["who"] };
+  const [edits, setEdits] = useState<Map<string, Edit>>(() => new Map());
+  const editToken = useRef(0);
+  const view = useMemo(() => {
+    if (!edits.size) return data;
+    const participants = [...data.participants];
+    const idFor = (p: ItemChanges["who"][number]) => {
+      const found = participants.find((x) => (p.kind === "member" ? x.userId === p.userId : x.contactId === p.contactId));
+      if (found) return found.id;
+      const id = `tmp-${p.kind === "member" ? p.userId : p.contactId}`;
+      participants.push({ id, name: p.name, kind: p.kind === "member" ? "member" : "guest", userId: p.kind === "member" ? p.userId : null, contactId: p.kind === "contact" ? p.contactId : null, email: p.email });
+      return id;
+    };
+    const tasks = data.tasks.map((t) => {
+      const e = edits.get(t.id);
+      return e ? { ...t, title: e.title, durationMinutes: e.durationMinutes, stageId: e.stageId, assigneeIds: e.who.map(idFor) } : t;
+    });
+    return { ...data, tasks, participants };
+  }, [data, edits]);
+
   // ── Reorder (drag the grip) ──
-  const tasks = data.tasks;
+  const tasks = view.tasks;
   const [order, setOrder] = useState<string[] | null>(null);
   // ── Swipe left to delete, with 3 seconds to undo ──
   // The row goes straight away; it's only deleted on the server once the undo time is up.
@@ -254,12 +278,26 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
   const openTask = tasks.find((t) => t.id === openId) ?? null;
   async function saveItem(c: ItemChanges) {
     if (!openTask) return;
-    await change(() =>
-      api<EventDetail>(`${path}/tasks/${encodeURIComponent(openTask.id)}`, {
+    const id = openTask.id;
+    const token = ++editToken.current;
+    setEdits((m) => new Map(m).set(id, { token, ...c }));
+    const settle = () =>
+      setEdits((m) => {
+        if (m.get(id)?.token !== token) return m;
+        const next = new Map(m);
+        next.delete(id);
+        return next;
+      });
+    // In the background: the server's copy replaces the edit in the same render, so nothing flickers.
+    // If it doesn't save, the card goes back to what was saved and the error shows above the list.
+    change(() =>
+      api<EventDetail>(`${path}/tasks/${encodeURIComponent(id)}`, {
         method: "PATCH",
         body: { title: c.title, durationMinutes: c.durationMinutes, stageId: c.stageId, ...whoBody(c.who) },
       }),
-    );
+    )
+      .catch(() => undefined)
+      .finally(settle);
   }
 
   // ── What's still missing, and sending ──
@@ -271,7 +309,7 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
       ? "Changes show up for everyone straight away. Approve when it's ready."
       : `Waiting for approval${data.approvers.length ? ` from ${data.approvers.map((a) => a.name.split(" ")[0]).join(" or ")}` : ""}. You can keep editing; they'll approve what's here.`
     : tasks.length === 0 && pending.length === 0
-      ? "Add the first item to get started."
+      ? ""
       : missing
         ? `${missing === 1 ? "1 item needs" : `${missing} items need`} a length or someone to run it`
         : data.team?.requireApproval
@@ -303,8 +341,9 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
         </Pressable>
         <Pressable style={styles.headCentre} onPress={() => setDetails(true)} accessibilityRole="button" accessibilityHint="Edit the name, date and start time">
           <View style={styles.nameRow}>
-            <Text style={styles.name} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.55}>
-              {data.event.name}
+            {/* One size for every name; past 17 characters it ends in "…". */}
+            <Text style={styles.name} numberOfLines={1} accessibilityLabel={data.event.name}>
+              {data.event.name.length > 17 ? `${data.event.name.slice(0, 17).trimEnd()}…` : data.event.name}
             </Text>
             <Text style={[styles.pill, inReview && styles.pillReview]}>{inReview ? "In review" : "Draft"}</Text>
           </View>
@@ -329,7 +368,7 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
       {/* The list scrolls; "Add an item" is docked at the bottom and rides up with the keyboard
           (like a chat composer), so it can never end up hidden behind it. */}
       <View style={{ flex: 1 }}>
-        <ScrollView
+        <ScrollView {...dismissKeyboardOnSwipe}
           ref={list}
           scrollEnabled={!drag}
           keyboardShouldPersistTaps="handled"
@@ -351,7 +390,7 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
               if (drag.from > target && i < drag.from && i >= target) shift = ROW;
             }
             const dragging = drag?.from === i;
-            const who = whoOf(data, t.assigneeIds);
+            const who = whoOf(view, t.assigneeIds);
             return (
               <View
                 key={t.id}
@@ -418,10 +457,10 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
             <PendingRow key={p.key} item={p} onRetry={() => retry(p)} onDiscard={() => discard(p)} />
           ))}
 
-          <GuestKey show={data.participants.some((p) => p.kind === "guest")} />
+          <GuestKey names={guestNames(view)} />
         </ScrollView>
 
-        <View style={[styles.dock, keyboard ? { paddingBottom: keyboard + 8 } : null]}>
+        <View style={[styles.dock, keyboard ? { paddingBottom: keyboard + 8 } : null]} {...dockSwipe}>
           <View style={[styles.add, !online && { opacity: 0.5 }]}>
               <Text style={styles.plus}>+</Text>
               <TextInput
@@ -444,7 +483,7 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
                 accessibilityLabel="Add an item"
                 maxLength={120}
               />
-              {draft ? null : <Text style={styles.addHint}>return adds the next</Text>}
+              {draft ? null : <Text style={styles.addHint}>enter to add</Text>}
               {/* Inside the add box, so it rides up and down with it and the keyboard. */}
               <FirstItemHint show={online && !draft && tasks.length === 0 && pending.length === 0} />
           </View>
@@ -452,7 +491,7 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
 
         {/* Steps aside while typing, for more room; back when the keyboard closes. */}
         <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }, keyboard ? { display: "none" } : null]}>
-          <Text style={styles.status}>{status}</Text>
+          {status ? <Text style={styles.status}>{status}</Text> : null}
           {inReview ? <ApprovalPanel data={data} onApproved={onUpdated} /> : null}
           {canSend ? (
             <Pressable
@@ -720,7 +759,7 @@ const styles = StyleSheet.create({
   glyph: { color: colors.text, fontSize: 30, lineHeight: 34, marginTop: -3, ...font("400") },
   headCentre: { flex: 1, minWidth: 0, alignItems: "center" },
   nameRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, maxWidth: "100%" },
-  name: { color: colors.text, fontSize: 34, lineHeight: 40, flexShrink: 1, ...font("700") },
+  name: { color: colors.text, fontSize: 20, lineHeight: 26, flexShrink: 1, ...font("700") },
   pillReview: { color: "#1a1300", backgroundColor: "#f5b301" },
   pill: { color: colors.muted, backgroundColor: colors.border, fontSize: 11, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, overflow: "hidden", ...font("700") },
   when: { color: colors.muted, fontSize: 13, marginTop: 2, textAlign: "center", ...font("400") },

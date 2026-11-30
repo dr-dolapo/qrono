@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { FlatList, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { colors, font } from "../theme";
+import { DayCircle, dotColor } from "./DayMarks";
 import { WEEKDAYS, addDays, dayKey, fromKey, todayKey, weekStart } from "./dates";
 
 const WEEKS_BACK = 52;
@@ -56,10 +57,10 @@ export function WeekStrip({ selected, eventDays, onSelect }: { selected: string;
                 accessibilityLabel={`${date.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}${eventDays.has(key) ? ", has events" : ""}`}
               >
                 <Text style={[styles.letter, on && styles.letterOn]}>{letter}</Text>
-                <View style={[styles.num, isToday && styles.today, on && styles.numOn]}>
+                <DayCircle size={36} today={isToday} on={on}>
                   <Text style={[styles.numText, on && styles.numTextOn]}>{date.getDate()}</Text>
-                </View>
-                <View style={[styles.dot, eventDays.has(key) && styles.dotOn, on && eventDays.has(key) && styles.dotSelected]} />
+                </DayCircle>
+                <View style={[styles.dot, { backgroundColor: dotColor(key, today, eventDays.has(key), on) }]} />
               </Pressable>
             );
           })}

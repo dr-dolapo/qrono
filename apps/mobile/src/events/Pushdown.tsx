@@ -16,7 +16,7 @@ import { useOnline } from "../lib/connectivity";
 import { sendOrQueue } from "../lib/outbox";
 import { formatDuration, formatTime } from "../lib/time";
 import { useNow } from "../lib/useNow";
-import { useKeyboardHeight } from "../lib/keyboard";
+import { useKeyboardHeight, dismissKeyboardOnSwipe } from "../lib/keyboard";
 import { DelaySheet } from "./DelaySheet";
 import { SlideControl, UndoToast, runLive, sliderStep } from "./LiveControls";
 import { useLiveEvent } from "../live/useLiveEvent";
@@ -24,7 +24,7 @@ import { colors, font } from "../theme";
 import { ConfettiBurst, Horn, HORN, ROUND_MS, ROUNDS } from "./Celebration";
 import { allFace, expectedStarts, faceProgress, followPlan, formatFace, meFace, PART_DONE, type Face, type FaceTask, type Tone } from "./faces";
 import type { EventDetail } from "./types";
-import { GuestKey, WhoText, whoOf } from "../components/Who";
+import { GuestKey, WhoText, guestNames, whoOf } from "../components/Who";
 
 type Tab = "me" | "all" | "messages";
 
@@ -93,6 +93,11 @@ export function PushdownScreen({
     status: live.get(t.id)?.status ?? t.status,
     actualStartAt: live.get(t.id)?.actualStartAt ?? null,
   }));
+  // How long finished items actually ran (started early after 4 of 10 minutes → 4 min).
+  const ran = new Map<string, number>();
+  for (const t of state?.tasks ?? []) {
+    if (t.status === "done" && t.actualStartAt && t.actualEndAt) ran.set(t.id, Math.max(1, Math.round((Date.parse(t.actualEndAt) - Date.parse(t.actualStartAt)) / 60_000)));
+  }
   const status = state?.event.status ?? data.event.status;
   const heard = {
     status,
@@ -272,11 +277,11 @@ export function PushdownScreen({
       </Animated.View>
 
       <View style={styles.sheet}>
-        <ScrollView ref={scroller} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.sheetContent, { paddingBottom: tab !== "messages" ? 110 + insets.bottom : keyboard ? keyboard + 76 : 190 + insets.bottom }]}>
+        <ScrollView {...dismissKeyboardOnSwipe} ref={scroller} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.sheetContent, { paddingBottom: tab !== "messages" ? 110 + insets.bottom : keyboard ? keyboard + 76 : 190 + insets.bottom }]}>
           {tab === "me" ? (
-            <MeTab starts={starts} tasks={input.tasks} mine={mine} tz={tz} input={input} latest={latest ? { body: latest.body ?? "", sentBy: latest.sender.name, sentAt: latest.sentAt } : null} onOpenMessages={() => open("messages")} />
+            <MeTab ran={ran} starts={starts} tasks={input.tasks} mine={mine} tz={tz} input={input} latest={latest ? { body: latest.body ?? "", sentBy: latest.sender.name, sentAt: latest.sentAt } : null} onOpenMessages={() => open("messages")} />
           ) : tab === "all" ? (
-            <AllTab starts={starts} delayMs={delayMs} data={data} tasks={input.tasks} mine={mine} participantId={participant?.id ?? null} tz={tz} current={input.currentTaskId} over={all.over} />
+            <AllTab ran={ran} starts={starts} delayMs={delayMs} data={data} tasks={input.tasks} mine={mine} participantId={participant?.id ?? null} tz={tz} current={input.currentTaskId} over={all.over} />
           ) : (
             <ChatTab eventId={eventId} chat={chat.chat} tz={tz} onChanged={() => void chat.reload()} onRetry={chat.retry} />
           )}
@@ -406,7 +411,7 @@ function Switcher({ tab, hasMe, unread, onChange, bottom }: { tab: Tab; hasMe: b
 
 type Input = Parameters<typeof meFace>[0];
 
-function MeTab(props: { starts: Map<string, number>; tasks: FaceTask[]; mine: Set<string>; tz: string; input: Input; latest: { body: string; sentBy: string; sentAt: string } | null; onOpenMessages(): void }) {
+function MeTab(props: { ran: Map<string, number>; starts: Map<string, number>; tasks: FaceTask[]; mine: Set<string>; tz: string; input: Input; latest: { body: string; sentBy: string; sentAt: string } | null; onOpenMessages(): void }) {
   const { tasks, mine, tz, input, latest, onOpenMessages } = props;
   const parts = tasks.filter((t) => mine.has(t.id));
   const nextUp = tasks.find((t) => t.status === "upcoming");
@@ -423,7 +428,7 @@ function MeTab(props: { starts: Map<string, number>; tasks: FaceTask[]; mine: Se
             <Text style={[styles.cardTime, done && styles.doneText]}>{formatTime(new Date(props.starts.get(t.id) ?? Date.parse(t.plannedStartAt)).toISOString(), tz)}</Text>
             <View style={{ flex: 1 }}>
               <Text style={[styles.cardTitle, done && styles.strike]}>{t.title}</Text>
-              <Text style={[styles.muted, done && styles.doneText]}>{formatDuration(t.durationMinutes)}</Text>
+              <Text style={[styles.muted, done && styles.doneText]}>{formatDuration(props.ran.get(t.id) ?? t.durationMinutes)}</Text>
             </View>
             {tag ? <Text style={[styles.tag, { color: tag[1], backgroundColor: tag[2] }]}>{tag[0]}</Text> : null}
           </View>
@@ -444,6 +449,8 @@ function MeTab(props: { starts: Map<string, number>; tasks: FaceTask[]; mine: Se
 }
 
 function AllTab(props: {
+  /** Minutes each finished item actually ran. */
+  ran: Map<string, number>;
   starts: Map<string, number>;
   /** How far the start was delayed (0 if not): planned times show struck through. */
   delayMs: number;
@@ -498,13 +505,13 @@ function AllTab(props: {
                     {" · "}
                   </>
                 ) : null}
-                {formatDuration(t.durationMinutes)}
+                {formatDuration(props.ran.get(t.id) ?? t.durationMinutes)}
               </Text>
             </View>
           </Pressable>
         );
       })}
-      <GuestKey show={data.participants.some((p) => p.kind === "guest")} />
+      <GuestKey names={guestNames(data)} />
     </View>
   );
 }

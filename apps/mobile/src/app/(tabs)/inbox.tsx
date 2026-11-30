@@ -7,6 +7,7 @@ import { useInbox } from "../../inbox/InboxProvider";
 import type { InboxAction, InboxData, InboxItem } from "../../inbox/types";
 import { ApiError, api } from "../../lib/api";
 import { colors, font, radius, space } from "../../theme";
+import { dismissKeyboardOnSwipe } from "../../lib/keyboard";
 
 const ago = (iso: string) => {
   const mins = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60_000));
@@ -93,7 +94,7 @@ export default function Inbox() {
         </View>
       ) : null}
       <Handled.Provider value={showToast}>
-      <FlatList
+      <FlatList {...dismissKeyboardOnSwipe}
         ref={list}
         data={items}
         keyExtractor={(i) => i.key}

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, font, radius, space } from "../theme";
+import { DayCircle, dotColor } from "./DayMarks";
 import { WEEKDAYS, addDays, dayKey, fromKey, monthLabel, todayKey, weekStart } from "./dates";
 
 /** A month grid that slides up from the bottom. Days with events have a dot; tap a day to jump to it. */
@@ -68,10 +69,10 @@ export function MonthSheet({
                 accessibilityState={{ selected: on }}
                 accessibilityLabel={`${d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}${eventDays.has(key) ? ", has events" : ""}`}
               >
-                <View style={[styles.num, key === today && styles.today, on && styles.numOn]}>
+                <DayCircle size={38} today={key === today} on={on}>
                   <Text style={[styles.numText, !inMonth && styles.outside, on && styles.numTextOn]}>{d.getDate()}</Text>
-                </View>
-                <View style={[styles.dot, eventDays.has(key) && styles.dotOn]} />
+                </DayCircle>
+                <View style={[styles.dot, { backgroundColor: dotColor(key, today, eventDays.has(key), on) }]} />
               </Pressable>
             );
           })}

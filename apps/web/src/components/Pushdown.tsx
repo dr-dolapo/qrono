@@ -379,7 +379,7 @@ function AllTab({ rows, input, tz, over, itemLink }: { rows: PushdownRow[]; inpu
           );
         })}
       </ol>
-      <GuestKey show={rows.some((r) => r.people?.some((p) => p.offApp))} />
+      <GuestKey names={[...new Set(rows.flatMap((r) => (r.people ?? []).filter((p) => p.offApp).map((p) => p.name)))]} />
     </div>
   );
 }

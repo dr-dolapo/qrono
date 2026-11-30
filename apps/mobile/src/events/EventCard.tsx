@@ -2,7 +2,7 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View, type TextLayoutEvent } from "react-native";
 import { StatusPill } from "../components/StatusPill";
-import { formatRange, formatTime, shortCountdown } from "../lib/time";
+import { formatDate, formatTime, shortCountdown } from "../lib/time";
 import { colors, font, radius, space } from "../theme";
 import type { MyEvent } from "./types";
 
@@ -50,7 +50,7 @@ export function EventCard({ event, now }: { event: MyEvent; now: number }) {
       </View>
       <Text style={styles.name}>{event.name}</Text>
       <Text style={styles.meta}>
-        {event.team.name} · {formatRange(event.startAt, event.endAt, event.timezone)}
+        {formatDate(event.startAt, event.timezone)} · {formatTime(event.startAt, event.timezone)}
       </Text>
       {note ? <Text style={[styles.note, note.tone === "attention" && styles.attention]}>{note.text}</Text> : null}
     </Pressable>
