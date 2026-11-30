@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
-import { useKeyboardHeight } from "../lib/keyboard";
+import { useKeyboardHeight, dismissKeyboardOnSwipe } from "../lib/keyboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { EventDetail } from "../events/types";
 import { colors, font } from "../theme";
@@ -86,15 +86,9 @@ export function ItemSheet(props: {
   async function close() {
     if (!task) return props.onClose();
     if (!title.trim()) return setError("Give this item a title.");
-    setBusy(true);
-    try {
-      await props.onSave({ title: title.trim(), durationMinutes: length, stageId, who: options.filter((p) => chosen.includes(personKey(p))) });
-      props.onClose();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't save this item. Please try again.");
-    } finally {
-      setBusy(false);
-    }
+    // Closes straight away; the item saves in the background (the program shows it at once).
+    void props.onSave({ title: title.trim(), durationMinutes: length, stageId, who: options.filter((p) => chosen.includes(personKey(p))) }).catch(() => undefined);
+    props.onClose();
   }
 
   async function addGuest() {
@@ -144,7 +138,7 @@ export function ItemSheet(props: {
               </Text>
             ) : null}
 
-            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 18, paddingBottom: 8 }}>
+            <ScrollView {...dismissKeyboardOnSwipe} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 18, paddingBottom: 8 }}>
               <View style={{ gap: 10 }}>
                 <Text style={styles.label}>Length (minutes)</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.lengthRow} style={{ marginHorizontal: -20 }}>

@@ -5,7 +5,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { addDays, dayKey } from "../../calendar/dates";
 import { TextField } from "../../components/TextField";
 import { ApiError, api } from "../../lib/api";
-import { useKeyboardHeight } from "../../lib/keyboard";
+import { useKeyboardHeight, dismissKeyboardOnSwipe } from "../../lib/keyboard";
 import { deviceTimeZone, fromZoned, toZoned } from "../../lib/time";
 import { WhenPicker } from "../../program/WhenPicker";
 import { colors, font } from "../../theme";
@@ -108,7 +108,7 @@ export default function NewProgram() {
         <View style={styles.headerSide} />
       </View>
       <View style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        <ScrollView {...dismissKeyboardOnSwipe} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           <TextField label="Name" value={name} onChangeText={setName} placeholder="Sunday Service" error={errors.name} autoFocus returnKeyType="done" maxLength={120} />
           {teams.length > 1 ? (
             <View style={{ gap: 8 }}>

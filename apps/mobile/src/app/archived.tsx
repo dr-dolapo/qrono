@@ -7,6 +7,7 @@ import type { ArchiveOutcome, ArchivedItem } from "../inbox/types";
 import { useApi } from "../lib/useApi";
 import { deviceTimeZone, formatTime } from "../lib/time";
 import { colors, font, radius, space } from "../theme";
+import { dismissKeyboardOnSwipe } from "../lib/keyboard";
 
 /** What you did, in a few words; the ticks are for yes-type answers, the crosses for no. */
 const OUTCOME: Record<ArchiveOutcome, { label: string; yes: boolean }> = {
@@ -45,7 +46,7 @@ export default function Archived() {
         </Text>
         {sections.length ? <Text style={styles.sub}>Everything you've approved, answered or dismissed.</Text> : null}
       </View>
-      <SectionList
+      <SectionList {...dismissKeyboardOnSwipe}
         sections={sections}
         keyExtractor={(i) => i.key}
         stickySectionHeadersEnabled={false}

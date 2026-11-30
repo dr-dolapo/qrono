@@ -3,7 +3,7 @@ import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowD
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { TextField } from "../components/TextField";
 import type { EventDetail } from "../events/types";
-import { useKeyboardHeight } from "../lib/keyboard";
+import { useKeyboardHeight, dismissKeyboardOnSwipe } from "../lib/keyboard";
 import { fromZoned, toZoned } from "../lib/time";
 import { colors, font } from "../theme";
 import { WhenPicker } from "./WhenPicker";
@@ -68,7 +68,7 @@ export function DetailsSheet({
                 <Text style={styles.doneText}>{busy ? "Saving…" : "Save"}</Text>
               </Pressable>
             </View>
-            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 18 }}>
+            <ScrollView {...dismissKeyboardOnSwipe} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 18 }}>
               <TextField label="Name" value={name} onChangeText={setName} maxLength={120} />
               <WhenPicker day={when.day} minutes={when.minutes} onChange={(day, minutes) => setWhen({ day, minutes })} />
               {error ? (

@@ -1,3 +1,4 @@
+import { useNavigation } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Animated, PanResponder, Pressable, StyleSheet, Text, View } from "react-native";
 import { ApiError, api } from "../lib/api";
@@ -58,6 +59,14 @@ export function SlideControl({
 }) {
   const x = useRef(new Animated.Value(0)).current;
   const [width, setWidth] = useState(0);
+  // While the slider is on screen, swiping right mustn't go back a screen: on iPhone (especially
+  // iOS 26, where a swipe anywhere goes back) the slide was taken as "back". The back button
+  // still works; swipe-back returns as soon as the slider goes.
+  const navigation = useNavigation();
+  useEffect(() => {
+    navigation.setOptions({ gestureEnabled: false, fullScreenGestureEnabled: false });
+    return () => navigation.setOptions({ gestureEnabled: true, fullScreenGestureEnabled: false });
+  }, [navigation]);
   const [busy, setBusy] = useState(false);
   const max = Math.max(0, width - KNOB - 10);
   const live = useRef({ max, busy, online, step, run, onSkipped });
@@ -93,6 +102,8 @@ export function SlideControl({
       onStartShouldSetPanResponder: () => !live.current.busy && live.current.online,
       onMoveShouldSetPanResponder: () => !live.current.busy && live.current.online,
       onPanResponderTerminationRequest: () => false,
+      // Keep the touch from the screen behind (and the system) once the knob is moving.
+      onShouldBlockNativeResponder: () => true,
       onPanResponderMove: (_e, g) => x.setValue(Math.max(0, Math.min(live.current.max, g.dx))),
       onPanResponderRelease: (_e, g) => {
         if (live.current.max > 0 && g.dx >= live.current.max * 0.85) {

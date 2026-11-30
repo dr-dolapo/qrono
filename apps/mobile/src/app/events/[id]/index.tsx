@@ -14,7 +14,8 @@ import { countdownTo, deviceTimeZone, formatDuration, formatRange, formatTime, z
 import { eventCheckEvery, useCachedApi } from "../../../lib/useCachedApi";
 import { useNow } from "../../../lib/useNow";
 import { colors, font, radius, space } from "../../../theme";
-import { GuestKey, WhoText, whoLabel, whoOf, type WhoPerson } from "../../../components/Who";
+import { GuestKey, WhoText, guestNames, whoLabel, whoOf, type WhoPerson } from "../../../components/Who";
+import { dismissKeyboardOnSwipe } from "../../../lib/keyboard";
 
 type Filter = "all" | "mine";
 type Task = EventDetail["tasks"][number];
@@ -70,7 +71,7 @@ export default function EventScreen() {
   return (
     <>
       <Stack.Screen options={{ title: event.name }} />
-      <FlatList
+      <FlatList {...dismissKeyboardOnSwipe}
         style={styles.screen}
         contentContainerStyle={styles.content}
         data={tasks}
@@ -120,7 +121,7 @@ export default function EventScreen() {
         }
         ListFooterComponent={
           <>
-            <GuestKey show={data.participants.some((p) => p.kind === "guest")} />
+            <GuestKey names={guestNames(data)} />
             {data.permissions.canDelete ? <DeleteEvent eventId={event.id} past={event.status === "past"} /> : null}
           </>
         }

@@ -16,6 +16,7 @@ import { saveUpcoming } from "../../lib/prefetch";
 import { useCachedApi } from "../../lib/useCachedApi";
 import { useNow } from "../../lib/useNow";
 import { colors, font, radius, space } from "../../theme";
+import { dismissKeyboardOnSwipe } from "../../lib/keyboard";
 
 type Row = { kind: "event"; event: MyEvent } | { kind: "empty"; next: MyEvent | null };
 
@@ -87,7 +88,7 @@ export default function Events() {
 
       <WeekStrip selected={selected} eventDays={eventDays} onSelect={choose} />
 
-      <SectionList
+      <SectionList {...dismissKeyboardOnSwipe}
         ref={list}
         sections={sections}
         keyExtractor={(row, i) => (row.kind === "event" ? row.event.id : `empty-${i}`)}
@@ -143,16 +144,14 @@ const FREE_DAY = require("../../../assets/free-day.png");
  * with a tick, "A free day", and a way to the next event.
  */
 function FreeDay({ day, next, onNext }: { day: string; next: MyEvent | null; onNext(day: string): void }) {
-  const when = dayHeading(day);
-  const which = when === "Today" || when === "Tomorrow" || when === "Yesterday" ? when.toLowerCase() : `on ${fromKey(day).toLocaleDateString("en-GB", { weekday: "long" })}`;
   const nextDay = next ? dayOf(next.startAt) : null;
   return (
     <View style={styles.free}>
       <Image source={FREE_DAY} style={styles.freeImage} accessibilityIgnoresInvertColors accessible={false} />
       <Text style={styles.freeTitle} accessibilityRole="header">
-        A free day
+        A free day?
       </Text>
-      <Text style={styles.freeBody}>Nothing is planned {which}.</Text>
+      <Text style={styles.freeBody}>Nothing is planned, yet.</Text>
       {next && nextDay ? (
         <Pressable
           onPress={() => onNext(nextDay)}
@@ -164,9 +163,7 @@ function FreeDay({ day, next, onNext }: { day: string; next: MyEvent | null; onN
             Next: {next.name} · {shortDay(nextDay)}
           </Text>
         </Pressable>
-      ) : (
-        <Text style={styles.freeBody}>Nothing coming up after this.</Text>
-      )}
+      ) : null}
     </View>
   );
 }

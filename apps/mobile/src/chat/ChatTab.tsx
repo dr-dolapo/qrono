@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { swipeDownToDismiss } from "../lib/keyboard";
 import { Alert, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ApiError } from "../lib/api";
@@ -66,6 +67,8 @@ export function ChatTab({ eventId, chat, tz, onChanged, onRetry }: { eventId: st
 
 /** The bar for writing a message: shown above the tab switcher while the chat is open. */
 export function Composer({ bottom, onSend }: { bottom: number; onSend(body: string): void }) {
+  // Swipe down on the composer to put the keyboard away.
+  const swipe = useMemo(swipeDownToDismiss, []);
   const [text, setText] = useState("");
   // The message shows in the chat at once; the box clears for the next one.
   function send() {
@@ -75,7 +78,7 @@ export function Composer({ bottom, onSend }: { bottom: number; onSend(body: stri
     onSend(body);
   }
   return (
-    <View style={[styles.composer, { bottom }]}>
+    <View style={[styles.composer, { bottom }]} {...swipe}>
       <TextInput
         value={text}
         onChangeText={setText}

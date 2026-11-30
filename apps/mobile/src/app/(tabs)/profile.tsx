@@ -12,6 +12,7 @@ import { loadBlocked, unblockPerson } from "../../chat/api";
 import { Button } from "../../components/Button";
 import { ApiError, api } from "../../lib/api";
 import { colors, font, radius, space } from "../../theme";
+import { dismissKeyboardOnSwipe } from "../../lib/keyboard";
 
 type Role = "approver" | "admin" | "member";
 interface TeamRow {
@@ -73,7 +74,7 @@ export default function Profile() {
 
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView {...dismissKeyboardOnSwipe} contentContainerStyle={styles.content}>
         <Text style={styles.title} accessibilityRole="header">
           Profile
         </Text>

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Animated, Platform, StyleSheet, Text, Vibration, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from "react-native";
 import { colors, font } from "../theme";
 
@@ -38,6 +38,9 @@ export function WheelColumn({
   const y = useRef(new Animated.Value(index * WHEEL_ROW)).current;
   const current = useRef(index);
   const dragging = useRef(false);
+  const lastY = useRef(index * WHEEL_ROW);
+  const fallback = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => void (fallback.current && clearTimeout(fallback.current)), []);
 
   // Start on the chosen row. (Android ignores a scroll view's starting offset, so set it once laid out.)
   const placed = useRef(false);
@@ -47,21 +50,33 @@ export function WheelColumn({
     ref.current?.scrollTo({ y: current.current * WHEEL_ROW, animated: false });
   };
 
-  // Follow the value when it changes from outside (a default, or snapping off a past time).
+  // The wheel always comes to rest on the value it's given. After every settle (and whenever the
+  // value changes from outside: a default, or the screen moving it off a past time), if the row
+  // it rests on isn't the value, it rolls to the value. Before, a settle the screen didn't accept
+  // (the value stayed the same) left the wheel resting on the wrong row.
+  const [settled, setSettled] = useState(0);
   useEffect(() => {
-    if (index === current.current || dragging.current) return;
-    current.current = index;
-    ref.current?.scrollTo({ y: index * WHEEL_ROW, animated: true });
-  }, [index]);
+    if (dragging.current) return;
+    if (current.current !== index) {
+      current.current = index;
+      ref.current?.scrollTo({ y: index * WHEEL_ROW, animated: true });
+    }
+  }, [index, settled]);
 
-  const settle = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const i = Math.max(0, Math.min(items.length - 1, Math.round(e.nativeEvent.contentOffset.y / WHEEL_ROW)));
+  const settle = (e: NativeSyntheticEvent<NativeScrollEvent>) => settleAt(e.nativeEvent.contentOffset.y);
+  const settleAt = (offset: number) => {
+    if (fallback.current) clearTimeout(fallback.current);
+    fallback.current = null;
+    const i = Math.max(0, Math.min(items.length - 1, Math.round(offset / WHEEL_ROW)));
     dragging.current = false;
+    // Always come to rest exactly on a row, never between two.
+    if (Math.abs(offset - i * WHEEL_ROW) > 0.5) ref.current?.scrollTo({ y: i * WHEEL_ROW, animated: true });
     if (i !== current.current) {
       current.current = i;
       if (Platform.OS === "android") Vibration.vibrate(8);
-      onChange(i);
+      if (i !== index) onChange(i);
     }
+    setSettled((n) => n + 1);
   };
 
   return (
@@ -81,20 +96,35 @@ export function WheelColumn({
         ref={ref}
         showsVerticalScrollIndicator={false}
         snapToInterval={WHEEL_ROW}
+        // iPhone: never let the system add its own insets (for the header above, the keyboard or
+        // the safe area). An inset shifts the rows away from the scroll position, so the wheel
+        // looked like it rested between rows, off the middle band, even though the time was right.
+        automaticallyAdjustContentInsets={false}
+        automaticallyAdjustKeyboardInsets={false}
+        automaticallyAdjustsScrollIndicatorInsets={false}
+        contentInsetAdjustmentBehavior="never"
+        contentInset={{ top: 0, bottom: 0, left: 0, right: 0 }}
+        scrollsToTop={false}
         decelerationRate="fast"
         contentOffset={{ x: 0, y: index * WHEEL_ROW }}
         contentContainerStyle={{ paddingVertical: WHEEL_ROW * ((VISIBLE - 1) / 2) }}
         scrollEventThrottle={16}
-        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y } } }], { useNativeDriver: true })}
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y } } }], {
+          useNativeDriver: true,
+          listener: (e: NativeSyntheticEvent<NativeScrollEvent>) => (lastY.current = e.nativeEvent.contentOffset.y),
+        })}
         onScrollBeginDrag={() => (dragging.current = true)}
         onMomentumScrollEnd={settle}
         onScrollEndDrag={(e) => {
           // A slow drag with no fling never gets a momentum end on some phones.
           const v = e.nativeEvent.velocity?.y ?? 0;
           if (Math.abs(v) < 0.05) settle(e);
+          // If the phone never reports the glide ending, settle anyway where it stopped.
+          else fallback.current = setTimeout(() => dragging.current && settleAt(lastY.current), 900);
         }}
         nestedScrollEnabled
         onContentSizeChange={place}
+        onLayout={() => !dragging.current && ref.current?.scrollTo({ y: current.current * WHEEL_ROW, animated: false })}
       >
         {items.map((item, i) => {
           const at = i * WHEEL_ROW;

@@ -5,6 +5,7 @@ import { ApiError, api } from "../lib/api";
 import { formatTime } from "../lib/time";
 import { colors, font } from "../theme";
 import type { EventDetail } from "./types";
+import { dismissKeyboardOnSwipe } from "../lib/keyboard";
 
 const STEPS = [5, 10, 15, 20, 30, 45, 60];
 const MORE = [75, 90, 120, 150, 180];
@@ -61,7 +62,7 @@ export function DelaySheet({ visible, data, now, onClose, onDelayed }: { visible
           </Text>
           <Text style={styles.sub}>Planned for {formatTime(data.event.startAt, tz)}. Everything on the program moves with it.</Text>
           <Text style={styles.label}>New start</Text>
-          <ScrollView contentContainerStyle={styles.chips} style={{ maxHeight: 220 }}>
+          <ScrollView {...dismissKeyboardOnSwipe} contentContainerStyle={styles.chips} style={{ maxHeight: 220 }}>
             {options.map((m) => {
               const on = m === chosen;
               return (

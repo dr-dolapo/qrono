@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Platform, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useKeyboardHeight } from "../lib/keyboard";
+import { useKeyboardHeight, dismissKeyboardOnSwipe } from "../lib/keyboard";
 import { space } from "../theme";
 
 /**
@@ -13,7 +13,7 @@ export function Screen({ children, centered = false }: { children: ReactNode; ce
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
       <View style={styles.flex}>
-        <ScrollView
+        <ScrollView {...dismissKeyboardOnSwipe}
           contentContainerStyle={[styles.content, centered && styles.centered, Platform.OS === "android" && keyboard ? { paddingBottom: keyboard + 24 } : null]}
           keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets
