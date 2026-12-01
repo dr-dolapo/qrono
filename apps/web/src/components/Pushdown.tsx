@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router";
 import clsx from "clsx";
 import { GuestKey, Who, type WhoPerson } from "./Who";
+import { SubtleDigits } from "./SubtleDigits";
+import { usePresence } from "./usePresence";
 import { allFace, expectedStarts, faceProgress, followPlan, formatFace, meFace, PART_DONE, type Face, type FaceInput, type Tone } from "../faces";
 import { formatDuration, formatTime } from "../time";
+import { SwapText } from "./SwapText";
 
 /** The pushdown's colours (the same in the app and on the lock screen). */
 export const TONE_BG: Record<Tone, string> = { purple: "#460976", amber: "#f5b301", green: "#15803d", red: "#c62828" };
@@ -72,6 +75,31 @@ export function Pushdown(props: {
   // Your part is done: a confetti popper pops up from behind the black sheet.
   const celebrate = tab === "me" && !!me && me.caption === PART_DONE;
   const header = useRef<HTMLElement>(null);
+  const moreMenu = usePresence(menu);
+  // The highlight behind the chosen tab slides from tab to tab. It snaps into place on first
+  // paint and on resize, and only animates when the tab changes.
+  const tablist = useRef<HTMLDivElement>(null);
+  const pill = useRef<HTMLSpanElement>(null);
+  const pillPlaced = useRef(false);
+  useLayoutEffect(() => {
+    const place = (animate: boolean) => {
+      const on = tablist.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+      const el = pill.current;
+      if (!on || !el) return;
+      if (!animate) el.style.transition = "none";
+      el.style.transform = `translateX(${on.offsetLeft}px)`;
+      el.style.width = `${on.offsetWidth}px`;
+      if (!animate) {
+        void el.offsetWidth;
+        el.style.transition = "";
+      }
+    };
+    place(pillPlaced.current);
+    pillPlaced.current = true;
+    const onResize = () => place(false);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [tab, me, !!messages]);
   const open = (t: Tab) => {
     setTab(t);
     if (t === "messages") props.onMessagesOpened?.();
@@ -111,10 +139,10 @@ export function Pushdown(props: {
                   <circle cx="12" cy="19" r="1.8" />
                 </svg>
               </button>
-              {menu && (
+              {moreMenu.mounted && (
                 <>
-                  <button type="button" className="pd-scrim" aria-label="Close menu" onClick={() => setMenu(false)} />
-                  <div className="pd-menu" role="menu">
+                  {menu && <button type="button" className="pd-scrim" aria-label="Close menu" onClick={() => setMenu(false)} />}
+                  <div className={clsx("pd-menu", moreMenu.closing && "is-closing")} role="menu">
                     {props.attendance.declined ? (
                       <button type="button" role="menuitem" onClick={() => (setMenu(false), void props.attendance!.onAttend())}>
                         I can make it after all
@@ -146,7 +174,8 @@ export function Pushdown(props: {
       </section>
 
       <nav className="pd-switcher" aria-label="Event views">
-        <div role="tablist">
+        <div role="tablist" ref={tablist}>
+          <span className="pd-pill" ref={pill} aria-hidden="true" />
           {me && (
             <>
               <button type="button" role="tab" aria-selected={tab === "me"} onClick={() => open("me")}>
@@ -165,7 +194,9 @@ export function Pushdown(props: {
                 <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
                   <path fill="currentColor" d="M12 2a10 10 0 1 1-4.6 18.9l-4.3 1.6a.7.7 0 0 1-.9-.9l1.5-4.2A10 10 0 0 1 12 2z" />
                 </svg>
-                {unread && <span className="pd-unread" />}
+                <span className="pd-unread" data-open={unread} aria-hidden="true">
+                  <span />
+                </span>
               </button>
             </>
           )}
@@ -282,7 +313,9 @@ function Countdown({ face, now }: { face: Face; now: number }) {
           {/* "1 h 59 min": the units faded so the numbers stand out. */}
           {face.target === null
             ? big
-            : big.split(/(\d[\d:]*)/).map((part, i) => (/\d/.test(part) ? <span key={i}>{part}</span> : part ? <span key={i} className="pd-faded-unit">{part}</span> : null))}
+            : big.split(/(\d[\d:]*)/).map((part, i) =>
+                /\d/.test(part) ? <SubtleDigits key={i} value={part} down={!face.over} /> : part ? <span key={i} className="pd-faded-unit">{part}</span> : null,
+              )}
         </span>
         {left && <span className="pd-unit">left</span>}
       </p>
@@ -411,13 +444,21 @@ function DeclineDialog({ onClose, onSend }: { onClose(): void; onSend(reason: st
   useEffect(() => {
     ref.current?.showModal();
   }, []);
+  // Close with a short shrink-and-fade, then let the page remove it.
+  const [closing, setClosing] = useState(false);
+  function dismiss() {
+    if (closing) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return onClose();
+    setClosing(true);
+    setTimeout(onClose, 150);
+  }
   async function send() {
     if (reason.trim().length < 3) return setError("Tell the team why you can't take part.");
     setBusy(true);
     setError(null);
     try {
       await onSend(reason.trim());
-      onClose();
+      dismiss();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
     } finally {
@@ -425,7 +466,16 @@ function DeclineDialog({ onClose, onSend }: { onClose(): void; onSend(reason: st
     }
   }
   return (
-    <dialog ref={ref} className="pd-dialog" onClose={onClose} aria-labelledby="pd-decline-title">
+    <dialog
+      ref={ref}
+      className={clsx("pd-dialog", closing && "is-closing")}
+      onCancel={(e) => {
+        e.preventDefault();
+        dismiss();
+      }}
+      onClose={onClose}
+      aria-labelledby="pd-decline-title"
+    >
       <h2 id="pd-decline-title">Can't make it?</h2>
       <p className="pd-muted">Let the team know why, so they can find someone else.</p>
       <label htmlFor="pd-reason" className="pd-label">
@@ -438,11 +488,11 @@ function DeclineDialog({ onClose, onSend }: { onClose(): void; onSend(reason: st
         </p>
       )}
       <div className="pd-dialog-actions">
-        <button type="button" className="button" onClick={onClose}>
+        <button type="button" className="button" onClick={dismiss}>
           Cancel
         </button>
         <button type="button" className="button button-primary" disabled={busy} onClick={send}>
-          {busy ? "Sending…" : "Tell the team"}
+          <SwapText text={busy ? "Sending…" : "Tell the team"} />
         </button>
       </div>
     </dialog>

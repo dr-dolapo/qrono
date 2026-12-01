@@ -4,6 +4,7 @@ import { api, type SettingsResponse } from "../../api";
 import { useAuth } from "../../auth/AuthContext";
 import { AppShell, refreshComingUp } from "../../components/AppShell";
 import { EventDetailsForm } from "./EventDetailsForm";
+import { Skeleton } from "../../components/Skeleton";
 
 /** QR019 / QR022: create a draft event (Admins and Planners, web only). */
 export function NewEvent() {
@@ -27,7 +28,7 @@ export function NewEvent() {
       <p className="page-intro">You'll build the agenda and choose who runs each part next. The event stays a draft until you send it for review.</p>
       <div className="form-card">
         {defaultTime === undefined ? (
-          <p className="muted">Loading…</p>
+          <Skeleton />
         ) : (
           <EventDetailsForm
             defaultTime={defaultTime}

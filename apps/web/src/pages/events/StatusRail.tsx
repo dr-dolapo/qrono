@@ -1,5 +1,6 @@
 import clsx from "clsx";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useAnimatedDetails } from "../../components/useAnimatedDetails";
 import { Link, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { ApiError, STATUS_LABEL, api, type EventDetail, type Member, type SettingsResponse } from "../../api";
@@ -8,6 +9,8 @@ import { Alert } from "../../components/Form";
 import { HelpTip } from "../../components/HelpTip";
 import { Icon } from "../../components/Icon";
 import type { Mutate } from "./EventEditor";
+import { Checkbox } from "../../components/Checkbox";
+import { SwapText } from "../../components/SwapText";
 
 const STEPS = [
   { status: "draft", label: "Draft" },
@@ -29,6 +32,8 @@ const names = (list: { name: string }[]) => list.map((a) => a.name).join(", ");
  * the one next step, and the event's settings in collapsible rows.
  */
 export function StatusRail({ detail, mutate, onEditDetails }: { detail: EventDetail; mutate: Mutate; onEditDetails: () => void }) {
+  const accordion = useRef<HTMLDivElement>(null);
+  useAnimatedDetails(accordion);
   const { event, permissions, approvers, tasks, me, team } = detail;
   const navigate = useNavigate();
   const [choosing, setChoosing] = useState(false);
@@ -102,7 +107,7 @@ export function StatusRail({ detail, mutate, onEditDetails }: { detail: EventDet
       )
     ) : (
       <button type="button" className="button button-primary button-pill" disabled={!permissions.canPublish || busy} onClick={() => run("/publish")}>
-        {busy ? "Publishing…" : "Publish program"}
+        <SwapText text={busy ? "Publishing…" : "Publish program"} />
       </button>
     );
   } else if (event.status === "review") {
@@ -110,7 +115,7 @@ export function StatusRail({ detail, mutate, onEditDetails }: { detail: EventDet
       <>
         {permissions.canApprove && (
           <button type="button" className="button button-primary button-pill" disabled={busy} onClick={() => run("/approve")}>
-            {busy ? "Approving…" : "Approve program"}
+            <SwapText text={busy ? "Approving…" : "Approve program"} />
           </button>
         )}
         {!team.allowSelfApproval && team.submittedBy === me.userId && approvers.some((a) => a.userId === me.userId) && (
@@ -162,7 +167,7 @@ export function StatusRail({ detail, mutate, onEditDetails }: { detail: EventDet
               const on = selected.includes(m.user.id);
               return (
                 <label key={m.id} className="check-row">
-                  <input type="checkbox" checked={on} onChange={() => setSelected((s) => (on ? s.filter((x) => x !== m.user.id) : [...s, m.user.id]))} />
+                  <Checkbox checked={on} onChange={() => setSelected((s) => (on ? s.filter((x) => x !== m.user.id) : [...s, m.user.id]))} />
                   {m.user.firstName} {m.user.lastName}
                   {m.user.id === me.userId && <span className="muted"> (you)</span>}
                 </label>
@@ -171,7 +176,7 @@ export function StatusRail({ detail, mutate, onEditDetails }: { detail: EventDet
             <p className="small muted">Any one of them can approve.</p>
             <div className="rail-actions">
               <button type="button" className="button button-primary button-pill" disabled={busy || selected.length === 0} onClick={() => run("/submit", { approverIds: selected })}>
-                {busy ? "Sending…" : "Send for review"}
+                <SwapText text={busy ? "Sending…" : "Send for review"} />
               </button>
               <button type="button" className="button button-soft" onClick={() => setChoosing(false)}>
                 Cancel
@@ -183,7 +188,7 @@ export function StatusRail({ detail, mutate, onEditDetails }: { detail: EventDet
         {helper && <p className="rail-helper">{helper}</p>}
       </section>
 
-      <div className="accordion">
+      <div className="accordion" ref={accordion}>
         <details>
           <summary>
             <span>
@@ -191,7 +196,9 @@ export function StatusRail({ detail, mutate, onEditDetails }: { detail: EventDet
             </span>
             <Icon name="plus" className="accordion-icon" />
           </summary>
-          <div className="accordion-body">
+          <div className="accordion-panel">
+<div className="accordion-clip">
+<div className="accordion-body">
             {permissions.canEdit ? (
               <label className="field-label">
                 How the live program moves on
@@ -208,6 +215,8 @@ export function StatusRail({ detail, mutate, onEditDetails }: { detail: EventDet
               <p className="rail-text">{event.progressionMode === "auto" ? "Each item ends on time and the next starts by itself." : "A Planner moves to the next item."}</p>
             )}
           </div>
+</div>
+</div>
         </details>
 
         <details>
@@ -217,7 +226,9 @@ export function StatusRail({ detail, mutate, onEditDetails }: { detail: EventDet
             </span>
             <Icon name="plus" className="accordion-icon" />
           </summary>
-          <div className="accordion-body">
+          <div className="accordion-panel">
+<div className="accordion-clip">
+<div className="accordion-body">
             {approvers.length ? (
               <ul className="plain-list">
                 {approvers.map((a) => (
@@ -231,6 +242,8 @@ export function StatusRail({ detail, mutate, onEditDetails }: { detail: EventDet
               <p className="rail-text">You'll choose them when you send the program for review.</p>
             )}
           </div>
+</div>
+</div>
         </details>
 
         <details>
@@ -240,7 +253,9 @@ export function StatusRail({ detail, mutate, onEditDetails }: { detail: EventDet
             </span>
             <Icon name="plus" className="accordion-icon" />
           </summary>
-          <div className="accordion-body">
+          <div className="accordion-panel">
+<div className="accordion-clip">
+<div className="accordion-body">
             <p className="rail-text">{event.description || "No description."}</p>
             {permissions.canEdit && (
               <button type="button" className="button button-secondary button-small" onClick={onEditDetails}>
@@ -248,6 +263,8 @@ export function StatusRail({ detail, mutate, onEditDetails }: { detail: EventDet
               </button>
             )}
           </div>
+</div>
+</div>
         </details>
 
         {permissions.canDelete && (
@@ -258,7 +275,9 @@ export function StatusRail({ detail, mutate, onEditDetails }: { detail: EventDet
               </span>
               <Icon name="plus" className="accordion-icon" />
             </summary>
-            <div className="accordion-body">
+            <div className="accordion-panel">
+<div className="accordion-clip">
+<div className="accordion-body">
               <p className="rail-text">
                 {past
                   ? "Deleting takes this event off everyone's list, with its agenda and messages. Nobody is notified."
@@ -292,6 +311,8 @@ export function StatusRail({ detail, mutate, onEditDetails }: { detail: EventDet
                 </button>
               )}
             </div>
+</div>
+</div>
           </details>
         )}
       </div>

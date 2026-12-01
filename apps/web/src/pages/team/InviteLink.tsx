@@ -4,6 +4,7 @@ import { Alert } from "../../components/Form";
 import { toast } from "sonner";
 import { Link } from "react-router";
 import { Icon } from "../../components/Icon";
+import { SwapText } from "../../components/SwapText";
 
 /**
  * QR001: the team's shareable invite link. People who use it join as Members
@@ -86,7 +87,7 @@ export function InviteLink({
           <div className="panel-row">
             <span className="small muted">Lasts 30 days</span>
             <button type="button" className="button button-secondary button-small" onClick={copy}>
-              <Icon name="copy" size={14} /> {copied ? "Copied" : "Copy"}
+              <Icon name="copy" size={14} /> <SwapText text={copied ? "Copied" : "Copy"} />
             </button>
           </div>
         </>
@@ -99,7 +100,7 @@ export function InviteLink({
 
       <div className="rail-actions rail-actions-row">
         <button type="button" className="button button-secondary button-small" onClick={create} disabled={busy}>
-          {busy ? "Creating…" : activeLink || url ? "Make a new link" : "Create invite link"}
+          <SwapText text={busy ? "Creating…" : activeLink || url ? "Make a new link" : "Create invite link"} />
         </button>
         {activeLink && (
           <button

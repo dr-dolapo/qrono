@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { api } from "../../api";
 import { formatDayMonth } from "../../time";
+import { Skeleton } from "../../components/Skeleton";
 
 interface Library {
   suggestions: { title: string; uses: number; hidden: boolean }[];
@@ -19,7 +20,7 @@ export function AgendaLibrary({ teamId }: { teamId: string }) {
       .catch(() => toast.error("Couldn't load the agenda library."));
   }, [teamId]);
 
-  if (!lib) return <p className="muted">Loading…</p>;
+  if (!lib) return <Skeleton />;
   if (lib.suggestions.length === 0) return <p>Nothing yet. Items from approved programs appear here.</p>;
 
   const shown = showAll ? lib.suggestions : lib.suggestions.slice(0, 12);

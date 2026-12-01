@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Navigate, useLocation, useSearchParams } from "react-router";
 import { pendingInvite } from "../storage";
 import { useAuth } from "./AuthContext";
+import { Skeleton } from "../components/Skeleton";
 
 /** Only allow same-site paths as a post-login destination (no open redirects). */
 export function safeNext(value: string | null, fallback = "/admin"): string {
@@ -12,7 +13,7 @@ export function safeNext(value: string | null, fallback = "/admin"): string {
 function Loading() {
   return (
     <main className="auth-shell" aria-busy="true">
-      <p className="muted">Loading…</p>
+      <Skeleton rows={2} />
     </main>
   );
 }

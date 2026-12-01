@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ApiError, api, type Template } from "../../../api";
 import { durationLabel, formatLongDate } from "../../../time";
+import { Skeleton } from "../../../components/Skeleton";
 
 /** Start an empty agenda from one of the team's previous programs (copies What and Duration). */
 export function TemplatePicker({ teamId, eventId, onUse, onClose }: { teamId: string; eventId: string; onUse: (sourceEventId: string) => Promise<void>; onClose: () => void }) {
@@ -35,7 +36,7 @@ export function TemplatePicker({ teamId, eventId, onUse, onClose }: { teamId: st
       </div>
       <p className="muted small">Copies each item's What and Duration. You choose Who for this program.</p>
       {error && <p className="field-error" role="alert">{error}</p>}
-      {templates === null && !error && <p className="muted small">Loading…</p>}
+      {templates === null && !error && <Skeleton rows={2} small />}
       {templates?.length === 0 && <p className="muted small">No approved programs yet. Once one is approved, you can reuse it here.</p>}
       {templates && templates.length > 0 && (
         <ul className="template-list">

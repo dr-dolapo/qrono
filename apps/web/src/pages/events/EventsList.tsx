@@ -8,6 +8,7 @@ import { Icon } from "../../components/Icon";
 import { Notice } from "../../components/Notice";
 import { storage } from "../../storage";
 import { dateTile, formatDayMonth, formatTime, formatTimeRange, relativeDay } from "../../time";
+import { Skeleton } from "../../components/Skeleton";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -154,7 +155,7 @@ export function EventsList() {
         </Notice>
       )}
 
-      {!data && !error && <p className="muted">Loading…</p>}
+      {!data && !error && <Skeleton />}
       {data && events.length === 0 && (
         <section className="settings-section">
           <div className="section-head">

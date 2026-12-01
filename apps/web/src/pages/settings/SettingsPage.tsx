@@ -13,6 +13,8 @@ import { AgendaLibrary } from "./AgendaLibrary";
 import { DangerZone } from "./DangerZone";
 import { DeleteAccount } from "./DeleteAccount";
 import { LogoField } from "./LogoField";
+import { Checkbox } from "../../components/Checkbox";
+import { Skeleton } from "../../components/Skeleton";
 
 const REMINDER_CHOICES = [
   { value: 10080, label: "1 week before" },
@@ -51,13 +53,18 @@ function Toggle({
   disabled?: boolean;
 }) {
   const id = useId();
+  // Only animate the knob once it's been flipped (not when the page first draws it).
+  const [moved, setMoved] = useState(false);
   return (
     <div className={clsx("toggle-row", disabled && "is-disabled")}>
       <Switch.Root
         id={id}
-        className="switch"
+        className={clsx("switch", moved && "is-moving")}
         checked={checked}
-        onCheckedChange={onChange}
+        onCheckedChange={(v) => {
+          setMoved(true);
+          onChange(v);
+        }}
         disabled={disabled}
         aria-describedby={hint ? `${id}-hint` : undefined}
       >
@@ -231,7 +238,7 @@ export function SettingsPage() {
         <span className="title-pre">Settings:</span> {currentTeam!.name}
       </h1>
       <Alert>{error}</Alert>
-      {!data && !error && <p className="muted">Loading…</p>}
+      {!data && !error && <Skeleton />}
 
       {data && (
         <div className="settings-layout">
@@ -390,9 +397,7 @@ export function SettingsPage() {
                           const on = s.defaultApproverIds.includes(a.user.id);
                           return (
                             <label key={a.id} className="check-row">
-                              <input
-                                type="checkbox"
-                                checked={on}
+                              <Checkbox checked={on}
                                 onChange={() =>
                                   save({ defaultApproverIds: on ? s.defaultApproverIds.filter((x) => x !== a.user.id) : [...s.defaultApproverIds, a.user.id] })
                                 }
@@ -422,9 +427,7 @@ export function SettingsPage() {
                           const on = s.reminderOffsets.includes(r.value);
                           return (
                             <label key={r.value} className="check-row">
-                              <input
-                                type="checkbox"
-                                checked={on}
+                              <Checkbox checked={on}
                                 onChange={() =>
                                   save({ reminderOffsets: on ? s.reminderOffsets.filter((x) => x !== r.value) : [...s.reminderOffsets, r.value] })
                                 }

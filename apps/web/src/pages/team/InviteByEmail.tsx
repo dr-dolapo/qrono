@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ROLE_LABEL, api, type Role } from "../../api";
 import { Alert } from "../../components/Form";
 import { useForm } from "../../useForm";
+import { SwapText } from "../../components/SwapText";
 
 /** QR007: invite someone by email with a role. Only Admins can invite Admins. */
 export function InviteByEmail({
@@ -67,7 +68,7 @@ export function InviteByEmail({
           ))}
         </select>
         <button type="submit" className="button button-primary button-auto" disabled={form.busy}>
-          {form.busy ? "Sending…" : "Send invite"}
+          <SwapText text={form.busy ? "Sending…" : "Send invite"} />
         </button>
       </form>
       {form.fields.email && (

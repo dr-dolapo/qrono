@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import clsx from "clsx";
 import { ApiError, api } from "../api";
 import { formatTime } from "../time";
+import { usePresence } from "./usePresence";
 
 export interface ChatMessage {
   id: string;
@@ -135,13 +136,14 @@ function MessageMenu({ eventId, message, canModerate, onChanged }: { eventId: st
     }
   };
   const canRemove = message.mine || canModerate;
+  const menu = usePresence(open);
   return (
     <span className="chat-menu">
       <button type="button" className="chat-menu-button" aria-label="Message options" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         ⋯
       </button>
-      {open && (
-        <span className="chat-menu-list" role="menu">
+      {menu.mounted && (
+        <span className={clsx("chat-menu-list", menu.closing && "is-closing")} role="menu">
           {!message.mine && (
             <button
               type="button"

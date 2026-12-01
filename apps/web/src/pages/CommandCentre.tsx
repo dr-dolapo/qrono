@@ -7,6 +7,7 @@ import { formatTime } from "../time";
 import { Logo } from "../components/Logo";
 import { Countdown } from "../components/Countdown";
 import clsx from "clsx";
+import { Checkbox } from "../components/Checkbox";
 
 /**
  * The command centre: run full screen on a laptop connected to the HDMI
@@ -224,7 +225,7 @@ function DelayStart({ eventId, startAt, timeZone, now }: { eventId: string; star
         </select>
       </label>
       <label className="command-delay-tell">
-        <input type="checkbox" checked={tell} onChange={(e) => setTell(e.target.checked)} /> Tell everyone
+        <Checkbox checked={tell} onChange={(e) => setTell(e.target.checked)} /> Tell everyone
       </label>
       <button
         type="button"

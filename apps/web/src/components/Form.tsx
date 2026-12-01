@@ -1,5 +1,6 @@
-import { Children, useId, type InputHTMLAttributes, type ReactNode } from "react";
+import { Children, useEffect, useId, useRef, type InputHTMLAttributes, type ReactNode } from "react";
 import { Logo } from "./Logo";
+import { SwapText } from "./SwapText";
 
 interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "onChange"> {
   label: string;
@@ -12,10 +13,22 @@ interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "on
 export function TextField({ label, value, onChange, error, hint, ...input }: TextFieldProps) {
   const id = useId();
   const describedBy = [error ? `${id}-error` : null, hint ? `${id}-hint` : null].filter(Boolean).join(" ") || undefined;
+  // A new error gives the field a short shake (the message fades in by CSS).
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!error || !el) return;
+    el.classList.remove("is-shaking");
+    void el.offsetWidth;
+    el.classList.add("is-shaking");
+    const t = window.setTimeout(() => el.classList.remove("is-shaking"), 320);
+    return () => window.clearTimeout(t);
+  }, [error]);
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
       <input
+        ref={inputRef}
         id={id}
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -40,7 +53,7 @@ export function TextField({ label, value, onChange, error, hint, ...input }: Tex
 export function SubmitButton({ busy, children }: { busy: boolean; children: ReactNode }) {
   return (
     <button type="submit" className="button button-primary" disabled={busy} aria-busy={busy}>
-      {busy ? "Please wait…" : children}
+      {typeof children === "string" ? <SwapText text={busy ? "Please wait…" : children} /> : busy ? "Please wait…" : children}
     </button>
   );
 }
