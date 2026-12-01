@@ -3,6 +3,7 @@ import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { ApiError, api } from "../../api";
 import { useAuth } from "../../auth/AuthContext";
+import { SwapText } from "../../components/SwapText";
 
 /** Your settings → Delete account: with the password, for good. Mirrors the app's Profile screen. */
 export function DeleteAccount() {
@@ -59,7 +60,7 @@ export function DeleteAccount() {
               onChange={(e) => setPassword(e.target.value)}
             />
             <button type="submit" className="button button-danger button-auto" disabled={busy || !password}>
-              {busy ? "Deleting…" : "Delete my account"}
+              <SwapText text={busy ? "Deleting…" : "Delete my account"} />
             </button>
           </form>
         ) : (

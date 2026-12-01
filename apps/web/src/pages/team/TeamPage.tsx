@@ -11,6 +11,7 @@ import { Icon } from "../../components/Icon";
 import { relativeDay } from "../../time";
 import { InviteByEmail } from "./InviteByEmail";
 import { InviteLink } from "./InviteLink";
+import { Skeleton } from "../../components/Skeleton";
 
 interface MembersResponse {
   me: { membershipId: string; role: Role };
@@ -88,7 +89,7 @@ export function TeamPage() {
     return (
       <AppShell>
         <h1>People</h1>
-        {error ? <Alert>{error}</Alert> : <p className="muted">Loading…</p>}
+        {error ? <Alert>{error}</Alert> : <Skeleton />}
       </AppShell>
     );
   }

@@ -20,6 +20,7 @@ import { MyPart } from "./MyPart";
 import { MemberPushdown } from "./MemberPushdown";
 import { PeopleSection } from "./PeopleSection";
 import { StatusRail } from "./StatusRail";
+import { Skeleton } from "../../components/Skeleton";
 
 /** Runs an API call that returns the updated event, and reports errors. */
 export type Mutate = (path: string, method: string, body?: unknown) => Promise<EventDetail & { [k: string]: unknown }>;
@@ -91,7 +92,7 @@ export function EventEditor() {
   if (!detail) {
     return (
       <AppShell>
-        <p className="muted">Loading…</p>
+        <Skeleton />
       </AppShell>
     );
   }

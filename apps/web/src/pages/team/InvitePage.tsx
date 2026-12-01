@@ -4,6 +4,7 @@ import { ApiError, ROLE_LABEL, api, type InviteInfo, type TeamSummary } from "..
 import { useAuth } from "../../auth/AuthContext";
 import { Alert, AuthLayout } from "../../components/Form";
 import { pendingInvite } from "../../storage";
+import { SwapText } from "../../components/SwapText";
 
 /**
  * Where invitation links land (email invites and the shareable link).
@@ -115,7 +116,7 @@ export function InvitePage() {
       {joinError && <Alert>{joinError.message}</Alert>}
       <div className="stack">
         <button type="button" className="button button-primary" onClick={join} disabled={busy}>
-          {busy ? "Joining…" : `Join ${invite.teamName}`}
+          <SwapText text={busy ? "Joining…" : `Join ${invite.teamName}`} />
         </button>
         {joinError?.code === "invite_wrong_account" && (
           <button

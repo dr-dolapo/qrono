@@ -4,6 +4,7 @@ import { api } from "../../api";
 import { useAuth } from "../../auth/AuthContext";
 import { homePath } from "../../auth/guards";
 import { Alert, AuthLayout } from "../../components/Form";
+import { SwapText } from "../../components/SwapText";
 
 /** Shown after sign-up, and to anyone who logs in before confirming their email. */
 export function CheckEmail() {
@@ -48,7 +49,7 @@ export function CheckEmail() {
           I've confirmed my email
         </button>
         <button type="button" className="button" onClick={resend} disabled={busy}>
-          {busy ? "Sending…" : "Send a new link"}
+          <SwapText text={busy ? "Sending…" : "Send a new link"} />
         </button>
       </div>
       <p className="auth-footer">

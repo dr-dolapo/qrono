@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { SwapText } from "../../components/SwapText";
 
 /** Largest side of the stored logo, in pixels. Small enough to keep under the 150 KB limit. */
 const MAX_SIDE = 256;
@@ -37,7 +38,7 @@ export function LogoField({ logo, teamName, onChange }: { logo: string | null; t
           {logo ? <img src={logo} alt="" /> : <span>{teamName.charAt(0).toUpperCase()}</span>}
         </span>
         <label className="button button-secondary button-small file-button">
-          {busy ? "Uploading…" : logo ? "Replace" : "Upload"}
+          <SwapText text={busy ? "Uploading…" : logo ? "Replace" : "Upload"} />
           <input
             type="file"
             accept="image/png,image/jpeg,image/webp,image/svg+xml"
