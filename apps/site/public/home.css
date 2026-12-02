@@ -40,6 +40,10 @@ a { color: var(--brand-ink); }
   padding: max(16px, env(safe-area-inset-top)) 20px 0;
 }
 .mark { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font-weight: 800; font-size: 22px; letter-spacing: -0.02em; }
+.name { display: flex; flex-direction: column; line-height: 1.05; }
+/* Phones: the constant line sits small under the name, so the big headline can change per screen. */
+.tag { font-size: 12px; font-weight: 600; letter-spacing: 0; color: var(--brand-ink); margin-top: 2px; white-space: nowrap; }
+@media (max-width: 374px) { .tag { font-size: 11px; } .mark { font-size: 20px; gap: 8px; } .pill { padding: 0 14px; font-size: 14px; } }
 .mark svg { width: 40px; height: 40px; border-radius: 10px; box-shadow: 0 4px 14px rgba(80, 30, 140, 0.25); }
 .pill {
   display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 18px;
@@ -61,12 +65,15 @@ a { color: var(--brand-ink); }
   padding: 26px 20px 8px;
 }
 .intro { display: contents; }
-h1 { order: 1; margin: 0; font-size: clamp(30px, 8.6vw, 38px); line-height: 1.08; font-weight: 800; letter-spacing: -0.03em; text-wrap: balance; }
+/* On phones the page title is in the top bar; the h1 stays for screen readers and search. */
+h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 /* On phones the stack, its caption, the dots and the hint stack up in that order. */
 .show { display: contents; }
-.stack { order: 2; margin-top: 26px; }
+.stack { order: 2; margin-top: 18px; }
+/* The headline for the screen on show: the biggest words on a phone. */
 .caption {
-  order: 3; margin: 22px auto 0; max-width: 30ch; min-height: 3em; color: var(--ink-2); font-size: 16px; font-weight: 500;
+  order: 1; margin: 0 auto; max-width: 17ch; height: 3.3em; color: var(--ink); font-size: clamp(25px, 7.2vw, 30px); line-height: 1.1; font-weight: 800; letter-spacing: -0.03em; text-wrap: balance;
+  display: flex; align-items: center; justify-content: center;
   transition: opacity 200ms ease-out, filter 200ms ease-out, transform 200ms ease-out;
 }
 .caption.swap { opacity: 0; filter: blur(2px); transform: translateY(4px); }
@@ -95,7 +102,7 @@ h1 { order: 1; margin: 0; font-size: clamp(30px, 8.6vw, 38px); line-height: 1.08
 .card[data-pos="-1"] { opacity: 0; transform: translateX(-125%) rotate(-14deg) scale(0.96); z-index: 6; }
 .card.dragging { transition: none; }
 
-.dots { order: 4; display: flex; gap: 6px; margin-top: 8px; }
+.dots { order: 4; display: flex; gap: 6px; margin-top: 22px; }
 .dot { position: relative; width: 8px; height: 8px; padding: 0; border: 0; border-radius: 4px; background: rgba(21, 17, 29, 0.16); cursor: pointer; overflow: hidden; transition: width 300ms var(--ease); }
 .dot::before { content: ""; position: absolute; inset: -10px -2px; } /* bigger tap area */
 .dot[aria-current="true"] { width: 30px; }
@@ -116,14 +123,15 @@ h1 { order: 1; margin: 0; font-size: clamp(30px, 8.6vw, 38px); line-height: 1.08
   :root { --w: min(340px, 30vw, 44vh); }
   .bar { padding: 28px 48px 0; }
   .mark { font-size: 24px; }
+  .tag { display: none; }
   .pill { height: 44px; padding: 0 22px; font-size: 15.5px; }
   .stage {
     display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 40px;
     width: 100%; max-width: 1160px; margin: 0 auto; padding: 0 48px; text-align: left;
   }
   .intro { display: flex; flex-direction: column; align-items: flex-start; }
-  h1 { font-size: clamp(48px, 5.4vw, 72px); line-height: 1.02; letter-spacing: -0.04em; max-width: 11ch; }
-  .caption { margin: 24px 0 0; max-width: 34ch; min-height: 3.2em; font-size: 19px; text-align: left; }
+  h1 { position: static; width: auto; height: auto; overflow: visible; clip: auto; white-space: normal; margin: 0; font-size: clamp(48px, 5.4vw, 72px); line-height: 1.02; font-weight: 800; letter-spacing: -0.04em; max-width: 11ch; text-wrap: balance; }
+  .caption { display: block; margin: 24px 0 0; max-width: 34ch; min-height: 3.2em; color: var(--ink-2); font-size: 19px; line-height: 1.5; font-weight: 500; letter-spacing: 0; text-align: left; }
   .show { display: flex; flex-direction: column; align-items: center; padding: 40px 0; }
   .stack { margin-top: 0; }
   .dots { margin-top: 26px; }

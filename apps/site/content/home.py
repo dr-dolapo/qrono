@@ -47,7 +47,7 @@ html = f'''<!doctype html>
 <body class="home">
 <a class="skip" href="#main">Skip to content</a>
 <header class="bar">
-  <a class="mark" href="/" aria-label="Qrono home">{LOGO.replace('width="30" height="30"', 'width="40" height="40"')}<span>Qrono</span></a>
+  <a class="mark" href="/" aria-label="Qrono home">{LOGO.replace('width="30" height="30"', 'width="40" height="40"')}<span class="name">Qrono<span class="tag" aria-hidden="true">Run your meetings on time</span></span></a>
   <a class="pill" href="{APP}/signup">Get started</a>
 </header>
 <main id="main" class="stage">
