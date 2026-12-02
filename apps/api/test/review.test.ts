@@ -11,8 +11,8 @@ let eventId: string;
 let chiParticipant: string;
 let guestParticipant: string;
 
-const START = "2026-12-01T09:00:00.000Z";
-const END = "2026-12-01T12:00:00.000Z";
+const START = "2036-12-01T09:00:00.000Z";
+const END = "2036-12-01T12:00:00.000Z";
 
 async function person(first: string, email: string): Promise<Browser> {
   const b = new Browser(t.env);
@@ -228,7 +228,7 @@ describe("guest links (QR044–QR046)", () => {
 
   it("rejects made-up and revoked links", async () => {
     expect((await new Browser(t.env).get("/api/guest/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")).status).toBe(404);
-    t.sqlite.exec("UPDATE guest_access_links SET revoked_at = '2026-11-30T00:00:00.000Z'");
+    t.sqlite.exec("UPDATE guest_access_links SET revoked_at = '2036-11-30T00:00:00.000Z'");
     expect((await new Browser(t.env).get(`/api/guest/${guestToken()}`)).status).toBe(404);
   });
 
