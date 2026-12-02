@@ -2,117 +2,55 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Qrono: run live events on time. Every time.</title>
-<meta name="description" content="Plan, approve and run your event programme in one place.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Qrono: run your meetings on time</title>
+<meta name="description" content="Plan your program as a team, then keep every speaker, host and crew member on cue when it goes live.">
 <meta name="theme-color" content="#050409">
-<meta property="og:title" content="Qrono: run live events on time. Every time.">
-<meta property="og:description" content="Plan, approve and run your event programme in one place.">
+<meta property="og:title" content="Qrono: run your meetings on time">
+<meta property="og:description" content="Plan your program as a team, then keep every speaker, host and crew member on cue when it goes live.">
 <meta property="og:type" content="website">
+<meta property="og:image" content="https://qrono.co.uk/screens/slide.webp">
 <link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" as="image" href="/screens/events.webp" fetchpriority="high">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&amp;display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/site.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/home.css">
 </head>
-<body>
+<body class="home">
 <a class="skip" href="#main">Skip to content</a>
-<header class="top">
-  <div class="wrap">
-    <a class="brand" href="/"><svg width="30" height="30" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#17112B"/><stop offset="1" stop-color="#050409"/></linearGradient></defs><rect width="100" height="100" rx="23" fill="url(#lg)"/><g transform="translate(50 50) scale(1.08) translate(-51 -49)"><circle cx="49" cy="47" r="27" fill="none" stroke="#A97BFF" stroke-width="10"/><ellipse cx="41" cy="45" rx="5.5" ry="7.5" fill="#FFFFFF"/><ellipse cx="57" cy="45" rx="5.5" ry="7.5" fill="#FFFFFF"/><line x1="68" y1="66" x2="80" y2="78" stroke="#A97BFF" stroke-width="11" stroke-linecap="round"/></g></svg><span>Qrono</span></a>
-    <nav class="nav" aria-label="Main">
-      <a class="wide" href="/#how">How it works</a>
-      <a class="wide" href="/support">Support</a>
-      <a href="https://app.qrono.co.uk/login">Log in</a>
-      <a class="btn btn-primary" href="https://app.qrono.co.uk/signup">Get started</a>
-    </nav>
-  </div>
-</header>
-<main id="main">
-
-<section class="hero" aria-labelledby="hero-title">
-  <div class="wrap">
-    <div>
-      <h1 id="hero-title" aria-label="Run live events on time. Every time.">
-        <span aria-hidden="true">Run <span class="typed" data-words="live events|church services|conferences|award ceremonies|corporate meetings">live events</span><br>on time. <span class="nw">Every time.</span></span>
-      </h1>
-      <p class="lede">Plan, approve and run your event programme in one place.</p>
-      <div class="actions">
-        <a class="btn btn-primary" href="https://app.qrono.co.uk/signup">Get started</a>
-        <a class="btn btn-ghost" href="#how">See how it works</a>
-      </div>
+<main id="main" class="stage">
+  <section class="intro" aria-labelledby="hero">
+    <a class="mark" href="/" aria-label="Qrono home"><svg width="56" height="56" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#17112B"/><stop offset="1" stop-color="#050409"/></linearGradient></defs><rect width="100" height="100" rx="23" fill="url(#lg)"/><g transform="translate(50 50) scale(1.08) translate(-51 -49)"><circle cx="49" cy="47" r="27" fill="none" stroke="#A97BFF" stroke-width="10"/><ellipse cx="41" cy="45" rx="5.5" ry="7.5" fill="#FFFFFF"/><ellipse cx="57" cy="45" rx="5.5" ry="7.5" fill="#FFFFFF"/><line x1="68" y1="66" x2="80" y2="78" stroke="#A97BFF" stroke-width="11" stroke-linecap="round"/></g></svg><span>Qrono</span></a>
+    <h1 id="hero">Run your meetings on time</h1>
+    <p class="caption" aria-live="polite">Every program your team runs, day by day.</p>
+    <div class="cta">
+      <a class="pill" href="https://app.qrono.co.uk/signup">Create account</a>
+      <a class="login" href="https://app.qrono.co.uk/login">Log in</a>
     </div>
-    <div class="phone" role="img" aria-label="A phone lock screen showing Qrono's live card: You're up next, Opening remarks, with the latest message from the organisers.">
-      <div class="screen" aria-hidden="true">
-        <div class="screen-body">
-          <p class="screen-time">9:58</p>
-          <p class="screen-date">Saturday</p>
-          <div class="card-live">
-            <div class="row"><span>Annual Conference</span><span>Up next</span></div>
-            <strong>You’re up next: Opening remarks</strong>
-            <span class="msg">Host: Please make your way backstage.</span>
-          </div>
-          <div class="card-dim">Program updated: Panel moved to 11:40.</div>
-        </div>
-        <div class="screen-bar"></div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section id="how" aria-labelledby="how-title">
-  <div class="wrap">
-    <div class="section-head">
-      <h2 id="how-title">From first draft to final applause</h2>
-      <p>Agendas need input from several people, change at short notice and have to reach everyone at once. Qrono keeps it all in one place.</p>
-    </div>
-    <ol class="steps">
-      <li>
-        <h3>Plan together</h3>
-        <p>Build the program item by item: what happens, for how long and who’s on. Planners draft it together, and Admins approve it before it goes out.</p>
-      </li>
-      <li>
-        <h3>Get it approved</h3>
-        <p>Send the draft to an Admin, who approves it from the web or their phone. Everyone on the program is told their part and confirms they’ll be there.</p>
-      </li>
-      <li>
-        <h3>Run it live</h3>
-        <p>Run the event from a command centre on a screen backstage. Each item moves on in time, and every phone stays in step as the program changes.</p>
-      </li>
-    </ol>
-  </div>
-</section>
-
-<section aria-labelledby="features-title">
-  <div class="wrap">
-    <div class="section-head">
-      <h2 id="features-title">Everyone in the right place, at the right time</h2>
-    </div>
-    <div class="features">
-      <div><h3>Command centre</h3><p>A big, clear view of what’s on now, what’s next and how much time is left, for the people on stage and backstage.</p></div>
-      <div><h3>Broadcasts</h3><p>Send a message to everyone on the program mid-event. They can acknowledge it, snooze it for three minutes or mark it done.</p></div>
-      <div><h3>On the lock screen</h3><p>During a live event, the phone’s lock screen shows the latest message and tells people when they’re up next.</p></div>
-      <div><h3>An Inbox for what matters</h3><p>Approvals, parts to confirm and invitations wait in one place, with quick buttons to deal with them.</p></div>
-      <div><h3>Guests without the app</h3><p>Guest speakers get a personal link by email to see their part and confirm it in their phone’s browser.</p></div>
-      <div><h3>Reminders</h3><p>Everyone on the program gets reminder emails before the event, at the times your team chooses.</p></div>
-    </div>
-  </div>
-</section>
-
+  </section>
+  <section class="show" aria-roledescription="carousel" aria-label="Qrono app screens">
+    <ul class="stack" data-captions="Every program your team runs, day by day.|Name it, pick a time, start planning.|Build the agenda as fast as you can type.|Everyone knows their part before the day.|Each person gets their own cue.|You're on. Everyone can see how long is left.|Slide to move the show on. Every screen updates.|Running over? You'll see it the moment it happens.|One group chat, right beside the program.">
+      <li class="card" data-i="0"><img src="/screens/events.webp" width="390" height="844" alt="The Events tab: today's programs with a countdown to each one." fetchpriority="high" decoding="async" draggable="false"></li>
+      <li class="card" data-i="1"><img src="/screens/new-program.webp" width="390" height="844" alt="Creating a new program: a name, a date and a start time." loading="lazy" decoding="async" draggable="false"></li>
+      <li class="card" data-i="2"><img src="/screens/draft.webp" width="390" height="844" alt="A draft program: agenda items with their lengths and who is running each one." loading="lazy" decoding="async" draggable="false"></li>
+      <li class="card" data-i="3"><img src="/screens/approved.webp" width="390" height="844" alt="An approved program counting down: the event starts in 2 hours." loading="lazy" decoding="async" draggable="false"></li>
+      <li class="card" data-i="4"><img src="/screens/your-cue.webp" width="390" height="844" alt="A speaker's view: their keynote starts in about 4 minutes." loading="lazy" decoding="async" draggable="false"></li>
+      <li class="card" data-i="5"><img src="/screens/on-now.webp" width="390" height="844" alt="The speaker's view while on stage: 22 minutes left." loading="lazy" decoding="async" draggable="false"></li>
+      <li class="card" data-i="6"><img src="/screens/slide.webp" width="390" height="844" alt="The live program, with a slider to start the next item." loading="lazy" decoding="async" draggable="false"></li>
+      <li class="card" data-i="7"><img src="/screens/over-time.webp" width="390" height="844" alt="The live view turns red: the panel is 3 minutes over time." loading="lazy" decoding="async" draggable="false"></li>
+      <li class="card" data-i="8"><img src="/screens/chat.webp" width="390" height="844" alt="The team chat during the event." loading="lazy" decoding="async" draggable="false"></li>
+    </ul>
+    <div class="dots" role="group" aria-label="Choose a screen"><button class="dot" type="button" aria-label="Screen 1 of 9"></button><button class="dot" type="button" aria-label="Screen 2 of 9"></button><button class="dot" type="button" aria-label="Screen 3 of 9"></button><button class="dot" type="button" aria-label="Screen 4 of 9"></button><button class="dot" type="button" aria-label="Screen 5 of 9"></button><button class="dot" type="button" aria-label="Screen 6 of 9"></button><button class="dot" type="button" aria-label="Screen 7 of 9"></button><button class="dot" type="button" aria-label="Screen 8 of 9"></button><button class="dot" type="button" aria-label="Screen 9 of 9"></button></div>
+    <p class="hint">Swipe, or press and hold to pause</p>
+  </section>
 </main>
-<footer>
-  <div class="wrap">
-    <p>© 2026 Tend Technologies Limited. Qrono is a product of Tend Technologies Limited.</p>
-    <nav aria-label="Legal">
-      <a href="/terms">Terms</a>
-      <a href="/privacy">Privacy Policy</a>
-      <a href="/support">Support</a>
-      <a href="/delete-account">Delete your account</a>
-    </nav>
-  </div>
+<footer class="foot">
+  <p>© 2026 Tend Technologies Limited</p>
+  <nav aria-label="Legal"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/support">Support</a><a href="/delete-account">Delete your account</a></nav>
 </footer>
-<script src="/typed.js" defer></script>
+<script src="/stack.js" defer></script>
 </body>
 </html>

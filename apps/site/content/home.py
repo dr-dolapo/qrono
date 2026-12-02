@@ -1,72 +1,75 @@
-page("index.html", "Qrono: run live events on time. Every time.",
-     "Plan, approve and run your event programme in one place.",
-f'''
-<section class="hero" aria-labelledby="hero-title">
-  <div class="wrap">
-    <div>
-      <h1 id="hero-title" aria-label="Run live events on time. Every time.">
-        <span aria-hidden="true">Run <span class="typed" data-words="live events|church services|conferences|award ceremonies|corporate meetings">live events</span><br>on time. <span class="nw">Every time.</span></span>
-      </h1>
-      <p class="lede">Plan, approve and run your event programme in one place.</p>
-      <div class="actions">
-        <a class="btn btn-primary" href="{APP}/signup">Get started</a>
-        <a class="btn btn-ghost" href="#how">See how it works</a>
-      </div>
-    </div>
-    <div class="phone" role="img" aria-label="A phone lock screen showing Qrono's live card: You're up next, Opening remarks, with the latest message from the organisers.">
-      <div class="screen" aria-hidden="true">
-        <div class="screen-body">
-          <p class="screen-time">9:58</p>
-          <p class="screen-date">Saturday</p>
-          <div class="card-live">
-            <div class="row"><span>Annual Conference</span><span>Up next</span></div>
-            <strong>You’re up next: Opening remarks</strong>
-            <span class="msg">Host: Please make your way backstage.</span>
-          </div>
-          <div class="card-dim">Program updated: Panel moved to 11:40.</div>
-        </div>
-        <div class="screen-bar"></div>
-      </div>
-    </div>
-  </div>
-</section>
+# The landing page: logo, one line, one button, and a stack of app screens that moves on by
+# itself (swipe to flip through, press and hold to stay on one). It has its own layout, so it
+# doesn't use page(); the other pages keep the shared header and footer.
+SCREENS = [
+    ("events", "Every program your team runs, day by day.", "The Events tab: today's programs with a countdown to each one."),
+    ("new-program", "Name it, pick a time, start planning.", "Creating a new program: a name, a date and a start time."),
+    ("draft", "Build the agenda as fast as you can type.", "A draft program: agenda items with their lengths and who is running each one."),
+    ("approved", "Everyone knows their part before the day.", "An approved program counting down: the event starts in 2 hours."),
+    ("your-cue", "Each person gets their own cue.", "A speaker's view: their keynote starts in about 4 minutes."),
+    ("on-now", "You're on. Everyone can see how long is left.", "The speaker's view while on stage: 22 minutes left."),
+    ("slide", "Slide to move the show on. Every screen updates.", "The live program, with a slider to start the next item."),
+    ("over-time", "Running over? You'll see it the moment it happens.", "The live view turns red: the panel is 3 minutes over time."),
+    ("chat", "One group chat, right beside the program.", "The team chat during the event."),
+]
 
-<section id="how" aria-labelledby="how-title">
-  <div class="wrap">
-    <div class="section-head">
-      <h2 id="how-title">From first draft to final applause</h2>
-      <p>Agendas need input from several people, change at short notice and have to reach everyone at once. Qrono keeps it all in one place.</p>
-    </div>
-    <ol class="steps">
-      <li>
-        <h3>Plan together</h3>
-        <p>Build the program item by item: what happens, for how long and who’s on. Planners draft it; teammates comment on the parts that concern them.</p>
-      </li>
-      <li>
-        <h3>Get it approved</h3>
-        <p>Send the draft to an Admin, who approves it from the web or their phone. Everyone on the program is told their part and confirms they’ll be there.</p>
-      </li>
-      <li>
-        <h3>Run it live</h3>
-        <p>Run the event from a command centre on a screen backstage. Each item moves on in time, and every phone stays in step as the program changes.</p>
-      </li>
-    </ol>
-  </div>
-</section>
+HOME_TITLE = "Qrono: run your meetings on time"
+HOME_DESC = "Plan your program as a team, then keep every speaker, host and crew member on cue when it goes live."
 
-<section aria-labelledby="features-title">
-  <div class="wrap">
-    <div class="section-head">
-      <h2 id="features-title">Everyone in the right place, at the right time</h2>
+cards = "\n".join(
+    f'''      <li class="card" data-i="{i}"><img src="/screens/{name}.webp" width="390" height="844" alt="{alt}" {'fetchpriority="high"' if i == 0 else 'loading="lazy"'} decoding="async" draggable="false"></li>'''
+    for i, (name, _, alt) in enumerate(SCREENS)
+)
+captions = "|".join(c for _, c, _ in SCREENS)
+dots = "".join(f'<button class="dot" type="button" aria-label="Screen {i + 1} of {len(SCREENS)}"></button>' for i in range(len(SCREENS)))
+
+html = f'''<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{HOME_TITLE}</title>
+<meta name="description" content="{HOME_DESC}">
+<meta name="theme-color" content="#050409">
+<meta property="og:title" content="{HOME_TITLE}">
+<meta property="og:description" content="{HOME_DESC}">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://qrono.co.uk/screens/slide.webp">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" as="image" href="/screens/events.webp" fetchpriority="high">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/home.css">
+</head>
+<body class="home">
+<a class="skip" href="#main">Skip to content</a>
+<main id="main" class="stage">
+  <section class="intro" aria-labelledby="hero">
+    <a class="mark" href="/" aria-label="Qrono home">{LOGO.replace('width="30" height="30"', 'width="56" height="56"')}<span>Qrono</span></a>
+    <h1 id="hero">Run your meetings on time</h1>
+    <p class="caption" aria-live="polite">{SCREENS[0][1]}</p>
+    <div class="cta">
+      <a class="pill" href="{APP}/signup">Create account</a>
+      <a class="login" href="{APP}/login">Log in</a>
     </div>
-    <div class="features">
-      <div><h3>Command centre</h3><p>A big, clear view of what’s on now, what’s next and how much time is left, for the people on stage and backstage.</p></div>
-      <div><h3>Broadcasts</h3><p>Send a message to everyone on the program mid-event. They can acknowledge it, snooze it for three minutes or mark it done.</p></div>
-      <div><h3>On the lock screen</h3><p>During a live event, the phone’s lock screen shows the latest message and tells people when they’re up next.</p></div>
-      <div><h3>An Inbox for what matters</h3><p>Approvals, parts to confirm and invitations wait in one place, with quick buttons to deal with them.</p></div>
-      <div><h3>Guests without the app</h3><p>Guest speakers get a personal link by email to see their part and confirm it in their phone’s browser.</p></div>
-      <div><h3>Reminders</h3><p>Everyone on the program gets reminder emails before the event, at the times your team chooses.</p></div>
-    </div>
-  </div>
-</section>
-''')
+  </section>
+  <section class="show" aria-roledescription="carousel" aria-label="Qrono app screens">
+    <ul class="stack" data-captions="{captions}">
+{cards}
+    </ul>
+    <div class="dots" role="group" aria-label="Choose a screen">{dots}</div>
+    <p class="hint">Swipe, or press and hold to pause</p>
+  </section>
+</main>
+<footer class="foot">
+  <p>© 2026 Tend Technologies Limited</p>
+  <nav aria-label="Legal"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/support">Support</a><a href="/delete-account">Delete your account</a></nav>
+</footer>
+<script src="/stack.js" defer></script>
+</body>
+</html>
+'''
+(pathlib.Path("public") / "index.html").write_text(html)
