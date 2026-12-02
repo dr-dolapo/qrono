@@ -30,7 +30,7 @@ html = f'''<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{HOME_TITLE}</title>
 <meta name="description" content="{HOME_DESC}">
-<meta name="theme-color" content="#050409">
+<meta name="theme-color" content="#f6f3fb">
 <meta property="og:title" content="{HOME_TITLE}">
 <meta property="og:description" content="{HOME_DESC}">
 <meta property="og:type" content="website">
@@ -46,15 +46,14 @@ html = f'''<!doctype html>
 </head>
 <body class="home">
 <a class="skip" href="#main">Skip to content</a>
+<header class="bar">
+  <a class="mark" href="/" aria-label="Qrono home">{LOGO.replace('width="30" height="30"', 'width="40" height="40"')}<span>Qrono</span></a>
+  <a class="pill" href="{APP}/signup">Get started</a>
+</header>
 <main id="main" class="stage">
   <section class="intro" aria-labelledby="hero">
-    <a class="mark" href="/" aria-label="Qrono home">{LOGO.replace('width="30" height="30"', 'width="56" height="56"')}<span>Qrono</span></a>
     <h1 id="hero">Run your meetings on time</h1>
     <p class="caption" aria-live="polite">{SCREENS[0][1]}</p>
-    <div class="cta">
-      <a class="pill" href="{APP}/signup">Create account</a>
-      <a class="login" href="{APP}/login">Log in</a>
-    </div>
   </section>
   <section class="show" aria-roledescription="carousel" aria-label="Qrono app screens">
     <ul class="stack" data-captions="{captions}">
