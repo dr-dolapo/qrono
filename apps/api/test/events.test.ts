@@ -5,7 +5,7 @@ let t: ReturnType<typeof createTestEnv>;
 let teamId: string;
 let ada: Browser; // Admin
 
-const START = "2026-12-01T09:00:00.000Z";
+const START = "2036-12-01T09:00:00.000Z";
 const base = { name: "Annual General Meeting", startAt: START, timezone: "Africa/Lagos" };
 
 async function person(first: string, email: string): Promise<Browser> {
@@ -41,7 +41,7 @@ describe("creating and editing events (QR019, QR020, QR022)", () => {
     const id = await createEvent();
     const res = await ada.get(`/api/events/${id}`);
     // No agenda yet, so it "ends" a minute after it starts.
-    expect(res.json.event).toMatchObject({ name: base.name, status: "draft", progressionMode: "manual", startAt: START, endAt: "2026-12-01T09:01:00.000Z", timezone: "Africa/Lagos" });
+    expect(res.json.event).toMatchObject({ name: base.name, status: "draft", progressionMode: "manual", startAt: START, endAt: "2036-12-01T09:01:00.000Z", timezone: "Africa/Lagos" });
     expect(res.json.permissions).toMatchObject({ canEdit: true, canManage: true });
     const log = t.sqlite.prepare("SELECT from_status, to_status FROM event_status_changes WHERE event_id = ?").all(id);
     expect(log).toEqual([{ from_status: null, to_status: "draft" }]);
@@ -76,7 +76,7 @@ describe("creating and editing events (QR019, QR020, QR022)", () => {
   });
 
   it("validates the start and time zone", async () => {
-    const res = await ada.post(`/api/teams/${teamId}/events`, { ...base, startAt: "2026-12-01T09:10:00.000Z" });
+    const res = await ada.post(`/api/teams/${teamId}/events`, { ...base, startAt: "2036-12-01T09:10:00.000Z" });
     expect(res.status).toBe(400);
     expect(res.json.fields.startAt).toBe("Choose a start time on the hour or at :15, :30 or :45.");
 
@@ -94,14 +94,14 @@ describe("creating and editing events (QR019, QR020, QR022)", () => {
     const id = await createEvent();
     const res = await ada.request("PATCH", `/api/events/${id}`, { name: "AGM 2026", progressionMode: "auto" });
     expect(res.json.event).toMatchObject({ name: "AGM 2026", progressionMode: "auto" });
-    const bad = await ada.request("PATCH", `/api/events/${id}`, { startAt: "2026-12-01T08:20:00.000Z" });
+    const bad = await ada.request("PATCH", `/api/events/${id}`, { startAt: "2036-12-01T08:20:00.000Z" });
     expect(bad.status).toBe(400);
 
     // Moving the start moves the whole agenda, and the end with it.
     await ada.post(`/api/events/${id}/tasks`, { title: "Opening", durationMinutes: 30 });
-    const moved = (await ada.request("PATCH", `/api/events/${id}`, { startAt: "2026-12-01T10:00:00.000Z" })).json;
-    expect(moved.tasks[0].startAt).toBe("2026-12-01T10:00:00.000Z");
-    expect(moved.event.endAt).toBe("2026-12-01T10:30:00.000Z");
+    const moved = (await ada.request("PATCH", `/api/events/${id}`, { startAt: "2036-12-01T10:00:00.000Z" })).json;
+    expect(moved.tasks[0].startAt).toBe("2036-12-01T10:00:00.000Z");
+    expect(moved.event.endAt).toBe("2036-12-01T10:30:00.000Z");
   });
 
   it("Planners can keep editing while the program is in review", async () => {
@@ -165,7 +165,7 @@ describe("agenda (stages, tasks, timing)", () => {
       ["Introductions", "09:05"],
       ["Keynote", "09:20"],
     ]);
-    expect(detail.schedule).toEqual({ endsAt: "2026-12-01T09:55:00.000Z", overrunMinutes: 0 });
+    expect(detail.schedule).toEqual({ endsAt: "2036-12-01T09:55:00.000Z", overrunMinutes: 0 });
 
     // Move the keynote first.
     const intro = detail.tasks[1].id;
@@ -177,22 +177,22 @@ describe("agenda (stages, tasks, timing)", () => {
     ]);
     // Stored start times follow too.
     const stored = t.sqlite.prepare("SELECT planned_start_at FROM tasks WHERE id = ?").get(opening) as { planned_start_at: string };
-    expect(stored.planned_start_at).toBe("2026-12-01T09:35:00.000Z");
+    expect(stored.planned_start_at).toBe("2036-12-01T09:35:00.000Z");
 
     // Moving the event moves the agenda.
-    detail = (await ada.request("PATCH", `/api/events/${id}`, { startAt: "2026-12-01T10:00:00.000Z" })).json;
-    expect(detail.tasks[0].startAt).toBe("2026-12-01T10:00:00.000Z");
+    detail = (await ada.request("PATCH", `/api/events/${id}`, { startAt: "2036-12-01T10:00:00.000Z" })).json;
+    expect(detail.tasks[0].startAt).toBe("2036-12-01T10:00:00.000Z");
   });
 
   it("ends when the agenda does", async () => {
     const id = await createEvent();
     await ada.post(`/api/events/${id}/tasks`, { title: "Welcome", durationMinutes: 15 });
     let detail = (await ada.post(`/api/events/${id}/tasks`, { title: "Long keynote", durationMinutes: 45 })).json;
-    expect(detail.event.endAt).toBe("2026-12-01T10:00:00.000Z");
+    expect(detail.event.endAt).toBe("2036-12-01T10:00:00.000Z");
     expect(detail.schedule.overrunMinutes).toBe(0);
 
     detail = (await ada.request("DELETE", `/api/events/${id}/tasks/${detail.tasks[1].id}`)).json;
-    expect(detail.event.endAt).toBe("2026-12-01T09:15:00.000Z");
+    expect(detail.event.endAt).toBe("2036-12-01T09:15:00.000Z");
   });
 
   it("runs breakouts on separate stages side by side", async () => {

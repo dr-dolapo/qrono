@@ -6,7 +6,7 @@ let teamId: string;
 let ada: Browser; // Admin who creates the team
 let adaId: string;
 
-const base = { startAt: "2026-12-01T09:00:00.000Z", endAt: "2026-12-01T12:00:00.000Z", timezone: "Africa/Lagos" };
+const base = { startAt: "2036-12-01T09:00:00.000Z", endAt: "2036-12-01T12:00:00.000Z", timezone: "Africa/Lagos" };
 
 async function person(first: string, email: string): Promise<Browser> {
   const b = new Browser(t.env);
@@ -60,7 +60,7 @@ describe("GET /api/me/events", () => {
       timezone: "Africa/Lagos",
       myResponse: "acknowledged",
       myTaskCount: 2,
-      myNextTask: { title: "Keynote", startAt: "2026-12-01T09:10:00.000Z" },
+      myNextTask: { title: "Keynote", startAt: "2036-12-01T09:10:00.000Z" },
       awaitingMyApproval: false,
     });
   });
@@ -77,13 +77,13 @@ describe("GET /api/me/events", () => {
 
   it("lists events sorted by start time, across all my teams", async () => {
     const bola = await joinTeam("Bola", "bola@example.com");
-    const later = await createEvent("Later", "2026-12-05T09:00:00.000Z", "2026-12-05T10:00:00.000Z");
+    const later = await createEvent("Later", "2036-12-05T09:00:00.000Z", "2036-12-05T10:00:00.000Z");
     const sooner = await createEvent("Sooner");
     await addParticipant(later, bola.userId);
     await addParticipant(sooner, bola.userId);
 
     const other = await bola.browser.post("/api/teams", { name: "Bola's Team" });
-    const own = await bola.browser.post(`/api/teams/${other.json.team.id}/events`, { ...base, name: "Own", startAt: "2026-12-03T09:00:00.000Z", endAt: "2026-12-03T10:00:00.000Z" });
+    const own = await bola.browser.post(`/api/teams/${other.json.team.id}/events`, { ...base, name: "Own", startAt: "2036-12-03T09:00:00.000Z", endAt: "2036-12-03T10:00:00.000Z" });
     await bola.browser.post(`/api/events/${own.json.event.id}/participants`, { userId: bola.userId });
 
     const names = (await bola.browser.get("/api/me/events")).json.events.map((e: { name: string }) => e.name);
