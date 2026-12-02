@@ -2,15 +2,15 @@
 # itself (swipe to flip through, press and hold to stay on one). It has its own layout, so it
 # doesn't use page(); the other pages keep the shared header and footer.
 SCREENS = [
-    ("events", "Every program, day by day.", "The Events tab: today's programs with a countdown to each one."),
-    ("new-program", "Start a program in seconds.", "Creating a new program: a name, a date and a start time."),
-    ("draft", "Build the agenda as you type.", "A draft program: agenda items with their lengths and who is running each one."),
-    ("approved", "Everyone knows their part.", "An approved program counting down: the event starts in 2 hours."),
-    ("your-cue", "Each person gets their own cue.", "A speaker's view: their keynote starts in about 4 minutes."),
-    ("on-now", "You're on. See how long is left.", "The speaker's view while on stage: 22 minutes left."),
-    ("slide", "Slide to move the show on.", "The live program, with a slider to start the next item."),
-    ("over-time", "Running over? See it instantly.", "The live view turns red: the panel is 3 minutes over time."),
-    ("chat", "One group chat beside the program.", "The team chat during the event."),
+    ("events", "All your programs,\nday by day.", "The Events tab: today's programs with a countdown to each one."),
+    ("new-program", "Name it, pick a time,\nstart planning.", "Creating a new program: a name, a date and a start time."),
+    ("draft", "Build the agenda\nas fast as you type.", "A draft program: agenda items with their lengths and who is running each one."),
+    ("approved", "Everyone knows\ntheir part early.", "An approved program counting down: the event starts in 2 hours."),
+    ("your-cue", "Each person gets\ntheir own cue.", "A speaker's view: their keynote starts in about 4 minutes."),
+    ("on-now", "You're on.\nSee how long is left.", "The speaker's view while on stage: 22 minutes left."),
+    ("slide", "Slide to move\nthe show on.", "The live program, with a slider to start the next item."),
+    ("over-time", "Running over?\nSee it instantly.", "The live view turns red: the panel is 3 minutes over time."),
+    ("chat", "One group chat,\nbeside the program.", "The team chat during the event."),
 ]
 
 HOME_TITLE = "Qrono: run your meetings on time"
