@@ -42,12 +42,25 @@ export function WheelColumn({
   const fallback = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => void (fallback.current && clearTimeout(fallback.current)), []);
 
+  /**
+   * Moves the wheel from code (not a finger) and brings the fading with it. The fading follows the
+   * scroll position only through scroll reports, and iPhone doesn't always send them when the app
+   * moves a wheel itself, above all in the moment it first appears. Then the right number sat in
+   * the band but looked faded, and the old one looked chosen. So every move made in code also
+   * sets the fading directly.
+   */
+  const moveTo = (row: number, animated: boolean) => {
+    ref.current?.scrollTo({ y: row * WHEEL_ROW, animated });
+    y.setValue(row * WHEEL_ROW);
+    lastY.current = row * WHEEL_ROW;
+  };
+
   // Start on the chosen row. (Android ignores a scroll view's starting offset, so set it once laid out.)
   const placed = useRef(false);
   const place = () => {
     if (placed.current) return;
     placed.current = true;
-    ref.current?.scrollTo({ y: current.current * WHEEL_ROW, animated: false });
+    moveTo(current.current, false);
   };
 
   // The wheel always comes to rest on the value it's given. After every settle (and whenever the
@@ -59,7 +72,7 @@ export function WheelColumn({
     if (dragging.current) return;
     if (current.current !== index) {
       current.current = index;
-      ref.current?.scrollTo({ y: index * WHEEL_ROW, animated: true });
+      moveTo(index, true);
     }
   }, [index, settled]);
 
@@ -124,7 +137,9 @@ export function WheelColumn({
         }}
         nestedScrollEnabled
         onContentSizeChange={place}
-        onLayout={() => !dragging.current && ref.current?.scrollTo({ y: current.current * WHEEL_ROW, animated: false })}
+        // Once laid out (and again on a resize), sit on the chosen row with the fading in step: a
+        // safety net for anything lost while the wheel was first being set up.
+        onLayout={() => !dragging.current && moveTo(current.current, false)}
       >
         {items.map((item, i) => {
           const at = i * WHEEL_ROW;
