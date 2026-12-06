@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { useKeyboardHeight, dismissKeyboardOnSwipe } from "../lib/keyboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -14,6 +14,8 @@ const QUICK = [5, 10, 15, 20, 30, 45, 60, 90];
 const ALL = [...Array.from({ length: 15 }, (_, i) => i + 1), ...Array.from({ length: 9 }, (_, i) => 20 + i * 5), 75, 90, 105, 120];
 
 export interface ItemChanges {
+  /** Which item; set when the iPad panel saves an item as you move to the next one. */
+  taskId?: string;
   title: string;
   durationMinutes: number | null;
   stageId: string | null;
@@ -24,6 +26,9 @@ export interface ItemChanges {
  * One item, in a sheet: its title, its length (quick chips, or none yet) and who runs it
  * (the team's people, or a new guest). In a draft, length and who can stay empty for now.
  * Saved when it closes ("Done", a swipe down or tapping outside).
+ *
+ * On iPad in landscape (`inline`), the same editor sits in a panel beside the agenda instead of a
+ * sheet: tapping another item saves this one and shows that one.
  */
 export function ItemSheet(props: {
   detail: EventDetail;
@@ -35,6 +40,7 @@ export function ItemSheet(props: {
   onSave(changes: ItemChanges): Promise<void>;
   onDelete(): Promise<void>;
   onClose(): void;
+  inline?: boolean;
 }) {
   const { detail, task, people } = props;
   const insets = useSafeAreaInsets();
@@ -48,6 +54,19 @@ export function ItemSheet(props: {
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // iPad panel: moving to another item saves the one you were on, if it changed.
+  const latest = useRef<{ id: string; original: Task; values: ItemChanges } | null>(null);
+  useEffect(() => {
+    const prev = latest.current;
+    if (props.inline && prev && prev.id !== task?.id) {
+      const v = prev.values;
+      const o = prev.original;
+      const changed = v.title.trim() && (v.title.trim() !== o.title || v.durationMinutes !== o.durationMinutes || v.stageId !== o.stageId || v.who.map(personKey).sort().join() !== keysFor(detail, o.assigneeIds).sort().join());
+      if (changed) void props.onSave({ ...v, title: v.title.trim(), taskId: prev.id }).catch(() => undefined);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [task?.id]);
 
   // Fresh values each time an item opens.
   useEffect(() => {
@@ -82,11 +101,16 @@ export function ItemSheet(props: {
   const shown = q ? options.filter((p) => !chosen.includes(personKey(p)) && matches(p)).slice(0, 8) : [];
   const picked = options.filter((p) => chosen.includes(personKey(p)));
   const exact = options.some((p) => p.name.toLowerCase() === q || (p.email ?? "").toLowerCase() === q);
+  // Only once this item's own values have loaded (the title matches what it opened with or was typed).
+  if (task && (latest.current?.id === task.id || title === task.title)) {
+    latest.current = { id: task.id, original: latest.current?.id === task.id ? latest.current.original : task, values: { title, durationMinutes: length, stageId, who: options.filter((p) => chosen.includes(personKey(p))) } };
+  }
 
   async function close() {
     if (!task) return props.onClose();
     if (!title.trim()) return setError("Give this item a title.");
     // Closes straight away; the item saves in the background (the program shows it at once).
+    latest.current = null;
     void props.onSave({ title: title.trim(), durationMinutes: length, stageId, who: options.filter((p) => chosen.includes(personKey(p))) }).catch(() => undefined);
     props.onClose();
   }
@@ -107,13 +131,8 @@ export function ItemSheet(props: {
   // One scrolling line: the common lengths first, then the rest.
   const lengths = [...QUICK, ...ALL.filter((m) => !QUICK.includes(m))];
 
-  return (
-    <Modal visible={!!task} transparent animationType="slide" onRequestClose={close}>
-      <View style={styles.scrim}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Save and close" />
-        <View style={[styles.sheetWrap, { marginBottom: keyboard }]} pointerEvents="box-none">
-          <View style={[styles.sheet, { paddingBottom: keyboard ? 12 : insets.bottom + 16, maxHeight: height - insets.top - 24 - keyboard }]}>
-            <View style={styles.handle} />
+  const content = (
+    <>
             <View style={styles.titleRow}>
               <TextInput
                 value={title}
@@ -236,6 +255,32 @@ export function ItemSheet(props: {
                 <Text style={styles.deleteText}>Delete item</Text>
               </Pressable>
             </ScrollView>
+    </>
+  );
+
+  if (props.inline) {
+    return (
+      <View style={[styles.panel, keyboard ? { paddingBottom: keyboard } : null]}>
+        {task ? (
+          content
+        ) : (
+          <View style={styles.panelEmpty}>
+            <Text style={styles.panelEmptyTitle}>Tap an item to edit it</Text>
+            <Text style={styles.searchHint}>Its length and who runs it show here, beside the agenda.</Text>
+          </View>
+        )}
+      </View>
+    );
+  }
+
+  return (
+    <Modal visible={!!task} transparent animationType="slide" onRequestClose={close}>
+      <View style={styles.scrim}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Save and close" />
+        <View style={[styles.sheetWrap, { marginBottom: keyboard }]} pointerEvents="box-none">
+          <View style={[styles.sheet, { paddingBottom: keyboard ? 12 : insets.bottom + 16, maxHeight: height - insets.top - 24 - keyboard }]}>
+            <View style={styles.handle} />
+            {content}
           </View>
         </View>
       </View>
@@ -268,6 +313,10 @@ export const whoBody = (who: TeamPerson[]) => (who.length ? { who: who.map(whoRe
 
 const styles = StyleSheet.create({
   scrim: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "flex-end" },
+  // iPad panel beside the agenda.
+  panel: { flex: 1, backgroundColor: "#0b0b10", borderTopLeftRadius: 22, borderTopRightRadius: 22, borderWidth: 1, borderBottomWidth: 0, borderColor: "#1b1d24", paddingHorizontal: 20, paddingTop: 18, gap: 14, overflow: "hidden" },
+  panelEmpty: { flex: 1, alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: 24 },
+  panelEmptyTitle: { color: colors.text, fontSize: 17, ...font("700") },
   sheetWrap: { justifyContent: "flex-end" },
   sheet: { backgroundColor: "#101116", borderTopLeftRadius: 24, borderTopRightRadius: 24, borderTopWidth: 1, borderColor: "#2f3240", paddingHorizontal: 20, paddingTop: 10, gap: 14 },
   handle: { alignSelf: "center", width: 40, height: 5, borderRadius: 3, backgroundColor: "#3a3f4c" },
