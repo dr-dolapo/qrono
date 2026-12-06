@@ -2,7 +2,6 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { addDays, dayKey } from "../../calendar/dates";
 import { TextField } from "../../components/TextField";
 import { ApiError, api } from "../../lib/api";
 import { useKeyboardHeight, dismissKeyboardOnSwipe } from "../../lib/keyboard";
@@ -23,6 +22,16 @@ interface Team {
  * Admins and Planners start a program from the + on the Events tab: a name, a date and a
  * start time. Then straight into the program builder, where the items can be just titles.
  */
+/**
+ * The start a new program opens with: 9 AM on a future day chosen on the Events tab, otherwise
+ * the next quarter hour at least an hour from now (in the given time zone).
+ */
+function defaultStart(tz: string, picked: string | null): { day: string; minutes: number } {
+  const z = toZoned(new Date(Date.now() + 60 * 60_000).toISOString(), tz);
+  const soon = { day: z.day, minutes: Math.min(Math.ceil(z.minutes / 15) * 15, 23 * 60 + 45) };
+  return picked && picked > soon.day ? { day: picked, minutes: 9 * 60 } : soon;
+}
+
 export default function NewProgram() {
   // The day chosen on the Events tab (9 AM), but never a time that has passed: today, it's the
   // next quarter hour at least an hour away.
@@ -33,8 +42,10 @@ export default function NewProgram() {
   const [teamId, setTeamId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const picked = params.day && /^\d{4}-\d{2}-\d{2}$/.test(params.day) ? params.day : null;
-  const [day, setDay] = useState(() => picked ?? dayKey(addDays(new Date(), 1)));
-  const [minutes, setMinutes] = useState(9 * 60);
+  // The right default from the very first frame (in the phone's time zone until the team's is
+  // known), so the time wheels never have to jump from a placeholder when the screen opens.
+  const [day, setDay] = useState(() => defaultStart(deviceTimeZone(), picked).day);
+  const [minutes, setMinutes] = useState(() => defaultStart(deviceTimeZone(), picked).minutes);
   const touched = useRef(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -57,9 +68,7 @@ export default function NewProgram() {
   // Once the team (and its time zone) is known, set a sensible default unless it's been changed.
   useEffect(() => {
     if (touched.current) return;
-    const z = toZoned(new Date(Date.now() + 60 * 60_000).toISOString(), tz);
-    const soon = { day: z.day, minutes: Math.min(Math.ceil(z.minutes / 15) * 15, 23 * 60 + 45) };
-    const target = picked && picked > soon.day ? { day: picked, minutes: 9 * 60 } : soon;
+    const target = defaultStart(tz, picked);
     setDay(target.day);
     setMinutes(target.minutes);
   }, [tz, picked]);
