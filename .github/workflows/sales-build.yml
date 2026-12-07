@@ -1,0 +1,77 @@
+# Builds the Qrono Sales Android app (apps/sales) on Expo's servers. Run it from GitHub:
+# Actions → "Sales app build" → Run workflow, then choose the kind of build.
+#
+#   preview     An APK the sales team installs from a link (expo.dev shows the link and a
+#               QR code). This is how the app is handed out for now.
+#   production  An app bundle (.aab) for Google Play, uploaded by hand to closed testing.
+#
+# The first run also creates the "qrono-sales" project on expo.dev. The build continues on
+# expo.dev after this job ends; the job's summary has the link.
+#
+# Needs the EXPO_TOKEN secret (the same one the Qrono app uses). See apps/sales/README.md.
+name: Sales app build
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Kind of build
+        type: choice
+        options: [preview, production]
+        default: preview
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/sales
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/sales/package-lock.json
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          packager: npm
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - run: npm ci
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Link the expo.dev project (creates it the first time)
+        run: |
+          # eas init can only write the project ID into a static app.json, so set the
+          # dynamic config aside while it runs. app.config.js then reads the ID from app.json.
+          mv app.config.js "$RUNNER_TEMP/app.config.js"
+          eas init --non-interactive --force
+          mv "$RUNNER_TEMP/app.config.js" app.config.js
+          id=$(node -p 'require("./app.json").expo.extra?.eas?.projectId ?? ""')
+          if [ -z "$id" ]; then
+            echo "::error title=No Expo project::eas init didn't return a project ID. Check that the EXPO_TOKEN can create projects for the qrono account."
+            exit 1
+          fi
+          echo "Expo project: $id"
+
+      - name: Start the Android build on Expo
+        run: |
+          eas build --platform android --profile ${{ inputs.profile }} --non-interactive --no-wait --json > build.json
+          url=$(node -p 'const b = require("./build.json"); (Array.isArray(b) ? b[0] : b)?.buildDetailsPageUrl ?? ""')
+          {
+            echo "### Qrono Sales: ${{ inputs.profile }} build started"
+            echo
+            if [ -n "$url" ]; then echo "Follow it and download it here: $url"; else echo "Follow it on expo.dev → qrono-sales → Builds."; fi
+            echo
+            echo "It usually takes 10 to 20 minutes."
+          } >> "$GITHUB_STEP_SUMMARY"

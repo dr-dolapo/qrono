@@ -765,7 +765,9 @@ Every dashboard can be filtered by date range, and lists can be exported to CSV 
 ### 12.8 The apps
 
 - **CRM web** (crm.qrono.co.uk): mobile-first React app; every role uses it.
-- **Qrono Sales** (Android, Expo): built for FSAs. Logging leads, activities, notes and follow-ups works **offline** and syncs when the phone is back online. **Starting a trial and making a claim need a connection**, because those steps must check that the church isn't already taken. The app is distributed to the sales team only through the existing Google Play Console (unlisted or closed testing track).
+- **Qrono Sales** (Android, Expo, `apps/sales`): built for FSAs. Logging leads, activities, notes and follow-ups works **offline** and syncs when the phone is back online; each change carries an ID made on the phone, so sending it twice never adds it twice. Screens show the last copy the phone saw, so the app reads fine offline. **Starting a trial, making a claim, marking a lead lost or reopening it, and marking a follow-up done need a connection**, because Qrono has to check something first (for a trial or claim, that the church isn't already taken).
+- **Distribution:** to start, the sales team installs an APK from an expo.dev download link (GitHub Actions → *Sales app build* → *preview*). Later it moves to the existing Google Play Console on a closed testing track (*production* build). See `apps/sales/README.md`.
+- **Not yet built:** push notifications for follow-ups due (CRM006). For now follow-ups due show on the app's Home screen and the CRM dashboard.
 - City Leads and the Head of Sales can use either.
 
 ### 12.9 Privacy
