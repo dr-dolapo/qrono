@@ -4,6 +4,7 @@ import { currentUser, requireVerifiedUser } from "../auth/session";
 import type { AppEnv } from "../env";
 import { fail } from "../errors";
 import { loadEvent } from "../events/access";
+import { assertTeamCanPlan } from "../billing/state";
 import { eventDetail, resyncSchedule } from "../events/detail";
 import { nowIso } from "../ids";
 import { writeBaseline } from "../live/changes";
@@ -26,6 +27,7 @@ export const delay = new Hono<AppEnv>()
       const access = await loadEvent(c, c.req.param("eventId"));
       const { event } = access;
       if (!access.canManage) fail(403, "Only Admins and Planners can delay the start.");
+      await assertTeamCanPlan(c, event.team_id);
       if (event.status !== "approved") fail(409, "Only a program that hasn't started yet can be delayed.", { code: "event_not_waiting" });
       const { startAt, tell } = c.req.valid("json");
       const from = Date.parse(event.start_at);

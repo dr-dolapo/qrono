@@ -4,6 +4,7 @@ import { currentUser, requireVerifiedUser } from "../auth/session";
 import type { AppEnv } from "../env";
 import { fail } from "../errors";
 import { loadEvent } from "../events/access";
+import { assertTeamCanPlan } from "../billing/state";
 import type { CommandResult, LiveAction } from "../live/commands";
 
 /** Send a command to the event's live room (the LiveEvent Durable Object). */
@@ -56,6 +57,8 @@ export const live = new Hono<AppEnv>()
   .post("/:eventId/live/:action{start|next|undo|end}", async (c) => {
     const access = await loadEvent(c, c.req.param("eventId"));
     if (!access.canManage) fail(403, "Only Admins and Planners can run the event.");
+    // Starting needs an active plan; an event already live can always be moved on and ended.
+    if (c.req.param("action") === "start") await assertTeamCanPlan(c, access.event.team_id);
     const result = await liveCommand(c, access.event.id, c.req.param("action") as LiveAction, currentUser(c).id);
     if (!result.ok) fail(result.status as 404 | 409, result.error ?? "That didn't work.");
     return c.json(result.snapshot);

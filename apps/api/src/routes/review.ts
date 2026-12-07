@@ -6,6 +6,7 @@ import { currentUser, inBackground, requireVerifiedUser } from "../auth/session"
 import type { AppEnv } from "../env";
 import { fail } from "../errors";
 import { loadEvent, type EventRow, type EventStatus } from "../events/access";
+import { assertTeamCanPlan } from "../billing/state";
 import { eventDetail } from "../events/detail";
 import { createGuestLink, writeBaseline } from "../live/changes";
 import { inviteContactsOnProgram } from "../teams/contacts";
@@ -57,6 +58,7 @@ export const review = new Hono<AppEnv>()
     json(z.object({ approverIds: z.array(z.string()).min(1, { error: "Choose at least one Admin." }).max(20) })),
     async (c) => {
       const access = await loadEvent(c, c.req.param("eventId"));
+      await assertTeamCanPlan(c, access.event.team_id);
       const { event } = access;
       if (!access.canManage) fail(403, "Only Admins and Planners can send events for review.");
       if (event.status !== "draft") fail(409, "Only draft events can be sent for review.", { code: "event_not_draft" });
@@ -143,6 +145,7 @@ export const review = new Hono<AppEnv>()
    */
   .post("/:eventId/approve", async (c) => {
     const access = await loadEvent(c, c.req.param("eventId"));
+    await assertTeamCanPlan(c, access.event.team_id);
     const { event } = access;
     if (event.status !== "review") fail(409, "Only events in review can be approved.");
     const me = currentUser(c);
@@ -177,6 +180,7 @@ export const review = new Hono<AppEnv>()
    */
   .post("/:eventId/publish", async (c) => {
     const access = await loadEvent(c, c.req.param("eventId"));
+    await assertTeamCanPlan(c, access.event.team_id);
     const { event } = access;
     if (!access.canManage) fail(403, "Only Admins and Planners can publish programs.");
     if (event.status !== "draft") fail(409, "Only draft events can be published.", { code: "event_not_draft" });

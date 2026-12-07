@@ -2,6 +2,7 @@ import type { Context } from "hono";
 import type { AppEnv } from "../env";
 import { fail } from "../errors";
 import { MANAGERS, type Role } from "../teams/permissions";
+import { assertTeamCanPlan } from "../billing/state";
 
 export type EventStatus = "draft" | "review" | "approved" | "live" | "past";
 
@@ -68,6 +69,8 @@ export async function loadEditableEvent(c: Context<AppEnv>, eventId: string): Pr
   const access = await loadEvent(c, eventId);
   if (!access.canManage) fail(403, "Only Admins and Planners can edit events.");
   if (access.event.status === "past") fail(409, "This event has ended, so it can't be changed.", { code: "event_past" });
+  // A read-only team can't change its plans (PRD §11.2), but an event already live can still be run.
+  if (access.event.status !== "live") await assertTeamCanPlan(c, access.event.team_id);
   return access;
 }
 

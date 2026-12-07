@@ -20,6 +20,8 @@ import { NotFound } from "./pages/NotFound";
 import { CreateTeam } from "./pages/onboarding/CreateTeam";
 import { InvitePage } from "./pages/team/InvitePage";
 import { SettingsPage } from "./pages/settings/SettingsPage";
+import { BillingPage } from "./pages/billing/BillingPage";
+import { BillingReturn } from "./pages/billing/BillingReturn";
 import { TeamPage } from "./pages/team/TeamPage";
 import { WaitingPage } from "./pages/team/WaitingPage";
 import "./styles.css";
@@ -57,6 +59,9 @@ const router = createBrowserRouter([
       { path: "/admin/team", element: <Navigate to="/admin/people" replace /> },
       { path: "/admin/settings", element: <RequireAuth><SettingsPage /></RequireAuth> },
       { path: "/admin/settings/:section", element: <RequireAuth><SettingsPage /></RequireAuth> },
+      // Pricing & billing (PRD §11). Flutterwave sends payers back to /admin/billing/return.
+      { path: "/admin/billing", element: <RequireAuth><BillingPage /></RequireAuth> },
+      { path: "/admin/billing/return", element: <RequireAuth><BillingReturn /></RequireAuth> },
 
       // Team invitations (QR001, QR007)
       { path: "/invite/:token", element: <InvitePage /> },

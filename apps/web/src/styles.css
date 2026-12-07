@@ -1358,3 +1358,46 @@ a.pd-row-main:hover strong { text-decoration: underline; }
 @keyframes menu-in { from { opacity: 0; transform: scale(0.97); } }
 @keyframes menu-out { to { opacity: 0; transform: scale(0.99); } }
 @media (prefers-reduced-motion: reduce) { .pd-menu, .chat-menu-list { animation: none !important; } }
+
+/* ───────────── Billing (PRD §11) ───────────── */
+.billing-banner {
+  display: flex; align-items: center; gap: 10px;
+  margin: 0 0 18px; padding: 10px 14px; border-radius: var(--radius-control);
+  border: 1px solid var(--line-strong); background: var(--rail); color: var(--ink-2); font-size: 14px;
+}
+.billing-banner svg { flex: none; color: var(--info-ink); }
+.billing-banner > span:not([class]) { flex: 1 1 auto; min-width: 0; line-height: 1.45; }
+.billing-banner.is-warning { border-color: rgba(245, 179, 1, 0.45); background: rgba(245, 179, 1, 0.08); }
+.billing-banner.is-warning svg { color: var(--warn-ink); }
+.billing-banner.is-danger { border-color: rgba(255, 123, 112, 0.45); background: rgba(255, 123, 112, 0.08); }
+.billing-banner.is-danger svg { color: var(--bad); }
+.billing-banner-link { flex: none; font-weight: 600; color: var(--accent); white-space: nowrap; }
+.billing-banner-note { flex: 0 1 220px; color: var(--ink-3); font-size: 13px; }
+.billing-stats { margin: 4px 0 28px; }
+.plan-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
+.plan-card { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--line); border-radius: var(--radius-card); padding: 18px; background: rgba(14, 15, 19, 0.6); }
+.plan-card.is-current { border-color: var(--accent); }
+.plan-card h3 { margin: 0; font-size: 16px; font-weight: 600; color: var(--ink); }
+.plan-card p { margin: 0; }
+.plan-card .button { margin-top: auto; }
+.plan-price { font-size: 24px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.plan-price span { font-size: 14px; font-weight: 400; color: var(--ink-3); }
+.plan-note { font-size: 13px; color: var(--ink-3); }
+.pay-method { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
+.pay-method legend { font-size: 14px; font-weight: 600; color: var(--ink); margin-bottom: 8px; }
+.pay-option { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-control); cursor: pointer; }
+.pay-option.is-on { border-color: var(--accent); background: rgba(164, 75, 233, 0.08); }
+.pay-option input { margin-top: 3px; accent-color: var(--brand); }
+.pay-option span { display: grid; gap: 2px; }
+.pay-option strong { font-weight: 600; color: var(--ink); font-size: 14px; }
+.pay-option small { color: var(--ink-3); font-size: 13px; }
+.billing-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.billing-table th { text-align: left; font-weight: 500; color: var(--ink-3); padding: 0 0 8px; border-bottom: 1px solid var(--line); }
+.billing-table td { padding: 10px 0; border-bottom: 1px solid var(--line); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.signup-question { border: 0; padding: 0; margin: 0 0 1rem; }
+.signup-question legend { font-size: 0.875rem; font-weight: 500; color: #c9c9cf; margin-bottom: 0.4rem; }
+.agent-found { margin: -0.6rem 0 1rem; font-size: 0.85rem; color: var(--ok); }
+@media (max-width: 720px) {
+  .plan-grid { grid-template-columns: 1fr; }
+  .billing-banner { flex-wrap: wrap; }
+}

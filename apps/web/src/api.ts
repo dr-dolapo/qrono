@@ -272,3 +272,38 @@ export interface EventTeamInfo {
   liveShowNames: boolean;
   submittedBy: string | null;
 }
+
+// ───────────── Billing (PRD §11) ─────────────
+
+export type BillingState = "trialing" | "active" | "past_due" | "read_only";
+export type PlanChoice = "starter" | "standard";
+export type BillingCycle = "monthly" | "annual";
+export type PaymentMethod = "card_auto" | "pay_link";
+
+export interface BillingSummary {
+  subscription: {
+    plan: { id: "trial" | PlanChoice | "enterprise"; name: string };
+    cycle: BillingCycle | null;
+    state: BillingState;
+    reason: "trial_ended" | "cancelled" | "unpaid" | null;
+    /** When access changes next: trial end, renewal date, or end of the grace period. */
+    until: string | null;
+    trialEndsAt: string;
+    periodEnd: string | null;
+    cancelAtPeriodEnd: boolean;
+    paymentMethod: PaymentMethod | null;
+    pending: { plan: { id: PlanChoice; name: string }; cycle: BillingCycle } | null;
+    priceKobo: number | null;
+  };
+  usage: { used: number; limit: number };
+  plans: { id: PlanChoice; name: string; userLimit: number; monthlyKobo: number; annualKobo: number }[];
+  payments: { id: string; plan: { id: string; name: string }; cycle: BillingCycle; amountKobo: number; paidAt: string; status: string }[];
+  /** Admins (stored "approver") pay and change plans; Planners can look. */
+  canManageBilling: boolean;
+  paymentsReady: boolean;
+}
+
+/** ₦4,500 */
+export function naira(kobo: number): string {
+  return `₦${(kobo / 100).toLocaleString("en-NG", { maximumFractionDigits: 2 })}`;
+}

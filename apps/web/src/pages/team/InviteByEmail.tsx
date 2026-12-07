@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router";
 import { ROLE_LABEL, api, type Role } from "../../api";
 import { Alert } from "../../components/Form";
 import { useForm } from "../../useForm";
@@ -77,7 +78,15 @@ export function InviteByEmail({
         </p>
       )}
       {form.fields.role && <p className="field-error">{form.fields.role}</p>}
-      <Alert>{form.error}</Alert>
+      <Alert>
+        {form.error}
+        {form.errorCode === "user_limit" && myRole === "approver" && (
+          <>
+            {" "}
+            <Link to="/admin/billing">See plans</Link>
+          </>
+        )}
+      </Alert>
     </section>
   );
 }
