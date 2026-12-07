@@ -133,14 +133,21 @@ jobs:
           APP_ORIGIN: ${{ steps.prepare.outputs.app_origin }}
         run: |
           for i in $(seq 1 20); do
-            body=$(curl -fsS "$APP_ORIGIN/api/health" || true)
+            code=$(curl -sS -o body.txt -w "%{http_code}" "$APP_ORIGIN/api/health" || echo 000)
+            body=$(cat body.txt 2>/dev/null || true)
             if echo "$body" | grep -q '"database":"ok"'; then
               echo "Healthy: $body"
               exit 0
             fi
+            # Cloudflare's bot protection can refuse GitHub's servers (403) while real visitors
+            # get through. That says nothing about Qrono itself, so it's a warning, not a failure.
+            if [ "$code" = "403" ]; then
+              echo "::warning title=Health check blocked by Cloudflare::Cloudflare's bot protection refused the check from GitHub (403), so it couldn't confirm the site is up. Open $APP_ORIGIN/api/health in a browser to check."
+              exit 0
+            fi
             sleep 6
           done
-          echo "::error::$APP_ORIGIN/api/health didn't report healthy. Last response: $body"
+          echo "::error::$APP_ORIGIN/api/health didn't report healthy (HTTP $code). Last response: $body"
           exit 1
 
       - name: Summary

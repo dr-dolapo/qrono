@@ -555,7 +555,7 @@ Prices are set in the database, not in code, so they can change without a releas
 - Paying during the trial doesn't cut it short: the first paid period starts when the trial ends.
 - Paying at any time restores full access straight away, with all data intact (QR055).
 - **Launch (decided 7 December 2026):** teams that already existed when billing went live each got a fresh 7-day trial starting on launch day.
-- A team gets one trial only. Staff can extend a trial from the CRM (Head of Sales or City Lead only), and each extension is logged.
+- A team gets one trial only. Staff can extend a trial from the CRM (Head of Sales or City Lead only) by **up to 7 days at a time**, and each extension is logged.
 
 ### 11.3 Paying, renewals and changes
 
@@ -588,7 +588,7 @@ At **/admin/billing**: current plan, renewal or trial end date, people used out 
 - One yearly invoice for all campuses is sent as a Flutterwave payment link. Campuses get access once it is paid. Before then they are on a 7-day trial like any new team.
 - Campuses added mid-year are billed pro rata to the renewal date.
 - An Enterprise deal is credited to the FSA chosen by the Head of Sales, if any.
-- **Reminder trigger:** the first time any EnterpriseAccount becomes `active`, Qrono emails the product owner a reminder to plan the Enterprise head-office overview (section 14). The recipient address is a setting, not hard-coded.
+- **Reminder trigger:** the first time any EnterpriseAccount becomes `active`, Qrono emails the product owner (dolapo@qrono.co.uk) a reminder to plan the Enterprise head-office overview (section 14). The recipient address is a setting (`PRODUCT_OWNER_EMAIL`), not hard-coded.
 
 ### 11.7 Billing data model
 
@@ -904,7 +904,7 @@ SalesUser (Head of Sales)
 
 1. **Pricing and billing:** *(Built 7 December 2026.)* plans, Flutterwave, trials, read-only, user limits, billing page, and the "How did you hear about us?" question with code entry. Lets Qrono charge whether or not the sales team is ready.
 2. **CRM web, part 1:** sales accounts, agent codes, leads and activities, FSA-started trials, attribution, and the FSA dashboard. *Built 7 December 2026. The first Head of Sales (aniete@qrono.co.uk) is created by the database migration and sets a password with “Forgot password?”. Self sign-ups already appear in the CRM: in the agent's pipeline when they used a code, otherwise unassigned.*
-3. **CRM web, part 2:** claims, the unassigned pool, City Lead and Head of Sales dashboards, Enterprise set-up, nightly snapshots, CSV export.
+3. **CRM web, part 2:** claims, the unassigned pool, City Lead and Head of Sales dashboards, Enterprise set-up, nightly snapshots, CSV export. *Built 7 December 2026, with trial extensions (up to 7 days at a time, decided 7 Dec 2026), credit changes by the Head of Sales, and the first-Enterprise reminder going to dolapo@qrono.co.uk. Enterprise renewals (the second year's invoice) and adding campuses mid-year are still to do.*
 4. **Qrono Sales Android app**, with offline lead and activity logging.
 
 ---

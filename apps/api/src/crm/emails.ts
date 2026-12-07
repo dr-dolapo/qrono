@@ -70,3 +70,39 @@ export function contactReminderEmail(contactFirst: string, teamName: string, lin
     "If you weren't expecting this email, you can ignore it.",
   );
 }
+
+/** PRD §12.5: a claim waiting for the City Lead (or Head of Sales). */
+export function claimToApproveEmail(approverFirst: string, agentName: string, teamName: string, link: string): Email {
+  return email(
+    `${agentName} claimed ${teamName}`,
+    "A claim needs your decision",
+    `Hi ${approverFirst}, ${agentName} says they brought ${teamName} to Qrono, though the church signed up without their code. Approve the claim if they did, so they're credited.`,
+    "Review the claim",
+    link,
+    "You're getting this because you approve claims for this agent.",
+  );
+}
+
+/** PRD §11.6: the yearly invoice for an Enterprise organisation's campuses. */
+export function enterpriseInvoiceEmail(contactFirst: string, orgName: string, campuses: number, amount: string, link: string): Email {
+  return email(
+    `Qrono Enterprise invoice for ${orgName}`,
+    `Your Qrono Enterprise invoice`,
+    `Hi ${contactFirst}, here is ${orgName}'s yearly Qrono Enterprise invoice for ${campuses} campuses: ${amount}. Pay by card, bank transfer or USSD. Every campus is switched to Enterprise as soon as it's paid.`,
+    "Pay invoice",
+    link,
+    "Each campus has 20 users. Questions? Reply to your Qrono contact.",
+  );
+}
+
+/** PRD §11.6 / §14: the first Enterprise customer is live, so it's time to plan the head-office view. */
+export function firstEnterpriseEmail(orgName: string, campuses: number): Email {
+  return email(
+    `First Enterprise customer is live: ${orgName}`,
+    "Your first Enterprise customer is live",
+    `${orgName} has paid for ${campuses} campuses on Qrono Enterprise. As planned, this is the reminder to scope the Enterprise head-office overview (a view across all campuses), which was set aside in the PRD (section 14).`,
+    "",
+    "",
+    "Sent once, when the first Enterprise account is activated.",
+  );
+}

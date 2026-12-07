@@ -3,6 +3,9 @@ import { standing, type SubscriptionRow } from "../billing/state";
 import { fail } from "../errors";
 import type { CrmEnv, SalesUser } from "./session";
 
+export const CLAIM_DAYS = 30;
+const DAY = 24 * 60 * 60 * 1000;
+
 export type Stage = "lead" | "trial" | "paid" | "lost" | "cancelled" | "churned";
 export const STAGES: Stage[] = ["lead", "trial", "paid", "lost", "cancelled", "churned"];
 
@@ -13,7 +16,11 @@ export const STAGES: Stage[] = ["lead", "trial", "paid", "lost", "cancelled", "c
 export function visibleTo(s: SalesUser): { sql: string; params: string[] } {
   if (s.role === "head_of_sales") return { sql: "1 = 1", params: [] };
   if (s.role === "city_lead") {
-    return { sql: "(p.owner_id = ? OR p.owner_id IN (SELECT id FROM sales_users WHERE reports_to_id = ?))", params: [s.id, s.id] };
+    // Their own and their agents' prospects, plus unassigned ones in the cities they lead (PRD §12.6).
+    return {
+      sql: "(p.owner_id = ? OR p.owner_id IN (SELECT id FROM sales_users WHERE reports_to_id = ?) OR (p.owner_id IS NULL AND p.city_id IN (SELECT id FROM cities WHERE city_lead_id = ?)))",
+      params: [s.id, s.id, s.id],
+    };
   }
   return { sql: "p.owner_id = ?", params: [s.id] };
 }
@@ -22,7 +29,10 @@ export function visibleTo(s: SalesUser): { sql: string; params: string[] } {
 export const PROSPECT_COLUMNS = `
   p.*, c.name AS city_name, c.state AS city_state,
   o.first_name AS owner_first, o.last_name AS owner_last,
-  t.name AS team_name,
+  t.name AS team_name, t.created_at AS team_created_at, t.heard_about_us AS team_heard_about_us,
+  (SELECT a.sales_user_id FROM attributions a WHERE a.team_id = p.team_id) AS credited_to_id,
+  (SELECT cu.first_name || ' ' || cu.last_name FROM attributions a JOIN sales_users cu ON cu.id = a.sales_user_id WHERE a.team_id = p.team_id) AS credited_to_name,
+  (SELECT cl.sales_user_id FROM claims cl WHERE cl.team_id = p.team_id AND cl.status = 'pending') AS pending_claim_by,
   s.id AS sub_id, s.plan_id AS sub_plan_id, s.billing_cycle AS sub_cycle, s.status AS sub_status, s.trial_ends_at AS sub_trial_ends_at,
   s.current_period_start AS sub_period_start, s.current_period_end AS sub_period_end,
   s.cancel_at_period_end AS sub_cancel, s.first_paid_at AS sub_first_paid_at,
@@ -54,6 +64,11 @@ export interface ProspectRow {
   lost_reason: string | null;
   team_id: string | null;
   team_name: string | null;
+  team_created_at: string | null;
+  team_heard_about_us: string | null;
+  credited_to_id: string | null;
+  credited_to_name: string | null;
+  pending_claim_by: string | null;
   source: string;
   setup_sent_at: string | null;
   created_at: string;
@@ -113,6 +128,15 @@ export function prospectJson(p: ProspectRow, now = Date.now()) {
           paidSince: p.sub_first_paid_at,
           // An FSA-started team whose contact hasn't chosen a password yet.
           waitingForContact: p.setup_sent_at !== null && p.contact_set_up === 0,
+          signedUpAt: p.team_created_at,
+          heardAboutUs: p.team_heard_about_us,
+          creditedTo: p.credited_to_id ? { id: p.credited_to_id, name: p.credited_to_name?.trim() ?? "" } : null,
+          // A self sign-up nobody is credited for can be claimed for 30 days (PRD §12.5).
+          claimableUntil:
+            !p.credited_to_id && p.source === "self_signup" && p.team_created_at && Date.parse(p.team_created_at) + CLAIM_DAYS * DAY > now
+              ? new Date(Date.parse(p.team_created_at) + CLAIM_DAYS * DAY).toISOString()
+              : null,
+          claimPending: p.pending_claim_by !== null,
         }
       : null,
     createdAt: p.created_at,

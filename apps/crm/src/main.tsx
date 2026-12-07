@@ -11,6 +11,10 @@ import { NewProspect } from "./pages/NewProspect";
 import { ProspectDetail } from "./pages/ProspectDetail";
 import { Prospects } from "./pages/Prospects";
 import { Team } from "./pages/Team";
+import { Claims } from "./pages/Claims";
+import { Enterprise } from "./pages/Enterprise";
+import { Pool } from "./pages/Pool";
+import { Reports } from "./pages/Reports";
 import "./styles.css";
 
 function GuestOnly({ children }: { children: React.ReactNode }) {
@@ -37,6 +41,10 @@ const router = createBrowserRouter([
       { path: "/prospects/new", element: signedIn(<NewProspect />) },
       { path: "/prospects/:id", element: signedIn(<ProspectDetail />) },
       { path: "/team", element: signedIn(<Team />) },
+      { path: "/claims", element: signedIn(<Claims />) },
+      { path: "/pool", element: signedIn(<Pool />) },
+      { path: "/reports", element: signedIn(<Reports />) },
+      { path: "/enterprise", element: signedIn(<Enterprise />) },
       { path: "/me", element: signedIn(<Me />) },
       { path: "*", element: <Navigate to="/" replace /> },
     ],

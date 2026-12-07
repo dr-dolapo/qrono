@@ -36,6 +36,8 @@
     "APP_ORIGIN": "http://localhost:5173",
     // The sales CRM (apps/crm). In production: https://crm.qrono.co.uk
     "CRM_ORIGIN": "http://localhost:5174",
+    // Gets product reminders, e.g. when the first Enterprise customer is activated.
+    "PRODUCT_OWNER_EMAIL": "dolapo@qrono.co.uk",
     "EMAIL_MODE": "log",
     "MAIL_FROM": "Qrono <no-reply@example.com>"
   }

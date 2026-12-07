@@ -1,4 +1,7 @@
 import type { Env } from "../env";
+import { sendEmail } from "../mail";
+import { firstEnterpriseEmail } from "../crm/emails";
+import { longDate, receiptEmail } from "./emails";
 import { newId, nowIso } from "../ids";
 import { cancelCardRenewals, createPaymentPlan, toKobo, type FlwTransaction } from "./flutterwave";
 import {
@@ -104,6 +107,7 @@ export async function applyTransaction(env: Env, tx: FlwTransaction, now = Date.
   if (seen) return { outcome: "duplicate", teamId: seen.team_id ?? undefined };
 
   const paid = toKobo(tx.amount);
+  if (tx.tx_ref?.startsWith("qrono_ent_")) return applyEnterprisePayment(env, tx, paid, now);
   let sub: SubscriptionRow | null = null;
   let purchase: { planId: PaidPlanId; cycle: Cycle; method: PaymentMethod; kind: CheckoutKind; price: number };
 
@@ -214,4 +218,68 @@ export async function applyTransaction(env: Env, tx: FlwTransaction, now = Date.
     if (oldFlwPlan) await cancelCardRenewals(env, payer, oldFlwPlan).catch((err) => console.error("Couldn't stop the old card renewal", err));
   }
   return { outcome: "applied", teamId: sub.team_id };
+}
+
+/**
+ * PRD §11.6: the yearly Enterprise invoice is paid. Every campus of the organisation moves to
+ * Enterprise for a year (carrying on from the last renewal date if it's a renewal). The first time
+ * any organisation is activated, the product owner gets the reminder to plan the head-office view.
+ */
+async function applyEnterprisePayment(env: Env, tx: FlwTransaction, paid: number, now: number): Promise<{ outcome: ApplyOutcome; teamId?: string }> {
+  const db = env.DB;
+  const invoice = await db
+    .prepare("SELECT * FROM enterprise_invoices WHERE tx_ref = ?")
+    .bind(tx.tx_ref)
+    .first<{ tx_ref: string; enterprise_account_id: string; amount_kobo: number; status: string }>();
+  if (!invoice) return { outcome: "unmatched" };
+  if (paid < invoice.amount_kobo) return { outcome: "underpaid" };
+  const account = (await db.prepare("SELECT * FROM enterprise_accounts WHERE id = ?").bind(invoice.enterprise_account_id).first<{
+    id: string; name: string; campus_count: number; renews_at: string | null; activated_at: string | null; credited_to: string | null;
+  }>())!;
+  const paidAt = Date.parse(tx.created_at) || now;
+  const start = account.renews_at && Date.parse(account.renews_at) > now ? Date.parse(account.renews_at) : now;
+  const end = addPeriod(start, "annual");
+  const iso = (ms: number) => new Date(ms).toISOString();
+  // Credited for the first 12 months after activation, like other plans (PRD §12.3).
+  const creditedTo = account.credited_to && (!account.activated_at || paidAt < addPeriod(Date.parse(account.activated_at), "annual")) ? account.credited_to : null;
+  const firstEver = !account.activated_at && !(await db.prepare("SELECT 1 FROM enterprise_accounts WHERE activated_at IS NOT NULL").first());
+  try {
+    await db.batch([
+      db
+        .prepare(
+          `INSERT INTO payments (id, enterprise_account_id, plan_id, billing_cycle, amount_kobo, tx_ref, flw_transaction_id, paid_at, credited_to)
+           VALUES (?, ?, 'enterprise', 'annual', ?, ?, ?, ?, ?)`,
+        )
+        .bind(newId(), account.id, paid, tx.tx_ref, String(tx.id), iso(paidAt), creditedTo),
+      db.prepare("UPDATE enterprise_invoices SET status = 'paid', updated_at = ? WHERE tx_ref = ?").bind(nowIso(), invoice.tx_ref),
+      db
+        .prepare("UPDATE enterprise_accounts SET status = 'active', renews_at = ?, activated_at = COALESCE(activated_at, ?), updated_at = ? WHERE id = ?")
+        .bind(iso(end), iso(paidAt), nowIso(), account.id),
+      db
+        .prepare(
+          `UPDATE subscriptions SET plan_id = 'enterprise', billing_cycle = 'annual', status = 'active', current_period_start = ?, current_period_end = ?,
+                  cancel_at_period_end = 0, pending_plan_id = NULL, pending_billing_cycle = NULL, payment_method = 'pay_link',
+                  first_paid_at = COALESCE(first_paid_at, ?), updated_at = ?
+            WHERE team_id IN (SELECT id FROM teams WHERE enterprise_account_id = ?)`,
+        )
+        .bind(iso(start), iso(end), iso(paidAt), nowIso(), account.id),
+      db
+        .prepare("UPDATE attributions SET window_ends_at = COALESCE(window_ends_at, ?) WHERE team_id IN (SELECT id FROM teams WHERE enterprise_account_id = ?)")
+        .bind(iso(addPeriod(paidAt, "annual")), account.id),
+    ]);
+  } catch (err) {
+    if (await db.prepare("SELECT 1 FROM payments WHERE flw_transaction_id = ?").bind(String(tx.id)).first()) return { outcome: "duplicate" };
+    throw err;
+  }
+  const contact = await db.prepare("SELECT contact_email FROM enterprise_accounts WHERE id = ?").bind(account.id).first<{ contact_email: string }>();
+  if (contact) {
+    await sendEmail(env, {
+      to: contact.contact_email,
+      ...receiptEmail(`${account.name} (${account.campus_count} campuses)`, "Enterprise", "annual", paid, longDate(iso(paidAt), "Africa/Lagos"), longDate(iso(end), "Africa/Lagos"), env.APP_ORIGIN),
+    });
+  }
+  if (firstEver && env.PRODUCT_OWNER_EMAIL) {
+    await sendEmail(env, { to: env.PRODUCT_OWNER_EMAIL, ...firstEnterpriseEmail(account.name, account.campus_count) });
+  }
+  return { outcome: "applied" };
 }

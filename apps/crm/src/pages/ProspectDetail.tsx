@@ -1,9 +1,11 @@
 import clsx from "clsx";
 import { useCallback, useEffect, useState } from "react";
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { toast } from "sonner";
-import { ApiError, api, dateTime, relative, shortDate, type Activity, type ProspectDetail as Detail } from "../api";
-import { Alert, Checkbox, Shell, StagePill, Submit, TextArea, TextField } from "../components/ui";
+import { ApiError, api, dateTime, relative, shortDate, type Activity, type Person, type ProspectDetail as Detail } from "../api";
+import { useMe } from "../auth";
+import { useCities } from "../useCities";
+import { Alert, Checkbox, SelectField, Shell, StagePill, Submit, TextArea, TextField } from "../components/ui";
 import { useForm } from "../useForm";
 
 const TYPES = [
@@ -31,7 +33,8 @@ export function ProspectDetail() {
   const { id } = useParams();
   const [data, setData] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [panel, setPanel] = useState<"trial" | "lost" | null>(null);
+  const [panel, setPanel] = useState<"trial" | "lost" | "edit" | null>(null);
+  const { user } = useMe();
   const load = useCallback(
     () =>
       api<Detail>(`/prospects/${id}`)
@@ -95,6 +98,8 @@ export function ProspectDetail() {
       </section>
 
       {p.team && <TeamCard detail={data} />}
+      {p.team && <TeamActions detail={data} role={user.role} onChange={(prospect) => setData({ ...data, prospect })} />}
+      {!p.team && user.role !== "fsa" && <AssignOnly detail={data} onChange={(prospect) => setData({ ...data, prospect })} />}
 
       {!p.team && (
         <div className="button-row actions">
@@ -109,8 +114,12 @@ export function ProspectDetail() {
             </button>
           )}
           {p.stage === "lost" && <Reopen id={p.id} onDone={update} />}
+          <button type="button" className="button button-secondary" onClick={() => setPanel(panel === "edit" ? null : "edit")}>
+            Edit details
+          </button>
         </div>
       )}
+      {panel === "edit" && <EditDetails detail={data} onDone={update} />}
       {panel === "trial" && <StartTrial detail={data} onDone={update} />}
       {panel === "lost" && <MarkLost id={p.id} onDone={update} />}
 
@@ -178,6 +187,10 @@ function TeamCard({ detail }: { detail: Detail }) {
             <dd>{shortDate(t.paidSince)}</dd>
           </div>
         )}
+        <div>
+          <dt>Credited to</dt>
+          <dd>{t.creditedTo?.name ?? "No one yet"}</dd>
+        </div>
         {t.periodEnd && detail.prospect.stage === "paid" && (
           <div>
             <dt>Renews</dt>
@@ -185,6 +198,13 @@ function TeamCard({ detail }: { detail: Detail }) {
           </div>
         )}
       </dl>
+      {t.claimableUntil && !t.claimPending && (
+        <Alert kind="info">
+          This church signed up without an agent code. If you brought them in, you can{" "}
+          <Link to={`/claims?email=${encodeURIComponent(detail.prospect.contact.email ?? "")}`}>claim it</Link> until {shortDate(t.claimableUntil)}.
+        </Alert>
+      )}
+      {t.claimPending && <Alert kind="info">A claim for this church is waiting for a decision.</Alert>}
       {t.waitingForContact && (
         <Alert kind="info">
           The church's contact hasn't chosen a password yet.{" "}
@@ -220,7 +240,12 @@ function StartTrial({ detail, onDone }: { detail: Detail; onDone: (d: Detail) =>
       <p className="muted small">Qrono sets up the church's team, credits you, and emails the contact a link to choose a password. They become the team's Admin.</p>
       <Alert>
         {form.error}
-        {form.lastError?.code === "team_exists" && <> Claiming arrives in the next update.</>}
+        {form.lastError?.code === "team_exists" && (
+          <>
+            {" "}
+            <Link to={`/claims?email=${encodeURIComponent(f.contactEmail)}`}>Claim it</Link>
+          </>
+        )}
       </Alert>
       <TextField label="Team name" value={f.teamName} onChange={set("teamName")} error={form.fields.teamName} hint="Usually the church's name, as they'd like to see it." />
       <div className="two">
@@ -294,6 +319,155 @@ function AddActivity({ id, onDone }: { id: string; onDone: (d: Detail) => void }
       <TextArea label={type === "follow_up" ? "What to do" : "Notes"} value={body} onChange={setBody} error={form.fields.body} />
       {type === "follow_up" && <TextField label="When" type="datetime-local" value={due} onChange={setDue} error={form.fields.dueAt} />}
       <Submit busy={form.busy}>{type === "follow_up" ? "Set follow-up" : "Save"}</Submit>
+    </form>
+  );
+}
+
+/** Leaders' actions on a church that's on Qrono: give it to an agent, extend its trial, change who's credited (Head of Sales). */
+function TeamActions({ detail, role, onChange }: { detail: Detail; role: string; onChange: (p: Detail["prospect"]) => void }) {
+  const p = detail.prospect;
+  const [open, setOpen] = useState<"extend" | "credit" | null>(null);
+  const [days, setDays] = useState("7");
+  const [reason, setReason] = useState("");
+  const [who, setWho] = useState("");
+  const people = usePeople(role !== "fsa");
+  const form = useForm();
+  if (role === "fsa") return null;
+  const run = (path: string, body: unknown, done: string) =>
+    form.handle(async () => {
+      const res = await api<{ prospect: Detail["prospect"] }>(path, { body });
+      toast.success(done);
+      setOpen(null);
+      setReason("");
+      onChange(res.prospect);
+    });
+  return (
+    <section className="card form">
+      <div className="button-row">
+        {p.stage === "trial" || p.stage === "cancelled" ? (
+          <button type="button" className="button button-secondary button-small" onClick={() => setOpen(open === "extend" ? null : "extend")}>
+            Extend trial
+          </button>
+        ) : null}
+        {role === "head_of_sales" && (
+          <button type="button" className="button button-secondary button-small" onClick={() => setOpen(open === "credit" ? null : "credit")}>
+            Change credit
+          </button>
+        )}
+        <AssignSelect prospectId={p.id} people={people} onChange={onChange} />
+      </div>
+      <Alert>{form.error}</Alert>
+      {open === "extend" && (
+        <>
+          <SelectField label="Extra days" value={days} onChange={setDays}>
+            {[1, 2, 3, 4, 5, 6, 7].map((d) => (
+              <option key={d} value={d}>
+                {d} day{d === 1 ? "" : "s"}
+              </option>
+            ))}
+          </SelectField>
+          <TextArea label="Why?" value={reason} onChange={setReason} error={form.fields.reason} />
+          <button type="button" className="button button-primary" disabled={form.busy} onClick={run(`/prospects/${p.id}/extend-trial`, { days: Number(days), reason }, "Trial extended.")}>
+            Extend trial
+          </button>
+        </>
+      )}
+      {open === "credit" && (
+        <>
+          <SelectField label="Credit to" value={who} onChange={setWho} error={form.fields.salesUserId}>
+            <option value="">Choose…</option>
+            {people.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.firstName} {o.lastName}
+              </option>
+            ))}
+          </SelectField>
+          <TextArea label="Why?" value={reason} onChange={setReason} error={form.fields.reason} hint="Kept in the audit log. Payments in the first 12 months move with the credit." />
+          <button type="button" className="button button-primary" disabled={form.busy || !who} onClick={run(`/prospects/${p.id}/credit`, { salesUserId: who, reason }, "Credit changed.")}>
+            Change credit
+          </button>
+        </>
+      )}
+    </section>
+  );
+}
+
+function AssignOnly({ detail, onChange }: { detail: Detail; onChange: (p: Detail["prospect"]) => void }) {
+  const people = usePeople(true);
+  return (
+    <div className="button-row actions">
+      <AssignSelect prospectId={detail.prospect.id} people={people} onChange={onChange} />
+    </div>
+  );
+}
+
+function AssignSelect({ prospectId, people, onChange }: { prospectId: string; people: Person[]; onChange: (p: Detail["prospect"]) => void }) {
+  const assign = async (ownerId: string) => {
+    if (!ownerId) return;
+    try {
+      const res = await api<{ prospect: Detail["prospect"] }>(`/prospects/${prospectId}/assign`, { body: { ownerId } });
+      toast.success(`Now with ${res.prospect.owner?.name}.`);
+      onChange(res.prospect);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "That didn't work.");
+    }
+  };
+  return (
+    <select className="assign" aria-label="Give to someone" value="" onChange={(e) => assign(e.target.value)}>
+      <option value="">Give to…</option>
+      {people.map((o) => (
+        <option key={o.id} value={o.id}>
+          {o.firstName} {o.lastName}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function usePeople(enabled: boolean) {
+  const [people, setPeople] = useState<Person[]>([]);
+  useEffect(() => {
+    if (enabled) api<{ people: Person[] }>("/people").then((r) => setPeople(r.people.filter((x) => x.status === "active"))).catch(() => undefined);
+  }, [enabled]);
+  return people;
+}
+
+function EditDetails({ detail, onDone }: { detail: Detail; onDone: (d: Detail) => void }) {
+  const p = detail.prospect;
+  const cities = useCities();
+  const [f, setF] = useState({
+    name: p.name,
+    denomination: p.denomination ?? "",
+    address: p.address ?? "",
+    cityId: p.city?.id ?? "",
+    contactName: p.contact.name ?? "",
+    contactPhone: p.contact.phone ?? "",
+    contactEmail: p.contact.email ?? "",
+  });
+  const [consent, setConsent] = useState(false);
+  const form = useForm();
+  const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }));
+  const submit = form.handle(async () => onDone(await api<Detail>(`/prospects/${p.id}`, { method: "PATCH", body: { ...f, cityId: f.cityId || null, consent } })));
+  return (
+    <form onSubmit={submit} noValidate className="card form">
+      <h2 className="card-title">Edit details</h2>
+      <Alert>{form.error}</Alert>
+      <TextField label="Church name" value={f.name} onChange={set("name")} error={form.fields.name} />
+      <TextField label="Denomination" value={f.denomination} onChange={set("denomination")} />
+      <SelectField label="City" value={f.cityId} onChange={set("cityId")} error={form.fields.cityId}>
+        <option value="">—</option>
+        {cities.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.name}, {c.state}
+          </option>
+        ))}
+      </SelectField>
+      <TextField label="Address" value={f.address} onChange={set("address")} />
+      <TextField label="Contact name" value={f.contactName} onChange={set("contactName")} />
+      <TextField label="Contact phone" type="tel" value={f.contactPhone} onChange={set("contactPhone")} />
+      <TextField label="Contact email" type="email" value={f.contactEmail} onChange={set("contactEmail")} error={form.fields.contactEmail} />
+      <Checkbox label="They agreed to be contacted by Qrono." checked={consent} onChange={setConsent} error={form.fields.consent} />
+      <Submit busy={form.busy}>Save</Submit>
     </form>
   );
 }
