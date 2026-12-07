@@ -73,7 +73,8 @@ function RootStack() {
           headerShadowVisible: false,
         }}
       >
-        <Stack.Protected guard={signedIn}>
+        {/* Logged out (or never logged in): start on the welcome screen, not Log in. */}
+        <Stack.Protected guard={signedIn} redirectTo="/welcome">
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="archived" />
           <Stack.Screen name="delete-account" />
