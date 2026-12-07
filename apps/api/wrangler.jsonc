@@ -34,6 +34,8 @@
   "vars": {
     "APP_ENV": "development",
     "APP_ORIGIN": "http://localhost:5173",
+    // The sales CRM (apps/crm). In production: https://crm.qrono.co.uk
+    "CRM_ORIGIN": "http://localhost:5174",
     "EMAIL_MODE": "log",
     "MAIL_FROM": "Qrono <no-reply@example.com>"
   }

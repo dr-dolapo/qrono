@@ -54,6 +54,7 @@ jobs:
           APP_ORIGIN: ${{ vars.APP_ORIGIN }}
           EMAIL_MODE: ${{ vars.EMAIL_MODE }}
           MAIL_FROM: ${{ vars.MAIL_FROM }}
+          CRM_ORIGIN: ${{ vars.CRM_ORIGIN }}
         run: node scripts/deploy/prepare.mjs
 
       - name: Apply database migrations
@@ -99,6 +100,19 @@ jobs:
         run: |
           npm run build -w apps/web
           cd apps/web && npx wrangler deploy
+
+      # crm.qrono.co.uk: the field sales CRM (PRD §12). Kept apart from the app: if the
+      # domain can't be attached, Qrono itself still deploys.
+      - name: Build and deploy the sales CRM (crm.qrono.co.uk)
+        id: crm
+        continue-on-error: true
+        run: |
+          npm run build -w apps/crm
+          cd apps/crm && npx wrangler deploy
+
+      - name: Warn if the CRM didn't deploy
+        if: steps.crm.outcome == 'failure'
+        run: echo "::warning title=crm.qrono.co.uk not deployed::The app deployed, but the sales CRM didn't. Check that qrono.co.uk is a zone on this Cloudflare account with no other DNS record on crm (see the log above)."
 
       # qrono.co.uk: landing page, Terms, Privacy Policy, Support. Static files only.
       # Kept apart from the app: if the domain isn't set up yet, the app still deploys.

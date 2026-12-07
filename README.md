@@ -13,6 +13,7 @@ qrono/
 ├── apps/
 │   ├── api/      Cloudflare Worker API, D1 database and live-event Durable Object
 │   ├── web/      React + Vite web app: command centre, admin screens, guest view
+│   ├── crm/      React + Vite sales CRM at crm.qrono.co.uk (Qrono's own sales team)
 │   └── mobile/   React Native (Expo) participant app for iOS and Android
 └── docs/
     └── PRD.md    Product requirements

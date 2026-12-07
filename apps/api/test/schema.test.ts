@@ -39,6 +39,8 @@ describe("schema", () => {
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
       .all() as { name: string }[];
     expect(rows.map((r) => r.name)).toEqual([
+      "account_setup_tokens",
+      "activities",
       "attributions",
       "auth_tokens",
       "billing_checkouts",
@@ -46,7 +48,11 @@ describe("schema", () => {
       "broadcast_receipts",
       "broadcast_targets",
       "broadcasts",
+      "cities",
       "comments",
+      "crm_audit_log",
+      "crm_sessions",
+      "crm_tokens",
       "device_tokens",
       "enterprise_accounts",
       "event_approvers",
@@ -68,6 +74,7 @@ describe("schema", () => {
       "pinned_templates",
       "plan_notices",
       "plans",
+      "prospects",
       "rate_limits",
       "reminders_sent",
       "retired_agent_codes",

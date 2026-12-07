@@ -18,6 +18,7 @@ test("fills in production values and keeps everything else", () => {
   assert.deepEqual(out.vars, {
     APP_ENV: "production",
     APP_ORIGIN: ok.appOrigin,
+    CRM_ORIGIN: "https://crm.qrono.co.uk",
     EMAIL_MODE: "log",
     MAIL_FROM: "Qrono <no-reply@example.com>",
   });
@@ -43,6 +44,7 @@ test("refuses bad settings instead of deploying something broken", () => {
   assert.throws(() => productionApiConfig(dev, { ...ok, appOrigin: "http://insecure.example" }), /APP_ORIGIN/);
   assert.throws(() => productionApiConfig(dev, { ...ok, appOrigin: "https://x.example/path" }), /APP_ORIGIN/);
   assert.throws(() => productionApiConfig(dev, { ...ok, emailMode: "smtp" }), /EMAIL_MODE/);
+  assert.throws(() => productionApiConfig(dev, { ...ok, crmOrigin: "crm.qrono.co.uk" }), /CRM_ORIGIN/);
   assert.throws(() => productionApiConfig(dev, { ...ok, emailMode: "send" }), /MAIL_FROM/);
   assert.throws(() => productionApiConfig(dev, { ...ok, databaseId: "REPLACE_WITH_D1_DATABASE_ID" }), /database ID/);
 });

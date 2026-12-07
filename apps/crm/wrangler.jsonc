@@ -1,0 +1,21 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  // The field sales CRM (PRD §12) at crm.qrono.co.uk: Qrono's sales team, on phones and laptops.
+  "name": "qrono-crm",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-01",
+
+  // The built React app. Unknown paths fall back to index.html so client-side routes work.
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+
+  // /api/* goes to the qrono-api Worker, so the CRM and its API share one address.
+  "services": [{ "binding": "API", "service": "qrono-api" }],
+
+  // Attaches crm.qrono.co.uk to this Worker (qrono.co.uk is a zone on the same Cloudflare account).
+  "routes": [{ "pattern": "crm.qrono.co.uk", "custom_domain": true }]
+}
