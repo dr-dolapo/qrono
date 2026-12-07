@@ -83,7 +83,7 @@ export async function runBillingJobs(env: Env, now = Date.now()): Promise<number
 
   // Pay-by-link renewals: a payment link 7 days before (for the plan they'll be on next).
   for (const s of await select(
-    "s.status = 'active' AND s.cancel_at_period_end = 0 AND s.payment_method = 'pay_link' AND s.current_period_end <= ? AND s.current_period_end > ?",
+    "s.status = 'active' AND s.plan_id <> 'enterprise' AND s.cancel_at_period_end = 0 AND s.payment_method = 'pay_link' AND s.current_period_end <= ? AND s.current_period_end > ?",
     iso(now + 7 * DAY),
     iso(now),
   )) {
@@ -98,7 +98,8 @@ export async function runBillingJobs(env: Env, now = Date.now()): Promise<number
 
   // Missed renewals (QR057): once the renewal date has passed (cards get a few hours to settle).
   for (const s of await select(
-    "s.status = 'active' AND s.cancel_at_period_end = 0 AND s.current_period_end <= ? AND s.current_period_end > ?",
+    // Enterprise campuses are invoiced to their organisation, not emailed one by one.
+    "s.status = 'active' AND s.plan_id <> 'enterprise' AND s.cancel_at_period_end = 0 AND s.current_period_end <= ? AND s.current_period_end > ?",
     iso(now),
     iso(now - GRACE_DAYS * DAY),
   )) {

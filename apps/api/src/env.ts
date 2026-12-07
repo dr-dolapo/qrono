@@ -20,6 +20,8 @@ export interface Env {
   APP_ORIGIN: string;
   /** Public URL of the sales CRM, e.g. https://crm.qrono.co.uk. Used for CRM email links, its cookie and the origin check on /api/crm. */
   CRM_ORIGIN?: string;
+  /** Who gets product reminders, e.g. when the first Enterprise customer is activated (PRD §11.6). */
+  PRODUCT_OWNER_EMAIL?: string;
   /** "log" prints emails to the console (local dev); "send" uses the EMAIL binding. */
   EMAIL_MODE: "log" | "send";
   /** Sender address, e.g. "Qrono <no-reply@qrono.com>". Must be on a domain onboarded to Email Service. */

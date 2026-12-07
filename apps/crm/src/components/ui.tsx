@@ -111,11 +111,16 @@ export function AuthCard({ title, subtitle, children }: { title: string; subtitl
   );
 }
 
-const NAV = [
-  { to: "/", label: "Home", icon: "M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z", end: true },
-  { to: "/prospects", label: "Prospects", icon: "M4 6h16M4 12h16M4 18h10", end: false },
-  { to: "/team", label: "Team", icon: "M9 8.5a3.5 3.5 0 1 1 0 .01M2.5 20c.6-3.4 3.2-5.5 6.5-5.5s5.9 2.1 6.5 5.5M16 5.2a3.3 3.3 0 0 1 0 6.6M18 14.8c1.9.7 3.1 2.5 3.5 5.2", end: false },
-  { to: "/me", label: "Me", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c.8-4 4-6 8-6s7.2 2 8 6", end: false },
+type NavItem = { to: string; label: string; icon: string; end: boolean; who: "all" | "leaders" | "boss"; tab: boolean };
+const NAV: NavItem[] = [
+  { to: "/", label: "Home", icon: "M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z", end: true, who: "all", tab: true },
+  { to: "/prospects", label: "Prospects", icon: "M4 6h16M4 12h16M4 18h10", end: false, who: "all", tab: true },
+  { to: "/claims", label: "Claims", icon: "M9 12l2 2 4-4M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z", end: false, who: "all", tab: true },
+  { to: "/pool", label: "Unassigned", icon: "M4 7h16M6 7v12h12V7M9 4h6", end: false, who: "leaders", tab: false },
+  { to: "/reports", label: "Reports", icon: "M4 20V10M10 20V4M16 20v-7M22 20H2", end: false, who: "leaders", tab: false },
+  { to: "/enterprise", label: "Enterprise", icon: "M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6", end: false, who: "boss", tab: false },
+  { to: "/team", label: "Team", icon: "M9 8.5a3.5 3.5 0 1 1 0 .01M2.5 20c.6-3.4 3.2-5.5 6.5-5.5s5.9 2.1 6.5 5.5M16 5.2a3.3 3.3 0 0 1 0 6.6M18 14.8c1.9.7 3.1 2.5 3.5 5.2", end: false, who: "leaders", tab: true },
+  { to: "/me", label: "Me", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c.8-4 4-6 8-6s7.2 2 8 6", end: false, who: "all", tab: true },
 ];
 
 /** The signed-in layout: a top bar and, on phones, a tab bar along the bottom. */
@@ -123,7 +128,7 @@ export function Shell({ title, back, action, children }: { title: string; back?:
   const { user } = useMe();
   const { logout } = useAuth();
   const navigate = useNavigate();
-  const nav = NAV.filter((n) => n.to !== "/team" || user.role !== "fsa");
+  const nav = NAV.filter((n) => n.who === "all" || (n.who === "leaders" && user.role !== "fsa") || (n.who === "boss" && user.role === "head_of_sales"));
   return (
     <div className="shell">
       <aside className="sidebar">
@@ -160,7 +165,7 @@ export function Shell({ title, back, action, children }: { title: string; back?:
         <main className="content">{children}</main>
       </div>
       <nav className="tabbar" aria-label="Main">
-        {nav.map((n) => (
+        {nav.filter((n) => n.tab).map((n) => (
           <NavLink key={n.to} to={n.to} end={n.end} className="tab">
             <Icon d={n.icon} size={22} />
             <span>{n.label}</span>

@@ -19,6 +19,7 @@ test("fills in production values and keeps everything else", () => {
     APP_ENV: "production",
     APP_ORIGIN: ok.appOrigin,
     CRM_ORIGIN: "https://crm.qrono.co.uk",
+    PRODUCT_OWNER_EMAIL: "dolapo@qrono.co.uk",
     EMAIL_MODE: "log",
     MAIL_FROM: "Qrono <no-reply@example.com>",
   });

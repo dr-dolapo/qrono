@@ -74,6 +74,11 @@ export interface Prospect {
     periodEnd: string | null;
     paidSince: string | null;
     waitingForContact: boolean;
+    signedUpAt: string | null;
+    heardAboutUs: string | null;
+    creditedTo: { id: string; name: string } | null;
+    claimableUntil: string | null;
+    claimPending: boolean;
   } | null;
   createdAt: string;
   updatedAt: string;
@@ -144,4 +149,59 @@ export function relative(iso: string, now = Date.now()): string {
   if (days === 1) return "tomorrow";
   if (days === -1) return "yesterday";
   return days > 0 ? `in ${days} days` : `${-days} days ago`;
+}
+
+export interface Claim {
+  id: string;
+  status: "pending" | "approved" | "rejected";
+  team: { id: string; name: string; signedUpAt: string; email: string };
+  claimant: { id: string; name: string };
+  createdAt: string;
+  ageDays: number;
+  decidedBy: { id: string; name: string } | null;
+  decidedAt: string | null;
+  note: string | null;
+  evidence?: { prospectId: string; name: string; addedAt: string; visitsAndCalls: number; firstVisit: string | null }[];
+}
+
+export interface Report {
+  range: { from: string; to: string };
+  totals: Record<Stage, number>;
+  weekAgo: Record<Stage, number> | null;
+  unassigned: number;
+  people: {
+    id: string;
+    name: string;
+    role: Role;
+    status: "active" | "deactivated";
+    reportsToId: string | null;
+    agentCode: string;
+    cities: string | null;
+    counts: Record<Stage, number>;
+    leadsAdded: number;
+    visitsAndCalls: number;
+    trialsStarted: number;
+    newPaying: number;
+    revenueKobo: number;
+    lastActiveAt: string | null;
+    quiet: boolean;
+  }[];
+  byCity: { id: string; name: string; state: string; cityLead: string | null; counts: Record<Stage, number>; revenueKobo: number }[];
+  revenueByMonth: { month: string; revenueKobo: number }[];
+  claims: { id: string; team: string; claimant: string; ageDays: number }[];
+}
+
+export interface EnterpriseAccount {
+  id: string;
+  name: string;
+  contact: { name: string; email: string; phone: string | null };
+  campusCount: number;
+  campusesSetUp: number;
+  amountKobo: number;
+  status: "awaiting_payment" | "active" | "lapsed";
+  renewsAt: string | null;
+  activatedAt: string | null;
+  creditedTo: string | null;
+  invoice: { link: string; sentAt: string } | null;
+  createdAt: string;
 }

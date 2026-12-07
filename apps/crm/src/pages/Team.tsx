@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router";
 import { toast } from "sonner";
 import { ApiError, ROLE_LABEL, api, relative, type Person, type Role } from "../api";
 import { useMe } from "../auth";
@@ -44,6 +45,11 @@ export function Team() {
         )
       }
     >
+      <nav className="quick-links" aria-label="More">
+        <Link to="/pool" className="button button-secondary button-small">Unassigned</Link>
+        <Link to="/reports" className="button button-secondary button-small">Reports</Link>
+        {isBoss && <Link to="/enterprise" className="button button-secondary button-small">Enterprise</Link>}
+      </nav>
       <Alert>{error}</Alert>
       {adding && (
         <AddPerson

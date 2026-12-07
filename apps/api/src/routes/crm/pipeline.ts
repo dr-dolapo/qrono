@@ -389,7 +389,8 @@ export const crmPipeline = new Hono<CrmEnv>()
       return out;
     };
     const myCounts = counts(mine);
-    const withTeams = mine.filter((r) => r.team_id);
+    // Trials that count for me: teams I'm credited for (not ones I was only asked to help with).
+    const withTeams = mine.filter((r) => r.team_id && r.credited_to_id === s.id);
     const converted = withTeams.filter((r) => r.sub_first_paid_at).length;
 
     const trialsEndingSoon = mine

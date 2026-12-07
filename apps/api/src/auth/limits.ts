@@ -32,6 +32,8 @@ export const RULES = {
   signupPerIp: { max: 100, windowMinutes: 60, blockMinutes: 60 },
   /** Agent-code checks at sign-up from one network address, so codes can't be found by guessing. */
   agentCodePerIp: { max: 30, windowMinutes: 15, blockMinutes: 15 },
+  /** Claim attempts by one sales agent, so sign-up emails can't be found by guessing. */
+  claimPerAgent: { max: 20, windowMinutes: 60, blockMinutes: 60 },
 } satisfies Record<string, Rule>;
 
 const iso = (ms: number) => new Date(ms).toISOString();
