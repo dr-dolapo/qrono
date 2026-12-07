@@ -10,6 +10,7 @@ import { acceptInvite, findInviteById } from "./invites";
 import { liveCards, saveLiveActivityToken } from "../live/cards";
 import { ARCHIVE_DAYS, archive, listArchive } from "../inboxArchive";
 import { json } from "../validation";
+import { listExtras } from "../events/listExtras";
 
 const deviceToken = z.string().regex(EXPO_TOKEN_PATTERN, { error: "That isn't a push token." });
 
@@ -23,6 +24,8 @@ interface MyEventRow {
   timezone: string;
   status: string;
   my_response: string | null;
+  task_count: number;
+  participant_count: number;
   my_task_count: number;
   next_task_title: string | null;
   next_task_start_at: string | null;
@@ -67,6 +70,8 @@ export const me = new Hono<AppEnv>()
     const { results } = await c.env.DB.prepare(
       `SELECT e.id, e.team_id, t.name AS team_name, e.name, e.start_at, e.end_at, e.timezone, e.status,
               p.response AS my_response,
+              (SELECT COUNT(*) FROM tasks k WHERE k.event_id = e.id) AS task_count,
+              (SELECT COUNT(*) FROM event_participants q WHERE q.event_id = e.id) AS participant_count,
               (SELECT COUNT(*) FROM task_assignments a JOIN tasks k ON k.id = a.task_id
                 WHERE a.participant_id = p.id) AS my_task_count,
               (SELECT k.title FROM task_assignments a JOIN tasks k ON k.id = a.task_id
@@ -91,6 +96,7 @@ export const me = new Hono<AppEnv>()
     )
       .bind(user.id)
       .all<MyEventRow>();
+    const extras = await listExtras(c.env.DB, results.map((e) => e.id), user.id);
 
     return c.json({
       events: results.map((e) => ({
@@ -101,11 +107,14 @@ export const me = new Hono<AppEnv>()
         endAt: e.end_at,
         timezone: e.timezone,
         status: e.status,
+        taskCount: e.task_count,
+        participantCount: e.participant_count,
         /** null when I'm only here as a chosen Admin. */
         myResponse: e.my_response,
         myTaskCount: e.my_task_count,
         myNextTask: e.next_task_title ? { title: e.next_task_title, startAt: e.next_task_start_at } : null,
         awaitingMyApproval: e.awaiting_my_approval === 1,
+        ...extras.get(e.id)!,
       })),
     });
   })

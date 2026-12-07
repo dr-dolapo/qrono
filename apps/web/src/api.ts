@@ -105,6 +105,12 @@ export interface EventSummary {
   missingEmailCount: number;
   /** In review and waiting for me to approve it. */
   awaitingMyApproval: boolean;
+  /** The first few people on the program, for the faces on its card. */
+  faces: string[];
+  /** My own part: the next one still to come (or the first, once it's over), and how many I have. */
+  myPart: { title: string; count: number } | null;
+  /** When a finished event actually started and ended. */
+  ran: { startAt: string; endAt: string } | null;
 }
 
 export interface Stage {
