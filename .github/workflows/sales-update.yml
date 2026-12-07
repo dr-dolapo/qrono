@@ -1,0 +1,72 @@
+# Sends JavaScript changes to installed Qrono Sales apps over the air (EAS Update), so the
+# sales team doesn't reinstall for every change. Runs on every merge to main that touches
+# apps/sales, and can be run by hand: Actions → "Sales app update" → Run workflow.
+#
+# Installed apps check when they open, download in the background and use the new version
+# the next time they're opened. Each build only takes updates made for its own native code
+# (runtimeVersion is a fingerprint, see app.config.js). A change to native code, such as a
+# new native library or app.json settings like the icon, doesn't reach older builds: those
+# need a new build from "Sales app build", and the team installs it from the new link.
+#
+# Needs the EXPO_TOKEN secret.
+name: Sales app update
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/sales/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sales-update
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/sales
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/sales/package-lock.json
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          packager: npm
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - run: npm ci
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      # Same as in sales-build.yml, so the update's fingerprint matches the builds'.
+      - name: Link the expo.dev project
+        run: |
+          mv app.config.js "$RUNNER_TEMP/app.config.js"
+          eas init --non-interactive --force
+          mv "$RUNNER_TEMP/app.config.js" app.config.js
+
+      - name: Update installed apps
+        run: |
+          for channel in preview production; do
+            eas update --channel "$channel" --platform android --message "main @ ${GITHUB_SHA::7}" --non-interactive
+          done
+          {
+            echo "### Qrono Sales: update sent"
+            echo
+            echo "Phones on a build with the same native code download it when the app opens and use it from the next time it's opened."
+            echo "If this change touched native code, run **Sales app build** instead and share the new link."
+          } >> "$GITHUB_STEP_SUMMARY"

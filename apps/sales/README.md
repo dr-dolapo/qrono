@@ -45,6 +45,17 @@ it. Android asks to allow installs from the browser the first time ("Install unk
 apps"); allow it, then install. To update, install a newer build the same way; the phone
 keeps the person logged in.
 
+## Updates over the air
+
+Most changes reach installed apps without reinstalling. Every merge to main that touches
+`apps/sales` runs **Sales app update**, which sends the new version to both download-link
+and Play builds. The app checks when it opens, downloads in the background, and switches to
+the new version the next time it's opened. The **Me** tab shows the update it's running.
+
+A change to native code (a new native library, or app settings such as the icon, name or
+permissions) can't go over the air. Older builds simply don't take those updates, so
+nothing breaks; run **Sales app build** and share the new link instead.
+
 ## Google Play, later
 
 1. Run **Sales app build** with **production**. That makes an app bundle (.aab).
