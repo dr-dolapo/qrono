@@ -105,6 +105,27 @@ describe("GET /api/me/events", () => {
     expect((await ada.get("/api/me/events")).json.events).toEqual([expect.objectContaining({ id: agm, status: "approved", awaitingMyApproval: false })]);
   });
 
+  it("adds faces, my part and, once it's over, how long it actually ran", async () => {
+    const bola = await joinTeam("Bola", "bola@example.com");
+    const agm = await createEvent("AGM");
+    const pid = await addParticipant(agm, bola.userId);
+    await ada.post(`/api/events/${agm}/participants`, { guestName: "Funmi Ade", guestEmail: "funmi@example.com" });
+    await ada.post(`/api/events/${agm}/tasks`, { title: "Keynote", durationMinutes: 30, assigneeIds: [pid] });
+    await ada.post(`/api/events/${agm}/tasks`, { title: "Q&A", durationMinutes: 15, assigneeIds: [pid] });
+
+    const [event] = (await bola.browser.get("/api/me/events")).json.events;
+    expect(event).toMatchObject({ faces: ["Bola Test", "Funmi Ade"], myPart: { title: "Keynote", count: 2 }, ran: null });
+    // Same on the team list.
+    const team = (await ada.get(`/api/teams/${teamId}/events`)).json.events[0];
+    expect(team).toMatchObject({ faces: ["Bola Test", "Funmi Ade"], myPart: null, ran: null });
+
+    t.sqlite.prepare("UPDATE events SET status = 'past' WHERE id = ?").run(agm);
+    t.sqlite.prepare("UPDATE tasks SET status = 'done', actual_start_at = '2036-12-01T09:02:00.000Z', actual_end_at = '2036-12-01T09:40:00.000Z' WHERE title = 'Keynote'").run();
+    t.sqlite.prepare("UPDATE tasks SET status = 'done', actual_start_at = '2036-12-01T09:40:00.000Z', actual_end_at = '2036-12-01T10:01:00.000Z' WHERE title = 'Q&A'").run();
+    const [past] = (await bola.browser.get("/api/me/events")).json.events;
+    expect(past).toMatchObject({ myPart: { title: "Keynote", count: 2 }, ran: { startAt: "2036-12-01T09:02:00.000Z", endAt: "2036-12-01T10:01:00.000Z" } });
+  });
+
   it("drops events from a team I've been removed from", async () => {
     const bola = await joinTeam("Bola", "bola@example.com");
     const agm = await createEvent("AGM");

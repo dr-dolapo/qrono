@@ -10,6 +10,7 @@ import { acceptInvite, findInviteById } from "./invites";
 import { liveCards, saveLiveActivityToken } from "../live/cards";
 import { ARCHIVE_DAYS, archive, listArchive } from "../inboxArchive";
 import { json } from "../validation";
+import { listExtras } from "../events/listExtras";
 
 const deviceToken = z.string().regex(EXPO_TOKEN_PATTERN, { error: "That isn't a push token." });
 
@@ -91,6 +92,7 @@ export const me = new Hono<AppEnv>()
     )
       .bind(user.id)
       .all<MyEventRow>();
+    const extras = await listExtras(c.env.DB, results.map((e) => e.id), user.id);
 
     return c.json({
       events: results.map((e) => ({
@@ -106,6 +108,7 @@ export const me = new Hono<AppEnv>()
         myTaskCount: e.my_task_count,
         myNextTask: e.next_task_title ? { title: e.next_task_title, startAt: e.next_task_start_at } : null,
         awaitingMyApproval: e.awaiting_my_approval === 1,
+        ...extras.get(e.id)!,
       })),
     });
   })
