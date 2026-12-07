@@ -20,7 +20,7 @@ Qrono ships on these surfaces in the first version:
 | **Web app (command centre)** | Runs in a desktop browser. No separate Windows or Mac app. | Approvers and Admins | **Web only:** creating and editing events, signing up, team management (invites, roles, vetting new joiners) and **billing** (choosing a plan, paying, invoices; section 11). The command centre runs from a desktop or laptop connected to a screen by **HDMI** and controls the live flow of the event. |
 | **Mobile web (guest view)** | The web app in a phone browser, opened from a link | Unregistered participants, e.g. guest speakers | Guests don't have to download the app. They're told about the event by **email**, and the link opens their program and tasks in the phone browser, where they can acknowledge or decline. Each link is personal and expires after the event. No live broadcasts. |
 | **CRM web** | React + Vite, at **crm.qrono.co.uk**. Mobile-first, works on phones and laptops. | Field Sales Agents, City Leads, Head of Sales (Qrono's own sales team) | The field sales CRM (section 12): leads, visits, follow-ups, starting trials, claims, dashboards and sales-team management. |
-| **CRM Android app ("Qrono Sales")** | React Native (Expo), Android only, distributed through the existing Google Play Console to the sales team only (unlisted or closed testing track) | Field Sales Agents | The same CRM as the web, built for agents in the field. Logging leads, visits and notes works offline and syncs when back online. |
+| **CRM Android app ("Qrono Sales")** | React Native (Expo), Android only. Installed from a download link for now; later through the existing Google Play Console to the sales team only (closed testing track) | Field Sales Agents | The same CRM as the web, built for agents in the field. Logging leads, visits and notes works offline and syncs when back online. |
 
 **Why:** during a live event most people have their phones on them, so the participant experience has to be native on mobile. The command centre needs a big screen and a stable setup, and running it in a browser avoids building separate desktop apps. Most Field Sales Agents work from Android phones, often with patchy signal, so they get a dedicated offline-capable app as well as the mobile web.
 
@@ -765,7 +765,9 @@ Every dashboard can be filtered by date range, and lists can be exported to CSV 
 ### 12.8 The apps
 
 - **CRM web** (crm.qrono.co.uk): mobile-first React app; every role uses it.
-- **Qrono Sales** (Android, Expo): built for FSAs. Logging leads, activities, notes and follow-ups works **offline** and syncs when the phone is back online. **Starting a trial and making a claim need a connection**, because those steps must check that the church isn't already taken. The app is distributed to the sales team only through the existing Google Play Console (unlisted or closed testing track).
+- **Qrono Sales** (Android, Expo, `apps/sales`): built for FSAs. Logging leads, activities, notes and follow-ups works **offline** and syncs when the phone is back online; each change carries an ID made on the phone, so sending it twice never adds it twice. Screens show the last copy the phone saw, so the app reads fine offline. **Starting a trial, making a claim, marking a lead lost or reopening it, and marking a follow-up done need a connection**, because Qrono has to check something first (for a trial or claim, that the church isn't already taken).
+- **Distribution:** to start, the sales team installs an APK from an expo.dev download link (GitHub Actions → *Sales app build* → *preview*). Later it moves to the existing Google Play Console on a closed testing track (*production* build). See `apps/sales/README.md`.
+- **Not yet built:** push notifications for follow-ups due (CRM006). For now follow-ups due show on the app's Home screen and the CRM dashboard.
 - City Leads and the Head of Sales can use either.
 
 ### 12.9 Privacy
@@ -905,7 +907,7 @@ SalesUser (Head of Sales)
 1. **Pricing and billing:** *(Built 7 December 2026.)* plans, Flutterwave, trials, read-only, user limits, billing page, and the "How did you hear about us?" question with code entry. Lets Qrono charge whether or not the sales team is ready.
 2. **CRM web, part 1:** sales accounts, agent codes, leads and activities, FSA-started trials, attribution, and the FSA dashboard. *Built 7 December 2026. The first Head of Sales (aniete@qrono.co.uk) is created by the database migration and sets a password with “Forgot password?”. Self sign-ups already appear in the CRM: in the agent's pipeline when they used a code, otherwise unassigned.*
 3. **CRM web, part 2:** claims, the unassigned pool, City Lead and Head of Sales dashboards, Enterprise set-up, nightly snapshots, CSV export. *Built 7 December 2026, with trial extensions (up to 7 days at a time, decided 7 Dec 2026), credit changes by the Head of Sales, and the first-Enterprise reminder going to dolapo@qrono.co.uk. Enterprise renewals (the second year's invoice) and adding campuses mid-year are still to do.*
-4. **Qrono Sales Android app**, with offline lead and activity logging.
+4. **Qrono Sales Android app**, with offline lead and activity logging. *Built 7 December 2026 (`apps/sales`). Handed out as an APK download link first (decided 7 Dec 2026), Google Play closed testing later. Push notifications for follow-ups (CRM006) are still to do.*
 
 ---
 
