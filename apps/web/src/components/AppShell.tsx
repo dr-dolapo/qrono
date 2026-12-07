@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate, useParams } from "react-router";
 import { ROLE_LABEL, api, type EventSummary } from "../api";
 import { useAuth } from "../auth/AuthContext";
+import { billingDate, daysUntil, useBilling } from "../billing";
 import { dateTile, formatTime, formatTimeRange } from "../time";
 import { Avatar } from "./Avatar";
 import { Icon } from "./Icon";
@@ -74,6 +75,53 @@ function HelpMenu() {
 }
 
 /**
+ * Where the team stands with billing, on every page for Admins and Planners (PRD §11):
+ * trial days left, an unpaid renewal, or read-only. Members don't see billing.
+ */
+function BillingBanner({ teamId, isAdmin }: { teamId: string; isAdmin: boolean }) {
+  const { summary } = useBilling(teamId);
+  if (!summary) return null;
+  const s = summary.subscription;
+  const action = isAdmin ? (
+    <Link to="/admin/billing" className="billing-banner-link">
+      {s.state === "trialing" ? "Choose a plan" : "Go to Billing"}
+    </Link>
+  ) : (
+    <span className="billing-banner-note">An Admin can sort this out on the Billing page.</span>
+  );
+  if (s.state === "trialing") {
+    const days = daysUntil(s.trialEndsAt);
+    // Quiet until the last few days.
+    if (days > 3) return null;
+    return (
+      <div className="billing-banner" role="status">
+        <Icon name="clock" /> <span>{days <= 1 ? "Your free trial ends today." : `Your free trial ends in ${days} days.`}</span> {action}
+      </div>
+    );
+  }
+  if (s.state === "past_due") {
+    return (
+      <div className="billing-banner is-warning" role="status">
+        <Icon name="warn" /> <span>Your renewal hasn't been paid. Pay by {billingDate(s.until!)} to keep planning.</span> {action}
+      </div>
+    );
+  }
+  if (s.state === "read_only") {
+    return (
+      <div className="billing-banner is-danger" role="status">
+        <Icon name="warn" />{" "}
+        <span>
+          {s.reason === "trial_ended" ? "Your free trial has ended." : s.reason === "cancelled" ? "Your subscription has ended." : "Your renewal wasn't paid."} The team is
+          read-only until a plan is chosen. Nothing has been deleted.
+        </span>{" "}
+        {action}
+      </div>
+    );
+  }
+  return null;
+}
+
+/**
  * The signed-in admin area: a top bar (logo, help, team, account), a sidebar of
  * navigation and the next few events, the page, and an optional right rail.
  */
@@ -85,6 +133,8 @@ export function AppShell({ children, rail, railLined = false, wide = false }: { 
   const activeTeams = teams.filter((t) => t.status === "active");
   const onPeoplePage = pathname.startsWith("/admin/people");
   const onSettingsPage = pathname.startsWith("/admin/settings");
+  const onBillingPage = pathname.startsWith("/admin/billing");
+  const canSeeBilling = currentTeam?.role === "approver" || currentTeam?.role === "admin";
   const comingUp = useComingUp(currentTeam?.id, !!currentTeam);
   const fullName = `${user?.firstName ?? ""} ${user?.lastName ?? ""}`.trim();
 
@@ -158,7 +208,7 @@ export function AppShell({ children, rail, railLined = false, wide = false }: { 
               {currentTeam.name} · {ROLE_LABEL[currentTeam.role]}
             </p>
           )}
-          <NavLink to="/admin" className={() => clsx("side-nav", !onPeoplePage && !onSettingsPage && !eventId && "active")} end>
+          <NavLink to="/admin" className={() => clsx("side-nav", !onPeoplePage && !onSettingsPage && !onBillingPage && !eventId && "active")} end>
             <Icon name="calendar" size={18} /> Events
           </NavLink>
           <NavLink to="/admin/people" className={() => clsx("side-nav", onPeoplePage && "active")}>
@@ -194,6 +244,11 @@ export function AppShell({ children, rail, railLined = false, wide = false }: { 
 
           {currentTeam && (
             <div className="side-bottom">
+              {canSeeBilling && (
+                <NavLink to="/admin/billing" className={() => clsx("side-nav", onBillingPage && "active")}>
+                  <Icon name="card" size={18} /> Billing
+                </NavLink>
+              )}
               <NavLink to="/admin/settings" className={() => clsx("side-nav", onSettingsPage && "active")}>
                 <Icon name="settings" size={18} /> Settings
               </NavLink>
@@ -202,7 +257,10 @@ export function AppShell({ children, rail, railLined = false, wide = false }: { 
         </nav>
 
         <main className="app-main">
-          <div className="app-column">{children}</div>
+          <div className="app-column">
+            {currentTeam && canSeeBilling && !onBillingPage && <BillingBanner teamId={currentTeam.id} isAdmin={currentTeam.role === "approver"} />}
+            {children}
+          </div>
         </main>
         {rail && <aside className={clsx("app-rail", railLined && "app-rail-lined")}>{rail}</aside>}
       </div>

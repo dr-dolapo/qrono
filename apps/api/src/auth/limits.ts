@@ -30,6 +30,8 @@ export const RULES = {
   verifyPerUser: { max: 5, windowMinutes: 60, blockMinutes: 60 },
   /** Sign-ups from one network address (generous: a whole team may sign up on one Wi-Fi). */
   signupPerIp: { max: 100, windowMinutes: 60, blockMinutes: 60 },
+  /** Agent-code checks at sign-up from one network address, so codes can't be found by guessing. */
+  agentCodePerIp: { max: 30, windowMinutes: 15, blockMinutes: 15 },
 } satisfies Record<string, Rule>;
 
 const iso = (ms: number) => new Date(ms).toISOString();

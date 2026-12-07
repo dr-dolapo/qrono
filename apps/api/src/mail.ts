@@ -38,7 +38,7 @@ export interface EmailBrand {
   venue: string | null;
 }
 
-function layout(heading: string, body: string, buttonText: string, link: string, footer: string, details: string[] = [], brand?: EmailBrand): string {
+export function layout(heading: string, body: string, buttonText: string, link: string, footer: string, details: string[] = [], brand?: EmailBrand): string {
   const masthead = brand?.logoUrl
     ? `<p style="margin:0 0 24px"><img src="${escapeHtml(brand.logoUrl)}" alt="${escapeHtml(brand.teamName)}" height="40" style="height:40px;max-width:200px;border-radius:6px"></p>`
     : `<p style="font-weight:800;font-size:20px;margin:0 0 24px">${escapeHtml(brand?.teamName ?? "Qrono")}</p>`;

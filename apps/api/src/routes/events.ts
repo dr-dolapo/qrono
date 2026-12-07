@@ -4,6 +4,7 @@ import { inBackground, requireVerifiedUser } from "../auth/session";
 import type { AppEnv } from "../env";
 import { fail } from "../errors";
 import { isPublished, loadEditableEvent, loadEvent, type EventRow } from "../events/access";
+import { assertTeamCanPlan } from "../billing/state";
 import { eventDetail, resyncSchedule } from "../events/detail";
 import { AGENDA_DURATIONS, isAgendaDuration } from "../events/durations";
 import { newId, nowIso } from "../ids";
@@ -131,6 +132,7 @@ export const teamEvents = new Hono<AppEnv>()
   .post("/:teamId/events", json(newEventFields), async (c) => {
     const teamId = c.req.param("teamId");
     const me = await requireMembership(c, teamId, MANAGERS);
+    await assertTeamCanPlan(c, teamId);
     const body = c.req.valid("json");
     const team = await c.env.DB.prepare("SELECT timezone, default_progression FROM teams WHERE id = ?")
       .bind(teamId)

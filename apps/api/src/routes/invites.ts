@@ -9,6 +9,7 @@ import { fail } from "../errors";
 import { newId, nowIso } from "../ids";
 import { joinRequestEmail, sendEmail } from "../mail";
 import type { Role } from "../teams/permissions";
+import { assertRoomFor } from "../billing/state";
 
 interface InviteRow {
   id: string;
@@ -127,6 +128,7 @@ export async function acceptInvite(c: Context<AppEnv>, invite: InviteRow) {
 
     // Teams can choose to let people who use the link straight in (a Settings choice).
     if (rules?.link_requires_approval === 0) {
+      await assertRoomFor(c, invite.team_id);
       await c.env.DB.prepare(
         existing
           ? "UPDATE team_memberships SET role = 'member', status = 'active', updated_at = ? WHERE id = ?"

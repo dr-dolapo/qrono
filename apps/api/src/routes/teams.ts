@@ -10,12 +10,34 @@ import { sendEmail, teamInviteEmail } from "../mail";
 import { MANAGERS, assertCanManage, requireMembership, type Membership, type Role } from "../teams/permissions";
 import { emailField, json, timezoneField } from "../validation";
 import { notifyWaiting } from "../inbox";
+import { assertRoomFor, assertTeamCanPlan, trialSubscription } from "../billing/state";
+import { findAgent, normalizeAgentCode } from "../sales/agentCodes";
 
 const EMAIL_INVITE_DAYS = 7;
 const LINK_INVITE_DAYS = 30;
 const days = (n: number) => new Date(Date.now() + n * 24 * 60 * 60 * 1000).toISOString();
 
 const roleField = z.enum(["approver", "admin", "member"], { error: "Choose a role." });
+
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max, { error: `Use at most ${max} characters.` })
+    .optional()
+    .transform((v) => v || null);
+
+/** "How did you hear about us?" (QR047) and the other sign-up answers, used for sales reporting. */
+const signupAnswers = {
+  organisationType: z.enum(["church", "company", "other"], { error: "Choose what kind of organisation this is." }).optional(),
+  city: optionalText(80),
+  state: optionalText(80),
+  heardAboutUs: z
+    .enum(["field_agent", "facebook", "instagram", "whatsapp", "friend_or_church", "event", "other"], { error: "Tell us how you heard about Qrono." })
+    .optional(),
+  heardAboutUsDetail: optionalText(200),
+  agentCode: optionalText(20),
+};
 
 export const teams = new Hono<AppEnv>()
   .use(requireVerifiedUser)
@@ -35,17 +57,56 @@ export const teams = new Hono<AppEnv>()
           .max(80, { error: "Use at most 80 characters." }),
         /** The creator's own time zone; events use it until it's changed in Settings. */
         timezone: timezoneField.optional(),
+        ...signupAnswers,
       }),
     ),
     async (c) => {
       const user = currentUser(c);
-      const { name, timezone } = c.req.valid("json");
+      const body = c.req.valid("json");
+      const { name, timezone } = body;
+
+      // A sales agent's code credits them for this team (PRD §12.3). Only asked when a field agent told them about Qrono.
+      let agent: { id: string; code: string } | null = null;
+      if (body.heardAboutUs === "field_agent" && body.agentCode) {
+        const code = normalizeAgentCode(body.agentCode);
+        if (!code) fail(400, "Please check the highlighted fields.", { fields: { agentCode: "Agent codes are 6 letters and numbers, like K7M9TX." } });
+        const found = await findAgent(c.env.DB, code);
+        if (!found) fail(400, "Please check the highlighted fields.", { fields: { agentCode: "We couldn't find that code. Check it with your agent, or leave it empty." } });
+        agent = { id: found.id, code };
+      }
+
       const teamId = newId();
       await c.env.DB.batch([
-        c.env.DB.prepare("INSERT INTO teams (id, name, created_by, timezone) VALUES (?, ?, ?, ?)").bind(teamId, name, user.id, timezone ?? "UTC"),
+        c.env.DB.prepare(
+          `INSERT INTO teams (id, name, created_by, timezone, organisation_type, city, state, heard_about_us, heard_about_us_detail, agent_code_entered)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ).bind(
+          teamId,
+          name,
+          user.id,
+          timezone ?? "UTC",
+          body.organisationType ?? null,
+          body.city,
+          body.state,
+          body.heardAboutUs ?? null,
+          body.heardAboutUsDetail,
+          agent?.code ?? null,
+        ),
         c.env.DB.prepare(
           "INSERT INTO team_memberships (id, team_id, user_id, role, status) VALUES (?, ?, ?, 'approver', 'active')",
         ).bind(newId(), teamId, user.id),
+        // Every new team starts with a 7-day free trial (PRD §11.2).
+        trialSubscription(c.env.DB, teamId),
+        ...(agent
+          ? [
+              c.env.DB.prepare("INSERT INTO attributions (id, team_id, sales_user_id, method, agent_code_used) VALUES (?, ?, ?, 'code', ?)").bind(
+                newId(),
+                teamId,
+                agent.id,
+                agent.code,
+              ),
+            ]
+          : []),
       ]);
       return c.json({ team: { id: teamId, name, role: "approver", status: "active" } }, 201);
     },
@@ -117,6 +178,7 @@ export const teams = new Hono<AppEnv>()
     const me = await requireMembership(c, teamId, MANAGERS);
     const target = await getMembership(c, teamId, membershipId);
     if (target.status !== "pending_vetting") fail(409, "This person isn't waiting for approval.");
+    await assertRoomFor(c, teamId);
     await c.env.DB.prepare("UPDATE team_memberships SET status = 'active', approved_by = ?, updated_at = ? WHERE id = ?")
       .bind(me.user_id, nowIso(), target.id)
       .run();
@@ -192,6 +254,8 @@ export const teams = new Hono<AppEnv>()
       .bind(teamId, email)
       .first();
     if (existing) fail(409, "This person is already on the team.", { fields: { email: "This person is already on the team." } });
+    await assertTeamCanPlan(c, teamId);
+    await assertRoomFor(c, teamId, 1, { replacingInviteFor: email });
 
     const token = newSecretToken();
     const inviteId = newId();
@@ -235,6 +299,7 @@ export const teams = new Hono<AppEnv>()
     const me = await requireMembership(c, teamId, MANAGERS);
     const rules = await c.env.DB.prepare("SELECT invite_link_enabled FROM teams WHERE id = ?").bind(teamId).first<{ invite_link_enabled: number }>();
     if (rules?.invite_link_enabled === 0) fail(409, "The invite link is turned off for this team. Turn it on in Settings.", { code: "invite_link_disabled" });
+    await assertTeamCanPlan(c, teamId);
     const token = newSecretToken();
     const expiresAt = days(LINK_INVITE_DAYS);
     await c.env.DB.batch([

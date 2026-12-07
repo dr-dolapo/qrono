@@ -82,6 +82,37 @@ Then, in GitHub: **Settings → Secrets and variables → Actions → Variables 
 
 Run the **Deploy** workflow again.
 
+## Turning on payments (Flutterwave)
+
+Qrono takes payments through **Flutterwave** (PRD §11). Until the two secrets below are added, the
+Billing page shows plans and trials but says payments are being switched on. Everything is done in
+a browser.
+
+1. In the [Flutterwave dashboard](https://app.flutterwave.com), make sure you're in **Live** mode.
+2. **Settings → API Keys**: copy the **Secret Key**. Qrono uses Flutterwave's **v3** API, so if the
+   dashboard offers to switch you to v4 keys, stay on v3.
+3. **Settings → Webhooks**:
+   - **URL**: `https://app.qrono.co.uk/api/billing/flutterwave/webhook`
+   - **Secret hash**: make up a long random phrase (30+ characters, letters and numbers) and paste it
+     here. Keep a copy for step 4.
+   - Tick **Receive webhook for failed payments** and **Enable webhook retries**, then **Save**.
+4. In GitHub: **Settings → Secrets and variables → Actions → New repository secret**, add:
+
+   | Name | Value |
+   |---|---|
+   | `FLW_SECRET_KEY` | The Secret Key from step 2 |
+   | `FLW_WEBHOOK_HASH` | The secret hash from step 3 |
+
+5. Run the **Deploy** workflow again (or merge to `main`).
+
+To check it works, open **Billing** in Qrono as a team Admin: the "being switched on" note is gone
+and the plan buttons are active. Every webhook Flutterwave sends is kept in the `flutterwave_events`
+table, with what Qrono did about it.
+
+Qrono creates its Flutterwave **payment plans** (Starter and Standard, monthly and yearly) itself the
+first time someone pays by card, so there's nothing to set up for those. Prices live in the `plans`
+table in the database.
+
 ## Using your own domain (optional)
 
 1. In Cloudflare: **Workers & Pages → qrono-web → Settings → Domains & Routes → Add → Custom

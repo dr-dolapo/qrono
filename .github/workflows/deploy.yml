@@ -80,6 +80,21 @@ jobs:
           npx wrangler secret bulk apns.json
           rm -f apns.json
 
+      # Payments (PRD §11). Without these the Billing page shows that payments are being switched on.
+      - name: Give the API the Flutterwave keys
+        working-directory: apps/api
+        env:
+          FLW_SECRET_KEY: ${{ secrets.FLW_SECRET_KEY }}
+          FLW_WEBHOOK_HASH: ${{ secrets.FLW_WEBHOOK_HASH }}
+        run: |
+          if [ -z "$FLW_SECRET_KEY" ] || [ -z "$FLW_WEBHOOK_HASH" ]; then
+            echo "::warning::FLW_SECRET_KEY or FLW_WEBHOOK_HASH is missing: payments are switched off (see docs/DEPLOYMENT.md)."
+            exit 0
+          fi
+          node -e 'require("fs").writeFileSync("flw.json", JSON.stringify({FLW_SECRET_KEY: process.env.FLW_SECRET_KEY.trim(), FLW_WEBHOOK_HASH: process.env.FLW_WEBHOOK_HASH.trim()}))'
+          npx wrangler secret bulk flw.json
+          rm -f flw.json
+
       - name: Build and deploy the web app
         run: |
           npm run build -w apps/web
