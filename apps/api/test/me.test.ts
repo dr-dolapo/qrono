@@ -114,7 +114,7 @@ describe("GET /api/me/events", () => {
     await ada.post(`/api/events/${agm}/tasks`, { title: "Q&A", durationMinutes: 15, assigneeIds: [pid] });
 
     const [event] = (await bola.browser.get("/api/me/events")).json.events;
-    expect(event).toMatchObject({ faces: ["Bola Test", "Funmi Ade"], myPart: { title: "Keynote", count: 2 }, ran: null });
+    expect(event).toMatchObject({ taskCount: 2, participantCount: 2, faces: ["Bola Test", "Funmi Ade"], myPart: { title: "Keynote", count: 2 }, ran: null });
     // Same on the team list.
     const team = (await ada.get(`/api/teams/${teamId}/events`)).json.events[0];
     expect(team).toMatchObject({ faces: ["Bola Test", "Funmi Ade"], myPart: null, ran: null });
