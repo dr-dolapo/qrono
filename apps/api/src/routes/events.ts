@@ -6,6 +6,7 @@ import { fail } from "../errors";
 import { isPublished, loadEditableEvent, loadEvent, type EventRow } from "../events/access";
 import { assertTeamCanPlan } from "../billing/state";
 import { eventDetail, resyncSchedule } from "../events/detail";
+import { listExtras } from "../events/listExtras";
 import { AGENDA_DURATIONS, isAgendaDuration } from "../events/durations";
 import { newId, nowIso } from "../ids";
 import { markChanged } from "../live/changes";
@@ -110,6 +111,7 @@ export const teamEvents = new Hono<AppEnv>()
         missing_email_count: number;
         awaiting_me: number;
       }>();
+    const extras = await listExtras(c.env.DB, results.map((e) => e.id), me.user_id);
     return c.json({
       canCreate: canManage,
       events: results.map((e) => ({
@@ -124,6 +126,7 @@ export const teamEvents = new Hono<AppEnv>()
         // Only managers see who's missing an email; everyone else gets 0.
         missingEmailCount: canManage ? e.missing_email_count : 0,
         awaitingMyApproval: e.awaiting_me === 1,
+        ...extras.get(e.id)!,
       })),
     });
   })

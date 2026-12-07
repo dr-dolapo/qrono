@@ -36,6 +36,7 @@ import { ItemSheet, whoBody, type ItemChanges } from "./ItemSheet";
 import { useTeamPeople } from "./people";
 import { SendSheet } from "./SendSheet";
 import { GuestKey, WhoText, guestNames, whoLabel, whoOf } from "../components/Who";
+import { useLayout } from "../lib/layout";
 
 type Task = EventDetail["tasks"][number];
 // Each item is a card; ROW is the distance from one card to the next (card + gap), used for dragging.
@@ -95,6 +96,9 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
 
   // ── Quick add ──
   const keyboard = useKeyboardHeight();
+  // iPad landscape: the item editor sits in a panel beside the agenda (portrait keeps the sheet).
+  const layout = useLayout();
+  const panel = layout.landscape;
   const dockSwipe = useMemo(swipeDownToDismiss, []);
   const list = useRef<ScrollViewInstance>(null);
   // While adding items, keep the newest in view just above the add bar.
@@ -277,8 +281,8 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
   // ── Saving an item from its sheet ──
   const openTask = tasks.find((t) => t.id === openId) ?? null;
   async function saveItem(c: ItemChanges) {
-    if (!openTask) return;
-    const id = openTask.id;
+    const id = c.taskId ?? openTask?.id;
+    if (!id) return;
     const token = ++editToken.current;
     setEdits((m) => new Map(m).set(id, { token, ...c }));
     const settle = () =>
@@ -365,6 +369,8 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
         </Pressable>
       </View>
 
+      {/* iPad landscape: the agenda on the left, the tapped item's details in a panel on the right. */}
+      <View style={panel ? styles.wideRow : { flex: 1 }}>
       {/* The list scrolls; "Add an item" is docked at the bottom and rides up with the keyboard
           (like a chat composer), so it can never end up hidden behind it. */}
       <View style={{ flex: 1 }}>
@@ -398,6 +404,7 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
                   styles.row,
                   { transform: [{ translateY: dragging ? drag!.dy : shift }] },
                   dragging && styles.rowDragging,
+                  panel && openId === t.id && styles.rowOpen,
                   editor && { borderColor: colorFor(editor.userId), borderWidth: 1.5 },
                 ]}
               >
@@ -507,12 +514,29 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
         </View>
       </View>
 
+      {panel ? (
+        <View style={[styles.sidePanel, { paddingBottom: 0 }]}>
+          <ItemSheet
+            inline
+            detail={data}
+            task={openTask}
+            people={people}
+            alsoEditing={others.find((o) => o.taskId === openId)?.name.split(" ")[0] ?? null}
+            onAddGuest={addGuest}
+            onSave={saveItem}
+            onDelete={() => change(() => api<EventDetail>(`${path}/tasks/${encodeURIComponent(openId!)}`, { method: "DELETE" }))}
+            onClose={() => open(null)}
+          />
+        </View>
+      ) : null}
+      </View>
+
       {removing ? (
         <DeleteToast key={removing.id} title={removing.title} bottom={insets.bottom + 110} onUndo={undoRemove} onDone={() => commitRef.current()} />
       ) : null}
       <ItemSheet
         detail={data}
-        task={openTask}
+        task={panel ? null : openTask}
         people={people}
         alsoEditing={others.find((o) => o.taskId === openId)?.name.split(" ")[0] ?? null}
         onAddGuest={addGuest}
@@ -767,6 +791,9 @@ const styles = StyleSheet.create({
   avatar: { width: 28, height: 28, borderRadius: 14, marginLeft: -6, borderWidth: 2, borderColor: "#000", alignItems: "center", justifyContent: "center" },
   avatarText: { color: "#fff", fontSize: 10, ...font("700") },
   error: { color: colors.danger, fontSize: 14, marginBottom: 8, ...font("500") },
+  wideRow: { flex: 1, flexDirection: "row", gap: 20, paddingRight: 20 },
+  sidePanel: { width: 420, paddingTop: 4 },
+  rowOpen: { borderColor: colors.accent, borderWidth: 1.5, backgroundColor: "#22173a" },
   row: { height: CARD, marginBottom: GAP, flexDirection: "row", alignItems: "center", borderRadius: 14, backgroundColor: CARD_BG },
   rowDragging: { zIndex: 2, backgroundColor: "#221a33", shadowColor: "#000", shadowOpacity: 0.6, shadowRadius: 12, elevation: 6 },
   editing: { position: "absolute", top: -9, right: 12, zIndex: 3, color: "#fff", fontSize: 10, paddingHorizontal: 7, paddingVertical: 1, borderRadius: 8, overflow: "hidden", ...font("700") },

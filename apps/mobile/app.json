@@ -4,7 +4,7 @@
     "slug": "qrono-mobile",
     "owner": "qrono",
     "scheme": "qrono",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "platforms": [
       "ios",
       "android"
@@ -20,7 +20,7 @@
     },
     "ios": {
       "bundleIdentifier": "uk.co.qrono.app",
-      "supportsTablet": false,
+      "supportsTablet": true,
       "config": {
         "usesNonExemptEncryption": false
       },

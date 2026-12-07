@@ -83,6 +83,7 @@ function RootStack() {
           <Stack.Screen name="events/[id]/tasks/[taskId]" options={{ headerShown: true, title: "Task", headerBackTitle: "Program" }} />
         </Stack.Protected>
         <Stack.Protected guard={!signedIn}>
+          <Stack.Screen name="welcome" />
           <Stack.Screen name="login" />
           <Stack.Screen name="forgot-password" options={{ headerShown: true, title: "Reset password", headerBackTitle: "Log in" }} />
         </Stack.Protected>
