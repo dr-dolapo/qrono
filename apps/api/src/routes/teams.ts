@@ -107,6 +107,11 @@ export const teams = new Hono<AppEnv>()
               ),
             ]
           : []),
+        // Every self sign-up appears in the sales CRM: in the agent's pipeline if they used a code,
+        // otherwise in the unassigned pool (PRD §12.6).
+        c.env.DB.prepare(
+          "INSERT INTO prospects (id, name, owner_id, team_id, source, contact_name, contact_email) VALUES (?, ?, ?, ?, 'self_signup', ?, ?)",
+        ).bind(newId(), name, agent?.id ?? null, teamId, `${user.firstName} ${user.lastName}`, user.email),
       ]);
       return c.json({ team: { id: teamId, name, role: "approver", status: "active" } }, 201);
     },

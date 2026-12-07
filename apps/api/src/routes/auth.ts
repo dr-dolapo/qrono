@@ -251,6 +251,35 @@ export const auth = new Hono<AppEnv>()
     return c.json({ sent: true });
   })
 
+  /**
+   * A church contact whose team a sales agent set up (PRD §12.4) chooses their password from the
+   * emailed link. That proves the email is theirs, and they're logged straight in.
+   */
+  .post("/setup-account", json(z.object({ token: tokenField, password: newPasswordField })), async (c) => {
+    const { token, password } = c.req.valid("json");
+    const now = nowIso();
+    const row = await c.env.DB.prepare(
+      "UPDATE account_setup_tokens SET used_at = ? WHERE token_hash = ? AND used_at IS NULL AND expires_at > ? RETURNING user_id",
+    )
+      .bind(now, await sha256Hex(token), now)
+      .first<{ user_id: string }>();
+    if (!row) {
+      return c.json({ error: "This link is invalid or has expired. Ask your Qrono agent to send a new one, or use “Forgot password?”.", code: "token_invalid" }, 400);
+    }
+    await c.env.DB.batch([
+      c.env.DB.prepare("UPDATE users SET password_hash = ?, email_verified_at = COALESCE(email_verified_at, ?), updated_at = ? WHERE id = ?").bind(
+        await hashPassword(password),
+        now,
+        now,
+        row.user_id,
+      ),
+      c.env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(row.user_id),
+    ]);
+    const user = (await c.env.DB.prepare("SELECT id, first_name, last_name, email FROM users WHERE id = ?").bind(row.user_id).first<{ id: string; first_name: string; last_name: string; email: string }>())!;
+    await startSession(c, user.id);
+    return c.json({ user: { id: user.id, firstName: user.first_name, lastName: user.last_name, email: user.email, emailVerified: true } });
+  })
+
   /** QR005: set a new password from the emailed link. Logs out every device. */
   .post("/reset-password", json(z.object({ token: tokenField, password: newPasswordField })), async (c) => {
     const { token, password } = c.req.valid("json");

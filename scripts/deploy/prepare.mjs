@@ -76,6 +76,8 @@ try {
     appOrigin: origin,
     emailMode,
     mailFrom: process.env.MAIL_FROM,
+    // The sales CRM's address (PRD §12). Override with the CRM_ORIGIN repository variable.
+    crmOrigin: (process.env.CRM_ORIGIN || "https://crm.qrono.co.uk").replace(/\/$/, ""),
   });
   writeFileSync(apiConfigPath, config);
   console.log(`Production config written. Web app: ${origin} · emails: ${emailMode}`);

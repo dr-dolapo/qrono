@@ -902,8 +902,8 @@ SalesUser (Head of Sales)
 
 ### 12.12 Build order
 
-1. **Pricing and billing:** plans, Flutterwave, trials, read-only, user limits, billing page, and the "How did you hear about us?" question with code entry. Lets Qrono charge whether or not the sales team is ready.
-2. **CRM web, part 1:** sales accounts, agent codes, leads and activities, FSA-started trials, attribution, and the FSA dashboard.
+1. **Pricing and billing:** *(Built 7 December 2026.)* plans, Flutterwave, trials, read-only, user limits, billing page, and the "How did you hear about us?" question with code entry. Lets Qrono charge whether or not the sales team is ready.
+2. **CRM web, part 1:** sales accounts, agent codes, leads and activities, FSA-started trials, attribution, and the FSA dashboard. *Built 7 December 2026. The first Head of Sales (aniete@qrono.co.uk) is created by the database migration and sets a password with “Forgot password?”. Self sign-ups already appear in the CRM: in the agent's pipeline when they used a code, otherwise unassigned.*
 3. **CRM web, part 2:** claims, the unassigned pool, City Lead and Head of Sales dashboards, Enterprise set-up, nightly snapshots, CSV export.
 4. **Qrono Sales Android app**, with offline lead and activity logging.
 

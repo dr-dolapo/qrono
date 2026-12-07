@@ -13,7 +13,10 @@ export const sameOriginOnly: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (SAFE_METHODS.has(c.req.method)) return next();
 
   const origin = c.req.header("Origin");
-  if (origin && origin !== c.env.APP_ORIGIN) {
+  // The sales CRM (its own address) may only call the CRM's API, and the app only the app's.
+  const crmCall = new URL(c.req.url).pathname.startsWith("/api/crm/");
+  const allowed = crmCall ? (c.env.CRM_ORIGIN ?? c.env.APP_ORIGIN) : c.env.APP_ORIGIN;
+  if (origin && origin !== allowed) {
     return c.json({ error: "Cross-site request blocked." }, 403);
   }
 

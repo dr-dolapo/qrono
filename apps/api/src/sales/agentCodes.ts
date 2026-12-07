@@ -51,4 +51,5 @@ export async function findAgent(db: D1Database, code: string): Promise<{ id: str
 }
 
 /** "Tunde A.": enough for a church to recognise their agent, without showing their full name. */
-export const agentDisplayName = (a: { first_name: string; last_name: string }) => `${a.first_name} ${a.last_name.charAt(0).toUpperCase()}.`;
+export const agentDisplayName = (a: { first_name: string; last_name: string }) =>
+  a.last_name.trim() ? `${a.first_name} ${a.last_name.trim().charAt(0).toUpperCase()}.` : a.first_name;

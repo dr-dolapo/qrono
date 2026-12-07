@@ -10,6 +10,7 @@ import { LogIn } from "./pages/auth/LogIn";
 import { ResetPassword } from "./pages/auth/ResetPassword";
 import { SignUp } from "./pages/auth/SignUp";
 import { VerifyEmail } from "./pages/auth/VerifyEmail";
+import { Welcome } from "./pages/auth/Welcome";
 import { CommandCentre } from "./pages/CommandCentre";
 import { EventEditor } from "./pages/events/EventEditor";
 import { EventsList } from "./pages/events/EventsList";
@@ -48,6 +49,8 @@ const router = createBrowserRouter([
       { path: "/reset-password", element: <ResetPassword /> },
       { path: "/check-email", element: <CheckEmail /> },
       { path: "/verify-email", element: <VerifyEmail /> },
+      // Church contacts whose team a sales agent set up choose their password here (PRD §12.4).
+      { path: "/welcome", element: <Welcome /> },
       { path: "/onboarding/team", element: <RequireAuth needsTeam={false}><CreateTeam /></RequireAuth> },
 
       // Planner & Admin area

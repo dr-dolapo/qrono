@@ -3,6 +3,7 @@ import type { Env } from "./env";
 import { sendDueReminders } from "./reminders";
 import { pruneArchive } from "./inboxArchive";
 import { runBillingJobs } from "./billing/jobs";
+import { runCrmJobs } from "./crm/jobs";
 
 export { LiveEvent } from "./live-event";
 
@@ -14,6 +15,8 @@ export default {
     // The Inbox's Archived list keeps 60 days.
     ctx.waitUntil(pruneArchive(env.DB).catch((err) => console.error("Archive cleanup failed", err)));
     // Trial reminders, renewal notices, and read-only once access ends (PRD §11).
+    // Reminders to church contacts who haven't set up the team their sales agent started (PRD §12.4).
+    ctx.waitUntil(runCrmJobs(env).catch((err) => console.error("CRM jobs failed", err)));
     ctx.waitUntil(runBillingJobs(env).then((n) => n && console.log(`Sent ${n} billing emails`)).catch((err) => console.error("Billing jobs failed", err)));
   },
 } satisfies ExportedHandler<Env>;

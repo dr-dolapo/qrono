@@ -113,6 +113,21 @@ Qrono creates its Flutterwave **payment plans** (Starter and Standard, monthly a
 first time someone pays by card, so there's nothing to set up for those. Prices live in the `plans`
 table in the database.
 
+## The sales CRM (crm.qrono.co.uk)
+
+The field sales CRM deploys with everything else, as the `qrono-crm` Worker, and attaches itself
+to **crm.qrono.co.uk** (qrono.co.uk must be a zone on the same Cloudflare account, with no other
+DNS record on `crm`). Its API calls go through to `qrono-api`, like the app's.
+
+The first Head of Sales account (**aniete@qrono.co.uk**) is created by the database migration.
+To get in the first time: open crm.qrono.co.uk, choose **Forgot password, or setting one for the
+first time?**, enter that email, and follow the link. Everyone else is added from the CRM's
+**Team** page and gets their own email.
+
+To use a different address for the CRM, add the repository variable `CRM_ORIGIN` (e.g.
+`https://sales.example.com`), change the `routes` pattern in `apps/crm/wrangler.jsonc` to match,
+and deploy again.
+
 ## Using your own domain (optional)
 
 1. In Cloudflare: **Workers & Pages → qrono-web → Settings → Domains & Routes → Add → Custom
