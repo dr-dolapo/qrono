@@ -439,7 +439,7 @@ export function AgendaSection({
         ))}
       {tasks.length > 0 && (
         <p className="agenda-foot">
-          <span>{permissions.canEdit ? "Drag the dots to reorder" : ""}</span>
+          <span>{permissions.canEdit ? "Drag handle to reorder" : ""}</span>
           <span>Ends {formatTime(schedule.endsAt, event.timezone)}</span>
         </p>
       )}
