@@ -1476,3 +1476,11 @@ a.pd-row-main:hover strong { text-decoration: underline; }
   .top-new span, .team-pill .team-pill-name { display: none; }
   .team-pill { padding: 0 9px; }
 }
+
+/* A new agenda item that's still saving: shown straight away, a little dimmed, gently pulsing. */
+.agenda-card.is-saving { opacity: 0.6; animation: agenda-saving 1.2s ease-in-out infinite alternate, agenda-in var(--duration-fast) var(--ease-smooth-out); }
+.agenda-grip-space { display: inline-block; width: 1.5rem; margin-left: -0.35rem; flex-shrink: 0; }
+.agenda-saving { font-size: 12px; color: var(--ink-3); white-space: nowrap; }
+@keyframes agenda-saving { to { opacity: 0.85; } }
+@keyframes agenda-in { from { transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .agenda-card.is-saving { animation: none; } }
