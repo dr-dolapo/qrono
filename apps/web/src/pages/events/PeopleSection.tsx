@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ApiError, api, type EventDetail, type Participant, type Person } from "../../api";
 import { Alert } from "../../components/Form";
-import { Avatar } from "../../components/Avatar";
+import { Avatar, NoPicture } from "../../components/Avatar";
 import { Icon } from "../../components/Icon";
 import { Notice } from "../../components/Notice";
 import type { Mutate } from "./EventEditor";
@@ -74,11 +74,11 @@ export function PeopleSection({
           const n = taskCount(p.id);
           return (
             <li key={p.id} className="list-row">
-              <Avatar name={p.name} size={34} />
+              {p.kind === "guest" ? <NoPicture size={34} /> : <Avatar name={p.name} size={34} />}
               <span className="list-main">
                 <span className="list-name">
                   {p.kind === "guest" ? (
-                    <span className="guest-name" title="A guest from outside the team: not on Qrono, so someone may need to nudge them.">
+                    <span className="off-app-name" title="Not on Qrono yet: gets their part by email, if they have one.">
                       {p.name}
                     </span>
                   ) : (

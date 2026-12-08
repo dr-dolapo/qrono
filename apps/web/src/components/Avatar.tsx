@@ -10,6 +10,14 @@ function colourFor(name: string): string {
   return COLOURS[h % COLOURS.length]!;
 }
 
+/**
+ * The space a picture would take, left empty: people who aren't on Qrono have no picture,
+ * so their names still line up with everyone else's.
+ */
+export function NoPicture({ size = 30 }: { size?: number }) {
+  return <span className="avatar avatar-none" aria-hidden="true" style={{ width: size, height: size }} />;
+}
+
 /** Coloured initial for a person. Decorative: their name is always shown beside it. */
 export function Avatar({ name, size = 30, className }: { name: string; size?: number; className?: string }) {
   return (

@@ -4,7 +4,7 @@ import { useKeyboardHeight, dismissKeyboardOnSwipe } from "../lib/keyboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { EventDetail } from "../events/types";
 import { colors, font } from "../theme";
-import { GUEST_TEAL } from "../components/Who";
+import { OFF_APP_GREY } from "../components/Who";
 import { keysFor, personKey, whoRef, type TeamPerson } from "./people";
 
 type Task = EventDetail["tasks"][number];
@@ -210,12 +210,17 @@ export function ItemSheet(props: {
                       accessibilityState={{ checked: on }}
                       style={({ pressed }) => [styles.person, pressed && { opacity: 0.7 }]}
                     >
-                      <View style={styles.avatar}>
-                        <Text style={styles.avatarText}>{initials(p.name)}</Text>
-                      </View>
+                      {/* A picture only for people on Qrono; everyone else keeps the space, so names line up. */}
+                      {p.kind === "contact" ? (
+                        <View style={styles.avatarNone} />
+                      ) : (
+                        <View style={styles.avatar}>
+                          <Text style={styles.avatarText}>{initials(p.name)}</Text>
+                        </View>
+                      )}
                       <View style={{ flex: 1 }}>
-                        <Text style={styles.personName}>{p.name}</Text>
-                        {p.kind === "contact" ? <Text style={[styles.personSub, { color: GUEST_TEAL }]}>{p.email ? "Guest · gets the program by email" : "Guest · no email"}</Text> : null}
+                        <Text style={[styles.personName, p.kind === "contact" && { color: OFF_APP_GREY }]}>{p.name}</Text>
+                        {p.kind === "contact" ? <Text style={styles.personSub}>{p.email ? "Not on Qrono yet · gets their part by email" : "Not on Qrono yet · no email"}</Text> : null}
                       </View>
                       <View style={[styles.check, on && styles.checkOn]}>{on ? <Text style={styles.tick}>✓</Text> : null}</View>
                     </Pressable>
@@ -291,6 +296,7 @@ const styles = StyleSheet.create({
   search: { height: 44, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: "#0b0c10", paddingHorizontal: 12, color: colors.text, fontSize: 15, ...font("400") },
   person: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 52, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#1c1d24" },
   avatar: { width: 32, height: 32, borderRadius: 16, backgroundColor: "#1d1430", alignItems: "center", justifyContent: "center" },
+  avatarNone: { width: 32, height: 32 },
   avatarText: { color: "#c48cff", fontSize: 12, ...font("700") },
   personName: { color: colors.text, fontSize: 15, ...font("500") },
   personSub: { color: colors.muted, fontSize: 12, ...font("400") },
