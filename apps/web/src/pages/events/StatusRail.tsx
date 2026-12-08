@@ -1,7 +1,6 @@
 import clsx from "clsx";
-import { useEffect, useRef, useState } from "react";
-import { useAnimatedDetails } from "../../components/useAnimatedDetails";
-import { Link, useNavigate } from "react-router";
+import { useEffect, useState } from "react";
+import { Link } from "react-router";
 import { toast } from "sonner";
 import { ApiError, STATUS_LABEL, api, type EventDetail, type Member, type SettingsResponse } from "../../api";
 import { refreshComingUp } from "../../components/AppShell";
@@ -29,20 +28,15 @@ const names = (list: { name: string }[]) => list.map((a) => a.name).join(", ");
 
 /**
  * The right rail of an event: where the program is in its lifecycle (PRD §7),
- * the one next step, and the event's settings in collapsible rows.
+ * and the one next step.
  */
-export function StatusRail({ detail, mutate, onEditDetails }: { detail: EventDetail; mutate: Mutate; onEditDetails: () => void }) {
-  const accordion = useRef<HTMLDivElement>(null);
-  useAnimatedDetails(accordion);
+export function StatusRail({ detail, mutate }: { detail: EventDetail; mutate: Mutate }) {
   const { event, permissions, approvers, tasks, me, team } = detail;
-  const navigate = useNavigate();
   const [choosing, setChoosing] = useState(false);
   const [teamApprovers, setTeamApprovers] = useState<Member[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const past = event.status === "past";
 
   useEffect(() => {
     if (!choosing) return;
@@ -188,134 +182,6 @@ export function StatusRail({ detail, mutate, onEditDetails }: { detail: EventDet
         {helper && <p className="rail-helper">{helper}</p>}
       </section>
 
-      <div className="accordion" ref={accordion}>
-        <details>
-          <summary>
-            <span>
-              Moving to the next item<small>{event.progressionMode === "auto" ? "Automatically, on time" : "Manually, by a Planner"}</small>
-            </span>
-            <Icon name="plus" className="accordion-icon" />
-          </summary>
-          <div className="accordion-panel">
-<div className="accordion-clip">
-<div className="accordion-body">
-            {permissions.canEdit ? (
-              <label className="field-label">
-                How the live program moves on
-                <select
-                  className="select"
-                  value={event.progressionMode}
-                  onChange={(e) => mutate("", "PATCH", { progressionMode: e.target.value }).catch(() => setError("Couldn't save that setting."))}
-                >
-                  <option value="manual">Manually, by a Planner</option>
-                  <option value="auto">Automatically, on time</option>
-                </select>
-              </label>
-            ) : (
-              <p className="rail-text">{event.progressionMode === "auto" ? "Each item ends on time and the next starts by itself." : "A Planner moves to the next item."}</p>
-            )}
-          </div>
-</div>
-</div>
-        </details>
-
-        <details>
-          <summary>
-            <span>
-              Admins<small>{approvers.length ? names(approvers) : "Chosen when it's sent for review"}</small>
-            </span>
-            <Icon name="plus" className="accordion-icon" />
-          </summary>
-          <div className="accordion-panel">
-<div className="accordion-clip">
-<div className="accordion-body">
-            {approvers.length ? (
-              <ul className="plain-list">
-                {approvers.map((a) => (
-                  <li key={a.userId}>
-                    {a.name}{" "}
-                    <span className="muted small">{a.approvedAt ? `approved ${new Date(a.approvedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : "hasn't approved yet"}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="rail-text">You'll choose them when you send the program for review.</p>
-            )}
-          </div>
-</div>
-</div>
-        </details>
-
-        <details>
-          <summary>
-            <span>
-              Event details<small>Name, times, time zone</small>
-            </span>
-            <Icon name="plus" className="accordion-icon" />
-          </summary>
-          <div className="accordion-panel">
-<div className="accordion-clip">
-<div className="accordion-body">
-            <p className="rail-text">{event.description || "No description."}</p>
-            {permissions.canEdit && (
-              <button type="button" className="button button-secondary button-small" onClick={onEditDetails}>
-                <Icon name="pencil" size={14} /> Edit details
-              </button>
-            )}
-          </div>
-</div>
-</div>
-        </details>
-
-        {permissions.canDelete && (
-          <details>
-            <summary>
-              <span>
-                Danger zone<small>{past ? "Delete this event" : "Delete this draft"}</small>
-              </span>
-              <Icon name="plus" className="accordion-icon" />
-            </summary>
-            <div className="accordion-panel">
-<div className="accordion-clip">
-<div className="accordion-body">
-              <p className="rail-text">
-                {past
-                  ? "Deleting takes this event off everyone's list, with its agenda and messages. Nobody is notified."
-                  : "Deleting removes the event and its agenda. Nobody has been emailed about it yet."}
-              </p>
-              {confirmDelete ? (
-                <div className="rail-actions rail-actions-row">
-                  <button
-                    type="button"
-                    className="button button-danger button-small"
-                    onClick={async () => {
-                      try {
-                        await api(`/events/${event.id}`, { method: "DELETE" });
-                        refreshComingUp();
-                        toast.success(past ? "Event deleted" : "Draft deleted");
-                        navigate("/admin", { replace: true });
-                      } catch (err) {
-                        setError(err instanceof ApiError ? err.message : "Couldn't delete the event.");
-                      }
-                    }}
-                  >
-                    {past ? "Yes, delete event" : "Yes, delete draft"}
-                  </button>
-                  <button type="button" className="button button-soft button-small" onClick={() => setConfirmDelete(false)}>
-                    Cancel
-                  </button>
-                </div>
-              ) : (
-                <button type="button" className="button button-secondary button-small" onClick={() => setConfirmDelete(true)}>
-                  {past ? "Delete event" : "Delete draft"}
-                </button>
-              )}
-            </div>
-</div>
-</div>
-          </details>
-        )}
-      </div>
     </>
   );
 }

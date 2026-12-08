@@ -6,10 +6,8 @@ import { Link, useParams } from "react-router";
 import { ApiError, STATUS_LABEL, api, type EventDetail, type Person } from "../../api";
 import { AppShell, refreshComingUp } from "../../components/AppShell";
 import { Alert } from "../../components/Form";
-import { HelpTip } from "../../components/HelpTip";
 import { Icon } from "../../components/Icon";
-import { StatCard } from "../../components/StatCard";
-import { formatClockLength, formatLongDate, formatTime, formatWhenWithZone } from "../../time";
+import { formatLongDate, formatWhenWithZone } from "../../time";
 import { useLiveEvent } from "../../useLiveEvent";
 import { AgendaSection } from "./AgendaSection";
 import { GuestKey, guestNames } from "../../components/Who";
@@ -19,6 +17,7 @@ import { LiveNow } from "./LiveNow";
 import { MyPart } from "./MyPart";
 import { MemberPushdown } from "./MemberPushdown";
 import { PeopleSection } from "./PeopleSection";
+import { DeleteEvent } from "./DeleteEvent";
 import { StatusRail } from "./StatusRail";
 import { Skeleton } from "../../components/Skeleton";
 
@@ -27,7 +26,7 @@ export type Mutate = (path: string, method: string, body?: unknown) => Promise<E
 
 type Tab = "agenda" | "people" | "broadcasts";
 
-/** QR020 / QR021: an event's program — summary, agenda, people — with its status in the rail. */
+/** QR020 / QR021: an event's program — agenda and people — with its status in the rail. */
 export function EventEditor() {
   const { eventId = "" } = useParams();
   const [detail, setDetail] = useState<EventDetail | null>(null);
@@ -105,15 +104,10 @@ export function EventEditor() {
 
   const { event, permissions, tasks, participants } = detail;
   const tz = event.timezone;
-  const agendaMinutes = tasks.reduce((n, t) => n + (t.durationMinutes ?? 0), 0);
-  const withEmail = participants.filter((p) => p.email).length;
-  const confirmed = participants.filter((p) => p.response === "acknowledged").length;
-  const published = event.status === "approved" || event.status === "live" || event.status === "past";
   // The event chat, once the program is out (approved, live, and read-only afterwards).
   const showBroadcasts = (event.status === "approved" || event.status === "live" || event.status === "past") && permissions.canManage;
-  const showSummary = permissions.canEdit || permissions.canManage;
 
-  const rail = <StatusRail detail={detail} mutate={mutate} onEditDetails={() => setEditingDetails(true)} />;
+  const rail = <StatusRail detail={detail} mutate={mutate} />;
 
   return (
     <AppShell rail={rail} railLined>
@@ -184,38 +178,6 @@ export function EventEditor() {
       <LiveNow detail={detail} live={live} onStatusChange={load} />
       <MyPart detail={detail} mutate={mutate} />
 
-      {showSummary && (
-        <section className="summary" aria-labelledby="summary-heading">
-          <h2 id="summary-heading">Summary</h2>
-          <div className="stat-grid">
-            <StatCard
-              title="Agenda length"
-              caption={tasks.length ? `ends at ${formatTime(event.endAt, tz)}` : "add items to set the end time"}
-              value={formatClockLength(agendaMinutes)}
-              help={<HelpTip label="Agenda length">The items' durations added up. The event ends when its last item does.</HelpTip>}
-            />
-            <StatCard
-              title="People"
-              caption="with an email"
-              value={withEmail}
-              total={participants.length}
-              ratio={participants.length ? withEmail / participants.length : 0}
-              tone={participants.length === 0 ? "neutral" : withEmail === participants.length ? "good" : "warn"}
-              help={<HelpTip label="People">Everyone chosen under Who needs an email before the program can go for review, so they can be sent their part.</HelpTip>}
-            />
-            <StatCard
-              title="Replies"
-              caption={published ? "confirmed they'll be there" : "after approval"}
-              value={confirmed}
-              total={participants.length}
-              ratio={participants.length ? confirmed / participants.length : 0}
-              tone={!published ? "neutral" : confirmed === participants.length && confirmed > 0 ? "good" : "warn"}
-              help={<HelpTip label="Replies">Once approved, each person is emailed their part and asked to confirm.</HelpTip>}
-            />
-          </div>
-        </section>
-      )}
-
       <Tabs.Root value={tab} onValueChange={(v) => setTab(v as Tab)} className="tabs">
         <Tabs.List className="tab-list" aria-label="Program">
           <Tabs.Tab value="agenda" className="tab">
@@ -256,6 +218,8 @@ export function EventEditor() {
           </Tabs.Panel>
         )}
       </Tabs.Root>
+
+      {permissions.canDelete && <DeleteEvent eventId={event.id} past={event.status === "past"} />}
     </AppShell>
   );
 }

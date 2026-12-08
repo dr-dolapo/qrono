@@ -817,23 +817,6 @@ a.list-row:hover { background: var(--rail); }
 .approver-choice { border: 0; margin: 16px 0 0; padding: 14px; border-radius: 8px; background: var(--rail); display: grid; gap: 8px; }
 .approver-choice legend { float: left; width: 100%; padding: 0 0 4px; font-weight: 600; color: var(--ink); }
 .check-row { display: flex; gap: 8px; align-items: center; color: var(--ink); cursor: pointer; }
-.accordion { margin-top: 28px; border-bottom: 1px solid var(--line); }
-.accordion details { border-top: 1px solid var(--line); }
-.accordion summary {
-  display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 0; cursor: pointer;
-  color: var(--ink); font-weight: 500; font-size: 15px; list-style: none;
-}
-.accordion summary::-webkit-details-marker { display: none; }
-.accordion summary small { display: block; color: var(--ink-3); font-size: 13px; font-weight: 400; margin-top: 2px; }
-.accordion-icon { color: var(--ink-3); flex-shrink: 0; transition: transform var(--duration-fast) var(--ease-smooth-out); }
-.accordion details[data-open] .accordion-icon { transform: rotate(45deg); }
-/* Sections grow open and the text sharpens in (250ms); they shrink closed the same way. */
-.accordion-panel { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--duration-fast) var(--ease-smooth-out); }
-.accordion details[data-open] .accordion-panel { grid-template-rows: 1fr; }
-.accordion-clip { overflow: hidden; min-height: 0; opacity: 0; filter: blur(2px); transition: opacity var(--duration-fast) var(--ease-smooth-out), filter var(--duration-fast) var(--ease-smooth-out); }
-.accordion details[data-open] .accordion-clip { opacity: 1; filter: none; }
-@media (prefers-reduced-motion: reduce) { .accordion-icon, .accordion-panel, .accordion-clip { transition: none; } }
-.accordion-body { padding: 0 0 16px; display: grid; gap: 10px; justify-items: start; }
 .plain-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; color: var(--ink); }
 
 /* ── Event page ── */
@@ -1484,3 +1467,17 @@ a.pd-row-main:hover strong { text-decoration: underline; }
 @keyframes agenda-saving { to { opacity: 0.85; } }
 @keyframes agenda-in { from { transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .agenda-card.is-saving { animation: none; } }
+
+/* Delete this draft: at the very bottom of an event, pale red, asks once. */
+.delete-event { margin-top: 48px; padding-top: 24px; border-top: 1px solid var(--line); display: grid; justify-items: start; gap: 12px; }
+.delete-event-button {
+  height: 40px; padding: 0 18px; border-radius: 999px; border: 1px solid rgba(248, 113, 113, 0.25);
+  background: rgba(248, 113, 113, 0.1); color: #fca5a5; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+  transition: background-color var(--duration-quick) ease-out, transform var(--duration-quick) ease-out;
+}
+.delete-event-button:hover { background: rgba(248, 113, 113, 0.16); }
+.delete-event-button:active { transform: scale(0.97); }
+.delete-event-button:focus-visible { outline: 2px solid #f87171; outline-offset: 2px; }
+.delete-event-confirm { display: grid; gap: 12px; padding: 16px; border-radius: 14px; background: rgba(248, 113, 113, 0.08); border: 1px solid rgba(248, 113, 113, 0.2); max-width: 520px; }
+.delete-event-confirm p { margin: 0; color: var(--ink-2); font-size: 14px; }
+.delete-event-actions { display: flex; gap: 8px; }
