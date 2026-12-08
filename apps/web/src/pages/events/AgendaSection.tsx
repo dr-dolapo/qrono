@@ -3,8 +3,8 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from "@dnd-kit/utilities";
 import clsx from "clsx";
 import { Who, type WhoPerson } from "../../components/Who";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { api, type EventDetail, type Person, type Task } from "../../api";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ApiError, api, type EventDetail, type Person, type Task } from "../../api";
 import { Alert } from "../../components/Form";
 import { formatDuration, formatShortClock, formatTime } from "../../time";
 import { AgendaItemEditor, type AgendaItemValues } from "./agenda/AgendaItemEditor";
@@ -120,6 +120,14 @@ export function AgendaSection({
   useEffect(() => onEditing?.(editingId), [editingId, onEditing]);
   const editorOf = (taskId: string) => others.find((o) => o.taskId === taskId)?.name.split(" ")[0] ?? null;
   const [adding, setAdding] = useState(false);
+  // New items show straight away, marked "Saving…", while the server catches up.
+  const [pending, setPending] = useState<{ key: number; values: AgendaItemValues }[]>([]);
+  // A fresh form after each add, and what to put back in it if an add fails.
+  const [formKey, setFormKey] = useState(0);
+  const [retry, setRetry] = useState<AgendaItemValues | null>(null);
+  // Adds are sent one at a time, in order, so each reply builds on the one before.
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const nextKey = useRef(0);
   const [choosingTemplate, setChoosingTemplate] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -184,6 +192,47 @@ export function AgendaSection({
 
   const movable = (t: Task, index: number) => editable(t) && t.status === "upcoming" && editingId === null && (firstMovable < 0 || index >= firstMovable);
 
+  function add(values: AgendaItemValues) {
+    const key = nextKey.current++;
+    setError(null);
+    setRetry(null);
+    setPending((p) => [...p, { key, values }]);
+    setFormKey((k) => k + 1);
+    const done = () => setPending((p) => p.filter((x) => x.key !== key));
+    queue.current = queue.current.then(() =>
+      mutate("/tasks", "POST", toBody(values))
+        .then(() => {
+          done();
+          reloadPeople();
+        })
+        .catch((err) => {
+          done();
+          setError(`Couldn't add "${values.title}". ${err instanceof ApiError ? err.message : "Please try again."}`);
+          setRetry(values);
+          setAdding(true);
+          setFormKey((k) => k + 1);
+        }),
+    );
+  }
+
+  // Where each item that's still saving will land: after the last item, one after another.
+  const pendingRows = pending.map((p, i, all) => {
+    let start = tasks.at(-1)?.endAt ?? event.startAt;
+    for (const prev of all.slice(0, i)) start = new Date(Date.parse(start) + (prev.values.durationMinutes ?? 0) * 60_000).toISOString();
+    const task: Task = {
+      id: `saving-${p.key}`,
+      stageId: null,
+      title: p.values.title,
+      description: null,
+      durationMinutes: p.values.durationMinutes,
+      status: "upcoming",
+      startAt: start,
+      endAt: new Date(Date.parse(start) + (p.values.durationMinutes ?? 0) * 60_000).toISOString(),
+      assigneeIds: [],
+    };
+    return { key: p.key, task, who: p.values.people.map((x): WhoPerson => ({ name: x.name, offApp: x.status !== "member" })) };
+  });
+
   async function saveOrder(ids: string[]) {
     setError(null);
     setPendingOrder(ids);
@@ -229,7 +278,7 @@ export function AgendaSection({
       </h2>
       <Alert>{error}</Alert>
 
-      {tasks.length > 0 && (
+      {tasks.length + pendingRows.length > 0 && (
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
           <SortableContext items={tasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
             <ol className="agenda-list">
@@ -322,6 +371,20 @@ export function AgendaSection({
                   </SortableRow>
                 ),
               )}
+              {pendingRows.map(({ key, task, who }) => (
+                <li key={`saving-${key}`} className="agenda-card is-saving" aria-busy="true">
+                  <div className="agenda-card-row">
+                    {permissions.canEdit && <span className="agenda-grip-space" aria-hidden="true" />}
+                    <span className="agenda-time">{formatShortClock(task.startAt, event.timezone)}</span>
+                    <div className="agenda-card-main">
+                      <CardCells task={task} who={who} />
+                    </div>
+                    <div className="agenda-card-actions">
+                      <span className="agenda-saving">Saving…</span>
+                    </div>
+                  </div>
+                </li>
+              ))}
             </ol>
           </SortableContext>
         </DndContext>
@@ -332,14 +395,15 @@ export function AgendaSection({
       {permissions.canEdit &&
         (adding ? (
           <AgendaItemEditor
-            // A fresh form after each save, for quick entry.
-            key={tasks.length}
+            // A fresh form after each add, for quick entry.
+            key={formKey}
             {...editorProps}
-            onCancel={() => setAdding(false)}
-            onSave={async (v) => {
-              await mutate("/tasks", "POST", toBody(v));
-              reloadPeople();
+            startWith={retry ?? undefined}
+            onCancel={() => {
+              setAdding(false);
+              setRetry(null);
             }}
+            onSave={async (v) => add(v)}
           />
         ) : choosingTemplate ? (
           <TemplatePicker
