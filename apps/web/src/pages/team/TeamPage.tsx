@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { ApiError, ROLE_LABEL, api, type Member, type PendingInvite, type Person, type Role, type TeamSettings } from "../../api";
 import { useAuth } from "../../auth/AuthContext";
 import { AppShell } from "../../components/AppShell";
-import { Avatar } from "../../components/Avatar";
+import { Avatar, NoPicture } from "../../components/Avatar";
 import { Alert } from "../../components/Form";
 import { HelpTip } from "../../components/HelpTip";
 import { Icon } from "../../components/Icon";
@@ -298,9 +298,9 @@ export function TeamPage() {
 
           {emailInvites.map((i) => (
             <li key={i.id} className="list-row">
-              <Avatar name={i.email ?? "?"} size={34} />
+              <NoPicture size={34} />
               <span className="list-main">
-                <span className="list-name">{i.email}</span>
+                <span className="list-name off-app-name">{i.email}</span>
                 <span className="list-sub">
                   {ROLE_LABEL[i.role]} · invited by {i.invitedBy}
                 </span>
@@ -326,9 +326,9 @@ export function TeamPage() {
 
           {listedContacts.map((c) => (
             <li key={c.contactId} className="list-row">
-              <Avatar name={c.name} size={34} />
+              <NoPicture size={34} />
               <span className="list-main">
-                <span className="list-name">{c.name}</span>
+                <span className="list-name off-app-name">{c.name}</span>
                 <span className="list-sub">{c.email ?? "No email yet"}</span>
               </span>
               <span className="list-meta">

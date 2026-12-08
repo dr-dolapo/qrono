@@ -19,10 +19,10 @@ export function whoOf(detail: Pick<EventDetail, "participants">, participantIds:
   });
 }
 
-/** Guests from outside the team: their names are a soft teal (with a key line nearby). */
-export const GUEST_TEAL = "#7fc9c3";
+/** People who aren't on Qrono yet: a quieter grey than the names around them (with a key line nearby). */
+export const OFF_APP_GREY = "#7d8496";
 
-/** Names inside a <Text>: "Ada Obi, Funmi Ade", guests in teal. */
+/** Names inside a <Text>: "Ada Obi, Funmi Ade", people who aren't on Qrono in grey. */
 export function WhoText({ people }: { people: WhoPerson[] }) {
   return (
     <>
@@ -46,26 +46,16 @@ export function guestNames(detail: { participants: { id: string; name: string; k
   return [...seen];
 }
 
-/** Under a program with guests: "Guest Speaker, Compere and Pastor Moghalu aren't on Qrono…", names in teal. */
+/** One line under a program that has people who aren't on Qrono, explaining their grey names. */
 export function GuestKey({ names }: { names: string[] }) {
   if (!names.length) return null;
-  return (
-    <Text style={styles.key}>
-      {names.map((n, i) => (
-        <Text key={`${n}-${i}`}>
-          {i === 0 ? "" : i === names.length - 1 ? " and " : ", "}
-          <Text style={styles.guest}>{n}</Text>
-        </Text>
-      ))}
-      {names.length === 1 ? " isn't" : " aren't"} on Qrono, so someone may need to nudge them.
-    </Text>
-  );
+  return <Text style={styles.key}>Names in grey aren&apos;t on Qrono yet. They get their part by email, if they have one.</Text>;
 }
 
 /** For screen readers and plain text. */
-export const whoLabel = (people: WhoPerson[]) => people.map((p) => (p.offApp ? `${p.name} (guest)` : p.name)).join(", ");
+export const whoLabel = (people: WhoPerson[]) => people.map((p) => (p.offApp ? `${p.name} (not on Qrono yet)` : p.name)).join(", ");
 
 const styles = StyleSheet.create({
-  guest: { color: GUEST_TEAL },
+  guest: { color: OFF_APP_GREY },
   key: { color: "#7d8496", fontSize: 12, lineHeight: 17, marginTop: 12, ...font("400") },
 });

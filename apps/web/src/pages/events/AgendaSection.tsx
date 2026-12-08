@@ -11,7 +11,7 @@ import { AgendaItemEditor, type AgendaItemValues } from "./agenda/AgendaItemEdit
 import { TemplatePicker } from "./agenda/TemplatePicker";
 import type { PickerPerson } from "./agenda/WhoPicker";
 import type { Mutate } from "./EventEditor";
-import { AvatarStack } from "../../components/Avatar";
+import { AvatarStack, NoPicture } from "../../components/Avatar";
 import { Icon } from "../../components/Icon";
 
 /** Everyone "Who" can offer: the team's people list, plus anyone already on this event who isn't on it. */
@@ -461,7 +461,7 @@ function CardCells({ task, who, tag, editor }: { task: Task; who: WhoPerson[]; t
       <span className="agenda-cell-who">
         {who.length ? (
           <>
-            <AvatarStack names={who.map((p) => p.name)} />
+            {who.some((p) => !p.offApp) ? <AvatarStack names={who.filter((p) => !p.offApp).map((p) => p.name)} /> : <NoPicture size={22} />}
             <span className="agenda-who-names">
               <Who people={who} />
             </span>

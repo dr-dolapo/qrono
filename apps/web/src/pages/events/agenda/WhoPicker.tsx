@@ -124,7 +124,7 @@ export function WhoPicker({
       >
         <Combobox.Chips className={clsx("who-box", invalid && "is-invalid")}>
           {value.map((p, i) => (
-            <Combobox.Chip key={p.key} className="who-chip" aria-label={p.name}>
+            <Combobox.Chip key={p.key} className={clsx("who-chip", p.status !== "member" && "is-off-app")} aria-label={p.status === "member" ? p.name : `${p.name}, not on Qrono yet`}>
               {value.length > 1 && <span className="chip-number">{i + 1}</span>}
               {p.name}
               <Combobox.ChipRemove className="who-chip-remove" aria-label={`Remove ${p.name}`}>
@@ -145,7 +145,7 @@ export function WhoPicker({
                       <span className="option-new">Add “{o.name}” as a new person</span>
                     ) : (
                       <>
-                        <span className="option-name">{o.name}</span>
+                        <span className={clsx("option-name", o.status !== "member" && "off-app-name")}>{o.name}</span>
                         <StatusTag person={o} />
                       </>
                     )}
