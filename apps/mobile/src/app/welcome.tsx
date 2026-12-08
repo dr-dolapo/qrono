@@ -1,7 +1,8 @@
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AccessibilityInfo, Animated, Easing, Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { BlurTargetView, BlurView } from "expo-blur";
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { AccessibilityInfo, Animated, Easing, Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { webUrl } from "../config";
 import { colors, font } from "../theme";
@@ -9,19 +10,28 @@ import { colors, font } from "../theme";
 /**
  * The first thing someone sees before they log in: Qrono's own live cards drifting slowly
  * behind "Run your meetings on time", and an arrow. The arrow lifts a panel with Log in and
- * Create an account (accounts are made on qrono.co.uk).
+ * Create an account (accounts are made on qrono.co.uk). Once it's lifted, a pane of frosted
+ * glass settles over the cards: they keep drifting behind it, softened, so the eye goes to
+ * the title and the buttons.
  */
 export default function Welcome() {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
   const [still, setStill] = useState(false);
+  const [solid, setSolid] = useState(false);
+  const [titleH, setTitleH] = useState(160);
   const lift = useRef(new Animated.Value(0)).current;
+  const blurTarget = useRef<ComponentRef<typeof View>>(null);
 
   useEffect(() => {
     void AccessibilityInfo.isReduceMotionEnabled().then(setStill);
-    const sub = AccessibilityInfo.addEventListener("reduceMotionChanged", setStill);
-    return () => sub.remove();
+    void AccessibilityInfo.isReduceTransparencyEnabled().then(setSolid);
+    const subs = [
+      AccessibilityInfo.addEventListener("reduceMotionChanged", setStill),
+      AccessibilityInfo.addEventListener("reduceTransparencyChanged", setSolid),
+    ];
+    return () => subs.forEach((s) => s.remove());
   }, []);
 
   const PANEL = 290 + insets.bottom;
@@ -39,22 +49,64 @@ export default function Welcome() {
   // The cards are laid out for a 390-point-wide phone and scaled to fit others.
   const k = Math.min(width / 390, 1.25);
 
+  // The glass pane: from just under the status bar down to 16 points above the title.
+  const paneTop = insets.top + 8;
+  const paneHeight = Math.max(120, height - PANEL - TITLE_BOTTOM_OPEN - titleH - 16 - paneTop);
+  const paneIn = lift.interpolate({ inputRange: [0, 1], outputRange: [16, 0] });
+  const paneScale = lift.interpolate({ inputRange: [0, 1], outputRange: [0.97, 1] });
+  const paneBlur = lift.interpolate({ inputRange: [0, 1], outputRange: [1, PANE_INTENSITY] });
+
   return (
     <View style={styles.screen}>
       <Animated.View style={[styles.hero, { height: heroHeight, borderBottomLeftRadius: radius, borderBottomRightRadius: radius }]}>
-        <Animated.View
-          style={[styles.cards, { top: cardsTop, height: 470 * k }]}
-          accessible={false}
-          importantForAccessibility="no-hide-descendants"
-        >
-          {CARDS.map((c, i) => (
-            <Drift key={i} still={still} delay={c.delay} left={c.left * k} top={c.top * k} rotate={c.rotate} scale={c.scale * k}>
-              {c.body}
-            </Drift>
-          ))}
-        </Animated.View>
+        {/* On Android the glass can only blur what's inside a BlurTargetView, so the cards (and
+            the hero's own background, so the glass isn't see-through) live in one. */}
+        <BlurTargetView ref={blurTarget} style={[StyleSheet.absoluteFill, styles.heroBackground]}>
+          <Animated.View
+            style={[styles.cards, { top: cardsTop, height: 470 * k }]}
+            accessible={false}
+            importantForAccessibility="no-hide-descendants"
+          >
+            {CARDS.map((c, i) => (
+              <Drift key={i} still={still} delay={c.delay} left={c.left * k} top={c.top * k} rotate={c.rotate} scale={c.scale * k}>
+                {c.body}
+              </Drift>
+            ))}
+          </Animated.View>
+        </BlurTargetView>
+        {open ? (
+          <Animated.View
+            pointerEvents="none"
+            accessible={false}
+            importantForAccessibility="no-hide-descendants"
+            style={[styles.pane, { top: paneTop, height: paneHeight, opacity: lift, transform: [{ translateY: paneIn }, { scale: paneScale }] }]}
+          >
+            <View style={styles.paneClip}>
+              {solid ? (
+                // Reduce Transparency is on: a solid pane, no blur.
+                <View style={[StyleSheet.absoluteFill, styles.paneSolid]} />
+              ) : (
+                <AnimatedBlur
+                  intensity={paneBlur}
+                  tint={Platform.OS === "ios" ? "systemUltraThinMaterialDark" : "dark"}
+                  blurMethod="dimezisBlurViewSdk31Plus"
+                  blurTarget={blurTarget}
+                  style={StyleSheet.absoluteFill}
+                />
+              )}
+              <View style={[StyleSheet.absoluteFill, styles.paneSheen]} />
+              <Image source={require("../../assets/glass-grain.png")} resizeMode="repeat" style={[StyleSheet.absoluteFill, styles.paneGrain]} accessible={false} />
+              <View style={styles.paneHighlight} />
+            </View>
+          </Animated.View>
+        ) : null}
         <View style={styles.fade} pointerEvents="none" />
-        <View style={[styles.titleBlock, { bottom: open ? 34 : 70 + insets.bottom }]}>
+        <View
+          style={[styles.titleBlock, { bottom: open ? TITLE_BOTTOM_OPEN : 70 + insets.bottom }]}
+          onLayout={(e) => {
+            if (open) setTitleH(e.nativeEvent.layout.height);
+          }}
+        >
           <View style={styles.brand}>
             <Image source={require("../../assets/splash-icon.png")} style={styles.mark} accessibilityIgnoresInvertColors accessible={false} />
             <Text style={styles.brandText}>Qrono</Text>
@@ -99,6 +151,12 @@ export default function Welcome() {
     </View>
   );
 }
+
+/** How strongly the glass blurs (1–100). On Android it's divided by blurReductionFactor (4). */
+const PANE_INTENSITY = 45;
+/** Gap between the title block and the bottom of the hero once the panel is up. */
+const TITLE_BOTTOM_OPEN = 34;
+const AnimatedBlur = Animated.createAnimatedComponent(BlurView);
 
 /** "on time" in a purple-to-pink blend, one letter at a time (no gradient text in React Native). */
 function Glow({ text }: { text: string }) {
@@ -228,9 +286,19 @@ const styles = StyleSheet.create({
     right: 0,
     top: 0,
     overflow: "hidden",
+  },
+  heroBackground: {
     backgroundColor: "#0a0710",
     experimental_backgroundImage: "radial-gradient(120% 60% at 50% 0%, #2a1450 0%, #0a0710 55%, #000000 100%)",
   },
+  // The frosted glass over the cards: a soft shadow outside, the blur, a sheen, a little grain
+  // and a bright top edge inside.
+  pane: { position: "absolute", left: 14, right: 14, borderRadius: 28, boxShadow: "0px 24px 60px rgba(0, 0, 0, 0.35)" },
+  paneClip: { flex: 1, borderRadius: 28, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.16)" },
+  paneSolid: { backgroundColor: "rgba(22,17,34,0.94)" },
+  paneSheen: { experimental_backgroundImage: "linear-gradient(160deg, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0.03) 60%)" },
+  paneGrain: { width: undefined, height: undefined, opacity: 0.08 },
+  paneHighlight: { position: "absolute", top: 0, left: 24, right: 24, height: 1, backgroundColor: "rgba(255,255,255,0.28)" },
   cards: { position: "absolute", left: 0, right: 0 },
   card: {
     position: "absolute",
