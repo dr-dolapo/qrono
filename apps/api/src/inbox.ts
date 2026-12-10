@@ -35,7 +35,7 @@ export type NoteKind = "part_added" | "part_changed" | "part_removed" | "program
 /** Everything in someone's Inbox, newest first, with how many they haven't seen. */
 export async function buildInbox(db: D1Database, user: { id: string; email: string }): Promise<{ items: InboxItem[]; unread: number }> {
   const now = new Date().toISOString();
-  const [approvals, joins, confirms, invites, notes, seen] = await Promise.all([
+  const [approvals, joins, invites, notes, seen] = await Promise.all([
     db
       .prepare(
         `SELECT e.id, e.name, e.start_at, t.id AS team_id, t.name AS team_name,
@@ -64,18 +64,6 @@ export async function buildInbox(db: D1Database, user: { id: string; email: stri
       )
       .bind(user.id)
       .all<{ id: string; created_at: string; first_name: string; last_name: string; email: string; team_id: string; team_name: string }>(),
-    db
-      .prepare(
-        `SELECT p.id, e.id AS event_id, e.name, e.start_at, e.timezone, t.id AS team_id, t.name AS team_name,
-                (SELECT MAX(sc.changed_at) FROM event_status_changes sc WHERE sc.event_id = e.id AND sc.to_status = 'approved') AS approved_at,
-                (SELECT COUNT(*) FROM task_assignments a WHERE a.participant_id = p.id) AS parts
-           FROM event_participants p
-           JOIN events e ON e.id = p.event_id
-           JOIN teams t ON t.id = e.team_id
-          WHERE p.user_id = ? AND p.response = 'pending' AND e.status IN ('approved', 'live') AND e.end_at > ?`,
-      )
-      .bind(user.id, now)
-      .all<{ id: string; event_id: string; name: string; start_at: string; timezone: string; team_id: string; team_name: string; approved_at: string | null; parts: number }>(),
     db
       .prepare(
         `SELECT i.id, i.role, i.created_at, t.id AS team_id, t.name AS team_name, u.first_name || ' ' || u.last_name AS invited_by
@@ -129,18 +117,6 @@ export async function buildInbox(db: D1Database, user: { id: string; email: stri
       at: j.created_at,
       actions: ["let_in", "decline_join"] as InboxAction[],
       ref: { membershipId: j.id },
-    })),
-    ...confirms.results.map((p) => ({
-      key: `confirm:${p.id}`,
-      kind: "confirm" as const,
-      teamId: p.team_id,
-      teamName: p.team_name,
-      eventId: p.event_id,
-      title: `You're on the program for ${p.name}`,
-      body: p.parts ? `You have ${p.parts} part${p.parts === 1 ? "" : "s"}. Let the team know you'll be there.` : "Let the team know you'll be there.",
-      at: p.approved_at ?? p.start_at,
-      actions: ["confirm", "decline_part", "open"] as InboxAction[],
-      ref: { participantId: p.id },
     })),
     ...invites.results.map((i) => ({
       key: `invite:${i.id}`,

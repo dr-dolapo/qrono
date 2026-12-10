@@ -3,10 +3,8 @@ import { Link } from "react-router";
 import clsx from "clsx";
 import { GuestKey, Who, type WhoPerson } from "./Who";
 import { SubtleDigits } from "./SubtleDigits";
-import { usePresence } from "./usePresence";
 import { allFace, expectedStarts, faceProgress, followPlan, formatFace, meFace, PART_DONE, type Face, type FaceInput, type Tone } from "../faces";
 import { formatDuration, formatTime } from "../time";
-import { SwapText } from "./SwapText";
 
 /** The pushdown's colours (the same in the app and on the lock screen). */
 export const TONE_BG: Record<Tone, string> = { purple: "#460976", amber: "#f5b301", green: "#15803d", red: "#c62828" };
@@ -46,8 +44,6 @@ export function Pushdown(props: {
   chatPanel?: React.ReactNode;
   onMessagesOpened?(): void;
   back: { to: string; label: string } | null;
-  /** Null: no menu (people not on the program). */
-  attendance: { declined: boolean; onDecline(reason: string): Promise<void>; onAttend(): Promise<void> } | null;
   /** Lets an item open its comments (members). */
   itemLink?(id: string): string;
   /** No connection: what's shown is the saved copy (from `savedAt`), and the countdown follows the plan. */
@@ -70,12 +66,9 @@ export function Pushdown(props: {
   // The colour runs to the top of the screen: the browser's own bar and the page behind it follow.
   useTone(face.tone);
 
-  const [menu, setMenu] = useState(false);
-  const [declining, setDeclining] = useState(false);
   // Your part is done: a confetti popper pops up from behind the black sheet.
   const celebrate = tab === "me" && !!me && me.caption === PART_DONE;
   const header = useRef<HTMLElement>(null);
-  const moreMenu = usePresence(menu);
   // The highlight behind the chosen tab slides from tab to tab. It snaps into place on first
   // paint and on resize, and only animates when the tab changes.
   const tablist = useRef<HTMLDivElement>(null);
@@ -130,33 +123,7 @@ export function Pushdown(props: {
           ) : (
             <span />
           )}
-          {props.attendance && (
-            <div className="pd-menu-wrap">
-              <button type="button" className="pd-round" aria-label="More" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
-                  <circle cx="12" cy="5" r="1.8" />
-                  <circle cx="12" cy="12" r="1.8" />
-                  <circle cx="12" cy="19" r="1.8" />
-                </svg>
-              </button>
-              {moreMenu.mounted && (
-                <>
-                  {menu && <button type="button" className="pd-scrim" aria-label="Close menu" onClick={() => setMenu(false)} />}
-                  <div className={clsx("pd-menu", moreMenu.closing && "is-closing")} role="menu">
-                    {props.attendance.declined ? (
-                      <button type="button" role="menuitem" onClick={() => (setMenu(false), void props.attendance!.onAttend())}>
-                        I can make it after all
-                      </button>
-                    ) : (
-                      <button type="button" role="menuitem" className="pd-danger" onClick={() => (setMenu(false), setDeclining(true))}>
-                        I can't make it
-                      </button>
-                    )}
-                  </div>
-                </>
-              )}
-            </div>
-          )}
+
         </div>
         <Countdown face={face} now={now} />
         {celebrate && <Celebration from={header} />}
@@ -203,7 +170,6 @@ export function Pushdown(props: {
         </div>
       </nav>
 
-      {declining && props.attendance && <DeclineDialog onClose={() => setDeclining(false)} onSend={props.attendance.onDecline} />}
     </main>
   );
 }
@@ -436,68 +402,6 @@ function MessagesTab({ messages, tz }: { messages: PushdownMessage[]; tz: string
   );
 }
 
-function DeclineDialog({ onClose, onSend }: { onClose(): void; onSend(reason: string): Promise<void> }) {
-  const [reason, setReason] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    ref.current?.showModal();
-  }, []);
-  // Close with a short shrink-and-fade, then let the page remove it.
-  const [closing, setClosing] = useState(false);
-  function dismiss() {
-    if (closing) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return onClose();
-    setClosing(true);
-    setTimeout(onClose, 150);
-  }
-  async function send() {
-    if (reason.trim().length < 3) return setError("Tell the team why you can't take part.");
-    setBusy(true);
-    setError(null);
-    try {
-      await onSend(reason.trim());
-      dismiss();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <dialog
-      ref={ref}
-      className={clsx("pd-dialog", closing && "is-closing")}
-      onCancel={(e) => {
-        e.preventDefault();
-        dismiss();
-      }}
-      onClose={onClose}
-      aria-labelledby="pd-decline-title"
-    >
-      <h2 id="pd-decline-title">Can't make it?</h2>
-      <p className="pd-muted">Let the team know why, so they can find someone else.</p>
-      <label htmlFor="pd-reason" className="pd-label">
-        Reason
-      </label>
-      <textarea id="pd-reason" rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
-      {error && (
-        <p className="pd-error" role="alert">
-          {error}
-        </p>
-      )}
-      <div className="pd-dialog-actions">
-        <button type="button" className="button" onClick={dismiss}>
-          Cancel
-        </button>
-        <button type="button" className="button button-primary" disabled={busy} onClick={send}>
-          <SwapText text={busy ? "Sending…" : "Tell the team"} />
-        </button>
-      </div>
-    </dialog>
-  );
-}
 
 /** Paints the browser's bar (theme-color) and the page behind it in the pushdown's colour. */
 function useTone(tone: Tone) {

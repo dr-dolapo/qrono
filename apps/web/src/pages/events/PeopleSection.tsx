@@ -28,7 +28,6 @@ export function PeopleSection({
   const [error, setError] = useState<string | null>(null);
   const taskCount = (pid: string) => tasks.filter((t) => t.assigneeIds.includes(pid)).length;
   const showResponses = event.status === "approved" || event.status === "live" || event.status === "past";
-  const confirmed = participants.filter((p) => p.response === "acknowledged").length;
   const missingEmail = participants.filter((p) => !p.email);
 
   const statusOf = (p: Participant) => {
@@ -39,13 +38,12 @@ export function PeopleSection({
 
   if (participants.length === 0) return <p className="muted">Nobody yet. People are added when you choose them under Who on an agenda item.</p>;
 
-  /** Right-hand status: replies once approved, otherwise team status. */
+  /**
+   * Right-hand status: whether they're on Qrono (everyone on the program is taken to be
+   * attending; nobody is asked to confirm). A "can't make it" sent before that still shows.
+   */
   const rightStatus = (p: Participant) => {
-    if (showResponses) {
-      if (p.response === "acknowledged") return { icon: "check" as const, tone: "good", label: "Confirmed" };
-      if (p.response === "declined") return { icon: "warn" as const, tone: "bad", label: "Can't make it" };
-      return { icon: "clock" as const, tone: "warn", label: "No reply yet" };
-    }
+    if (showResponses && p.response === "declined") return { icon: "warn" as const, tone: "bad", label: "Can't make it" };
     if (!p.email) return { icon: "warn" as const, tone: "bad", label: "Needs an email" };
     const st = statusOf(p).status;
     if (st === "member") return { icon: "check" as const, tone: "good", label: "Joined" };
@@ -57,7 +55,7 @@ export function PeopleSection({
     <section aria-label="People on this program">
       <p className="tab-intro">
         {showResponses
-          ? `${confirmed} of ${participants.length} confirmed they'll be there.`
+          ? "Everyone chosen under Who. They've been emailed their part."
           : "Everyone chosen under Who. When the program is approved, they're emailed their part, and anyone new is invited to join the team."}
       </p>
       {missingEmail.length > 0 && permissions.canEdit && (

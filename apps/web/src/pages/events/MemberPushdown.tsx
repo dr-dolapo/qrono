@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ApiError, api, type EventDetail } from "../../api";
+import type { EventDetail } from "../../api";
 import { Pushdown, type PushdownMessage } from "../../components/Pushdown";
 import type { FaceTask } from "../../faces";
 import { useClock } from "../../useClock";
@@ -14,12 +14,10 @@ export function MemberPushdown({
   detail,
   live,
   broadcastVersion,
-  onUpdated,
 }: {
   detail: EventDetail;
   live: { state: LiveState | null; clockOffset: number };
   broadcastVersion: number;
-  onUpdated(d: EventDetail): void;
 }) {
   const { event, tasks, participants, me } = detail;
   const now = useClock().getTime() + live.clockOffset;
@@ -43,13 +41,7 @@ export function MemberPushdown({
   }));
   const mine = new Set(participant && !declined ? tasks.filter((t) => t.assigneeIds.includes(participant.id)).map((t) => t.id) : []);
 
-  async function respond(response: "acknowledged" | "declined", reason?: string) {
-    try {
-      onUpdated(await api<EventDetail>(`/events/${event.id}/response`, { body: response === "declined" ? { response, reason } : { response } }));
-    } catch (err) {
-      throw new Error(err instanceof ApiError ? (err.fields.reason ?? err.message) : "Something went wrong. Please try again.");
-    }
-  }
+
 
   // Newest first, for "latest message" on Me and the unread dot.
   const list: PushdownMessage[] = chat.messages
@@ -81,7 +73,6 @@ export function MemberPushdown({
       chatPanel={<Chat eventId={event.id} chat={chat} timeZone={event.timezone} onChanged={reloadChat} />}
       onMessagesOpened={() => setSeenAt(new Date().toISOString())}
       back={{ to: "/admin", label: "Back to events" }}
-      attendance={participant ? { declined, onDecline: (reason) => respond("declined", reason), onAttend: () => respond("acknowledged") } : null}
     >
     </Pushdown>
   );

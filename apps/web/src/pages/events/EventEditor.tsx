@@ -14,7 +14,6 @@ import { GuestKey, guestNames } from "../../components/Who";
 import { Chat, useBroadcastSignal, useChat } from "../../components/Chat";
 import { EventDetailsForm } from "./EventDetailsForm";
 import { LiveNow } from "./LiveNow";
-import { MyPart } from "./MyPart";
 import { MemberPushdown } from "./MemberPushdown";
 import { PeopleSection } from "./PeopleSection";
 import { DeleteEvent } from "./DeleteEvent";
@@ -99,7 +98,7 @@ export function EventEditor() {
   // People taking part (not running it) get the pushdown once it's approved or live: one big
   // countdown, with Me, All and Messages. Admins and Planners keep the full page.
   if (liveActive && !detail.permissions.canManage) {
-    return <MemberPushdown detail={detail} live={live} broadcastVersion={broadcastSignal.version} onUpdated={setDetail} />;
+    return <MemberPushdown detail={detail} live={live} broadcastVersion={broadcastSignal.version} />;
   }
 
   const { event, permissions, tasks, participants } = detail;
@@ -108,10 +107,13 @@ export function EventEditor() {
   const showBroadcasts = (event.status === "approved" || event.status === "live" || event.status === "past") && permissions.canManage;
 
   const rail = <StatusRail detail={detail} mutate={mutate} />;
+  // Once approved, the name, description and start time are locked (everyone has been told them);
+  // only a delay, from the live controls, can move the start.
+  const detailsEditable = permissions.canEdit && (event.status === "draft" || event.status === "review");
 
   return (
     <AppShell rail={rail} railLined>
-      {editingDetails ? (
+      {editingDetails && detailsEditable ? (
         <section className="settings-section">
           <div className="section-head">
             <h2>Event details</h2>
@@ -137,12 +139,7 @@ export function EventEditor() {
               <span className="title-pre">Event:</span> {event.name}
             </h1>
             <div className="title-actions">
-              {(event.status === "approved" || event.status === "live") && permissions.canRunLive && (
-                <Link className="button button-secondary button-small" to={`/command/${event.id}`} target="_blank" rel="noopener">
-                  <Icon name="play" size={13} /> Open live view
-                </Link>
-              )}
-              {permissions.canEdit && (
+              {detailsEditable && (
                 <Menu.Root>
                   <Menu.Trigger className="button button-secondary button-small button-icon" aria-label="More actions">
                     <Icon name="dots" />
@@ -165,7 +162,7 @@ export function EventEditor() {
             <span>
               {formatLongDate(event.startAt, tz)} · {formatWhenWithZone(event.startAt, event.endAt, tz, tasks.length > 0)}
             </span>
-            {permissions.canEdit && (
+            {detailsEditable && (
               <button type="button" className="edit-link" onClick={() => setEditingDetails(true)}>
                 <Icon name="pencil" size={13} /> Edit details
               </button>
@@ -176,7 +173,6 @@ export function EventEditor() {
       )}
 
       <LiveNow detail={detail} live={live} onStatusChange={load} />
-      <MyPart detail={detail} mutate={mutate} />
 
       <Tabs.Root value={tab} onValueChange={(v) => setTab(v as Tab)} className="tabs">
         <Tabs.List className="tab-list" aria-label="Program">

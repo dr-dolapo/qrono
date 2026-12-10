@@ -173,9 +173,17 @@ export const events = new Hono<AppEnv>()
   .patch("/:eventId", json(eventFields.partial()), async (c) => {
     const { event } = await loadEditableEvent(c, c.req.param("eventId"));
     const body = c.req.valid("json");
-    if (event.status === "live") {
-      if (body.startAt && body.startAt !== event.start_at) {
-        fail(409, "The event has already started, so its start time can't change.", { fields: { startAt: "The event has already started." } });
+    // Once approved, the event's details are locked: everyone has been told the name and time.
+    // Only a delay (from the live controls) can move the start after that.
+    if (event.status !== "draft" && event.status !== "review") {
+      const changes =
+        (body.name !== undefined && body.name !== event.name) ||
+        (body.startAt !== undefined && body.startAt !== event.start_at) ||
+        (body.description !== undefined && (body.description || null) !== event.description);
+      if (changes) {
+        fail(409, "This event is approved, so its name, description and start time can't change. To start later, delay it from the live controls.", {
+          code: "event_locked",
+        });
       }
     }
     if (body.startAt && body.startAt !== event.start_at) checkStart(body.startAt, event.timezone);
