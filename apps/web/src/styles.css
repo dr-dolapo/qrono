@@ -1562,17 +1562,45 @@ a.pd-row-main:hover strong { text-decoration: underline; }
 .screen-link:hover .screen-tip, .screen-link:focus-visible .screen-tip { opacity: 1; }
 
 /* While live: a LIVE banner in place of the menu. */
-.live-bar { position: sticky; top: 0; z-index: 30; height: 64px; border-bottom: 1px solid #3b1111; background: linear-gradient(180deg, #2a0d0d, #120607); }
-.live-bar-inner { max-width: 1160px; height: 100%; margin: 0 auto; padding: 0 32px; display: flex; align-items: center; gap: 14px; min-width: 0; }
+.live-bar { position: sticky; top: 0; z-index: 30; height: 96px; border-bottom: 1px solid #3b1111; background: linear-gradient(180deg, #2a0d0d, #120607); }
+.live-bar-inner { max-width: 1280px; height: 100%; margin: 0 auto; padding: 0 32px; display: flex; align-items: center; gap: 22px; min-width: 0; }
 .live-bar-tag { display: inline-flex; align-items: center; gap: 8px; font-weight: 800; color: #fca5a5; letter-spacing: 0.04em; }
 .live-bar-tag i { width: 10px; height: 10px; border-radius: 5px; background: #ef4444; box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.25); animation: live-pulse 2s ease-in-out infinite; }
 @keyframes live-pulse { 50% { box-shadow: 0 0 0 7px rgba(239, 68, 68, 0.08); } }
 .live-bar-name { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.live-bar-meta { color: var(--ink-3); white-space: nowrap; }
+.live-bar-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.live-bar-meta { font-size: 12px; color: #c99; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Progress dots in the LIVE banner. Solid colours only (no transparency), so nothing shows through
+   where shapes meet. #351d1d is #fecaca at 10% on the banner. The line ends at the item on now. */
+.lp { position: relative; flex: 0 1 var(--lp-w); min-width: 160px; height: 62px; margin: 14px 60px 0 11px; padding: 0; list-style: none; }
+.lp-line { position: absolute; top: 10px; height: 2px; background: #351d1d; }
+.lp-mark { position: absolute; top: 0; width: 22px; height: 22px; margin-left: -11px; display: inline-flex; align-items: center; justify-content: center; outline: none; }
+.lp-box { width: 20px; height: 20px; border-radius: 5px; border: 2px solid rgba(255, 255, 255, 0.35); box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; }
+.lp-box-done { border: 0; background: #351d1d; color: #5a3434; }
+.lp-dot { border-radius: 50%; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; }
+.lp-dot-done { width: 18px; height: 18px; background: #351d1d; color: #5a3434; }
+.lp-dot-up { width: 16px; height: 16px; border: 2px solid rgba(255, 255, 255, 0.3); }
+.lp-dot-now { width: 22px; height: 22px; background: #2a0d0d; border: 3px solid #fff; box-shadow: 0 0 0 5px #3d2323; }
+.lp-dot-now.lp-dot-over { border-color: #f87171; }
+.lp-time, .lp-sub { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; color: #4f3434; }
+.lp-time { top: 28px; font-size: 12px; font-weight: 600; }
+.lp-sub { top: 44px; font-size: 11px; }
+.lp-tip {
+  position: absolute; top: 30px; left: 50%; transform: translateX(-50%); z-index: 2; white-space: nowrap; pointer-events: none;
+  font-size: 12px; background: #2a2c35; color: #fff; padding: 6px 10px; border-radius: 8px; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+  opacity: 0; transition: opacity var(--duration-quick) ease-out;
+}
+.lp-mark:hover .lp-tip, .lp-mark:focus-visible .lp-tip { opacity: 1; }
+.lp-mark:focus-visible .lp-dot { outline: 2px solid #fca5a5; outline-offset: 3px; }
+/* The last dots' names would run off the edge: keep them inside. */
+.lp-mark:nth-last-child(-n + 3) .lp-tip { left: auto; right: -4px; transform: none; }
+@media (max-width: 900px) { .lp { display: none; } }
 .live-bar-grow { flex: 1; }
 
 /* Chat in the rail (approved, live and past programs). */
 .rail-chat { display: flex; flex-direction: column; height: calc(100vh - 64px - 80px); position: sticky; top: 104px; min-height: 360px; }
+.app-frame:has(.live-bar) .rail-chat { height: calc(100vh - 96px - 80px); top: 136px; }
 .rail-chat-head h2 { margin: 0 0 14px; font-size: 16px; }
 .rail-chat .chat { flex: 1; min-height: 0; overflow-y: auto; justify-content: flex-end; }
 .rail-chat .chat-bubble { max-width: 92%; }
