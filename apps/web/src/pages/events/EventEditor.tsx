@@ -6,7 +6,8 @@ import { ApiError, STATUS_LABEL, api, type EventDetail, type Person } from "../.
 import { AppShell, refreshComingUp } from "../../components/AppShell";
 import { Alert } from "../../components/Form";
 import { Icon } from "../../components/Icon";
-import { formatLongDate, formatTime, formatWhenWithZone } from "../../time";
+import { formatLongDate, formatWhenWithZone } from "../../time";
+import { LiveProgress, liveMeta } from "./LiveProgress";
 import { useLiveEvent } from "../../useLiveEvent";
 import { AgendaSection } from "./AgendaSection";
 import { GuestKey, guestNames } from "../../components/Who";
@@ -135,13 +136,12 @@ export function EventEditor() {
           <span className="live-bar-tag">
             <i aria-hidden="true" /> LIVE
           </span>
-          <span className="live-bar-name">{event.name}</span>
-          <span className="live-bar-meta">
-            {live.state?.tasks.find((t) => t.actualStartAt) &&
-              `started ${formatTime(live.state.tasks.find((t) => t.actualStartAt)!.actualStartAt!, tz)} · `}
-            ends around {formatTime(new Date(Math.max(Date.parse(live.state?.event.endAt ?? event.endAt), now)).toISOString(), tz)}
-          </span>
+          <div className="live-bar-title">
+            <span className="live-bar-name">{event.name}</span>
+            {live.state && <span className="live-bar-meta">{liveMeta(live.state, now)}</span>}
+          </div>
           <span className="live-bar-grow" />
+          {live.state && live.state.tasks.length > 0 && <LiveProgress state={live.state} now={now} timeZone={tz} />}
         </div>
       </header>
     ) : undefined;
