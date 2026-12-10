@@ -148,6 +148,22 @@ describe("running an event live", () => {
   });
 });
 
+describe("adding time to the item on now", () => {
+  it("lengthens the item on now and moves the end, only while live and only for Admins and Planners", async () => {
+    await approve();
+    expect((await ada.post(`/api/events/${eventId}/live/add-time`, { minutes: 3 })).status).toBe(409);
+    await ada.post(`/api/events/${eventId}/live/start`);
+    const before = (await ada.get(`/api/events/${eventId}`)).json;
+    const on = before.tasks[0];
+    expect((await chi.post(`/api/events/${eventId}/live/add-time`, { minutes: 3 })).status).toBe(403);
+    expect((await ada.post(`/api/events/${eventId}/live/add-time`, { minutes: 0 })).status).toBe(400);
+    const res = await ada.post(`/api/events/${eventId}/live/add-time`, { minutes: 3 });
+    expect(res.status).toBe(200);
+    expect(res.json.tasks[0].durationMinutes).toBe(on.durationMinutes + 3);
+    expect(Date.parse(res.json.event.endAt)).toBe(Date.parse(before.event.endAt) + 3 * 60_000);
+  });
+});
+
 describe("delaying the start", () => {
   it("moves the whole program, posts a chat note to everyone on it, and emails no one", async () => {
     await approve();

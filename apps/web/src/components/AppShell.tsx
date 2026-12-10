@@ -89,7 +89,20 @@ function BillingBanner({ teamId, isAdmin }: { teamId: string; isAdmin: boolean }
  * The signed-in admin area: a top menu (logo, Events, People, Settings, then New event, help,
  * team and account), the page, and an optional right rail.
  */
-export function AppShell({ children, rail, railLined = false, wide = false }: { children: ReactNode; rail?: ReactNode; railLined?: boolean; wide?: boolean }) {
+export function AppShell({
+  children,
+  rail,
+  railLined = false,
+  wide = false,
+  liveBar,
+}: {
+  children: ReactNode;
+  rail?: ReactNode;
+  railLined?: boolean;
+  wide?: boolean;
+  /** While an event is live: a LIVE banner in place of the menu, so nobody wanders off mid-event. */
+  liveBar?: ReactNode;
+}) {
   const { user, teams, currentTeam, setCurrentTeam, logout } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -110,6 +123,7 @@ export function AppShell({ children, rail, railLined = false, wide = false }: { 
 
   return (
     <div className="app-frame">
+      {liveBar ?? (
       <header className="topbar">
         <div className="topbar-inner">
           <Link to="/admin" className="topbar-logo" aria-label="Qrono home">
@@ -197,6 +211,7 @@ export function AppShell({ children, rail, railLined = false, wide = false }: { 
           </Menu.Root>
         </div>
       </header>
+      )}
 
       <div className={clsx("app-shell", rail && "has-rail", wide && "is-wide")}>
         <main className="app-main">
