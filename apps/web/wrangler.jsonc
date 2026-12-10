@@ -9,7 +9,8 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"]
+    // Every request goes through the Worker first, so plain http is sent to https.
+    "run_worker_first": true
   },
 
   // /api/* is forwarded to the qrono-api Worker, so web and API share one domain.
