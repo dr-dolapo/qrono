@@ -554,10 +554,8 @@ async function resolveWho(c: Ctx, event: EventRow, who: WhoRef[]): Promise<strin
           continue;
         }
       }
-      // An approved program invites new people straight away, so they need an email first.
-      if (isPublished(event.status) && !contact!.email) {
-        bad(`Add an email for ${contact!.name} first. This program is already approved, so they're invited straight away.`);
-      }
+      // No email is fine, even after approval: the Planner knows who's taking part. Without one,
+      // they simply aren't sent the program.
       const existing = await db
         .prepare("SELECT id FROM event_participants WHERE event_id = ? AND (contact_id = ? OR (user_id IS NULL AND ? <> '' AND guest_email = ?))")
         .bind(event.id, contact!.id, contact!.email ?? "", contact!.email ?? "")
