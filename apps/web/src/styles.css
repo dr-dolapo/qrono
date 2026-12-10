@@ -1512,11 +1512,6 @@ a.pd-row-main:hover strong { text-decoration: underline; }
 .lc-main:active { transform: scale(0.97); }
 .lc-main:disabled { opacity: 0.6; cursor: default; }
 .lc-main.lc-undo { background: #2a2c35; color: #fff; }
-.lc-end { margin-top: 8px; border: 0; background: none; color: #fca5a5; font: inherit; font-size: 13px; cursor: pointer; padding: 4px; }
-.lc-end:hover { text-decoration: underline; }
-.lc-confirm { margin-top: 10px; font-size: 13px; }
-.lc-confirm p { margin: 0 0 8px; color: var(--ink-2); }
-.lc-confirm-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .lc-error { margin: 8px 0 0; font-size: 13px; color: #fca5a5; }
 .lc-done { margin: 10px 0 0; display: flex; align-items: center; gap: 6px; font-size: 13px; color: #cfe9d7; }
 
@@ -1575,8 +1570,6 @@ a.pd-row-main:hover strong { text-decoration: underline; }
 .live-bar-name { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .live-bar-meta { color: var(--ink-3); white-space: nowrap; }
 .live-bar-grow { flex: 1; }
-.live-bar-exit { border: 1px solid #4a1d1d; background: none; color: var(--ink-2); font: inherit; font-size: 13px; padding: 8px 12px; border-radius: 10px; cursor: pointer; }
-.live-bar-exit:hover { background: rgba(255, 255, 255, 0.06); color: #fff; }
 
 /* Chat in the rail (approved, live and past programs). */
 .rail-chat { display: flex; flex-direction: column; height: calc(100vh - 64px - 80px); position: sticky; top: 104px; min-height: 360px; }
@@ -1612,3 +1605,21 @@ a.pd-row-main:hover strong { text-decoration: underline; }
   .lc-add-steps, .lc-main, .lc-step, .agenda-gap-button { transition: none; }
   .lc-ring .lc-ring-left, .live-bar-tag i { animation: none; }
 }
+
+/* "Ends 11:48 PM" under the agenda: plain text until hovered or focused, then "End event early",
+   which only ends the event when held for 5 seconds (the red fills from left to right). */
+.hold-end-wrap { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.hold-end {
+  position: relative; display: inline-grid; overflow: hidden; height: 32px; min-width: 150px; padding: 0 12px; margin: -6px -12px -6px 0;
+  border: 1px solid transparent; border-radius: 9px; background: none; color: inherit; font: inherit; font-size: inherit; cursor: pointer;
+  user-select: none; -webkit-user-select: none; touch-action: none;
+  transition: border-color var(--duration-quick) ease-out, background-color var(--duration-quick) ease-out;
+}
+.hold-end > span:not(.hold-end-fill) { grid-area: 1 / 1; align-self: center; justify-self: end; white-space: nowrap; position: relative; transition: opacity var(--duration-quick) ease-out; }
+.hold-end-action { opacity: 0; color: #fecaca; font-weight: 700; }
+.hold-end:hover, .hold-end:focus-visible, .hold-end.is-holding { border-color: rgba(248, 113, 113, 0.45); background: rgba(248, 113, 113, 0.08); outline: none; }
+.hold-end:hover .hold-end-ends, .hold-end:focus-visible .hold-end-ends, .hold-end.is-holding .hold-end-ends { opacity: 0; }
+.hold-end:hover .hold-end-action, .hold-end:focus-visible .hold-end-action, .hold-end.is-holding .hold-end-action { opacity: 1; }
+.hold-end-fill { position: absolute; inset: 0; background: rgba(220, 38, 38, 0.55); transform: scaleX(0); transform-origin: left; }
+.hold-end.is-holding .hold-end-fill { transform: scaleX(1); transition: transform 5s linear; }
+.hold-end:focus-visible { box-shadow: 0 0 0 2px #fca5a5; }

@@ -168,7 +168,7 @@ describe("Who on an agenda item", () => {
     expect(t.emails.every((e) => !!e.to)).toBe(true);
   });
 
-  it("needs a new person's email before adding them to an approved program", async () => {
+  it("adds someone without an email to an approved program (they just aren't emailed)", async () => {
     const bola = await person("Bola", "bola@example.com");
     const bolaId = await joinTeam(bola, "bola@example.com");
     const id = await newEvent();
@@ -176,8 +176,8 @@ describe("Who on an agenda item", () => {
     await approve(id);
     const jack = await addContact("Jack Sparrow");
     const res = await ada.post(`/api/events/${id}/tasks`, { title: "Prayer", durationMinutes: 5, who: [{ contactId: jack.contactId }] });
-    expect(res.status).toBe(400);
-    expect(res.json.fields.who).toMatch(/Add an email for Jack Sparrow first/);
+    expect(res.status).toBe(201);
+    expect(res.json.participants.map((p: { name: string }) => p.name)).toContain("Jack Sparrow");
   });
 
   it("merges a new person into the member with that email", async () => {

@@ -94,6 +94,8 @@ export function AgendaSection({
   others = [],
   onEditing,
   liveStatus,
+  live = false,
+  renderEnds,
 }: {
   detail: EventDetail;
   mutate: Mutate;
@@ -105,6 +107,9 @@ export function AgendaSection({
   onEditing?: (taskId: string | null) => void;
   /** While live: each item's status as it happens (done items are crossed out). */
   liveStatus?: Map<string, string>;
+  /** Running the event: quieter (no hints), and "Ends …" becomes the hold-to-end button. */
+  live?: boolean;
+  renderEnds?: (text: string) => ReactNode;
 }) {
   const { participants, permissions, event, schedule } = detail;
   // While a drag is being saved, show the new order straight away.
@@ -321,7 +326,8 @@ export function AgendaSection({
   const editorProps = {
     teamId: event.teamId,
     people: pickable,
-    needEmailForNew: published,
+    // Nobody needs an email to be added, even after approval: the Planner knows who's taking part.
+    needEmailForNew: false,
     onCreatePerson: createPerson,
     draft: event.status === "draft",
   };
@@ -496,8 +502,9 @@ export function AgendaSection({
         ))}
       {tasks.length > 0 && (
         <p className="agenda-foot">
-          <span>{permissions.canEdit ? (published ? "Hover between items to add one" : "Drag handle to reorder") : ""}</span>
-          <span>Ends {formatTime(schedule.endsAt, event.timezone)}</span>
+          {/* While live, adding between items is left for the planner to discover. */}
+          <span>{permissions.canEdit && !live ? (published ? "Hover between items to add one" : "Drag handle to reorder") : ""}</span>
+          {renderEnds ? renderEnds(`Ends ${formatTime(schedule.endsAt, event.timezone)}`) : <span>Ends {formatTime(schedule.endsAt, event.timezone)}</span>}
         </p>
       )}
     </section>

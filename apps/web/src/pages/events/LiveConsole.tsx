@@ -127,8 +127,9 @@ function TapToAdd({
 /**
  * The live controls on the event page (Admins and Planners), once the program is approved:
  * what's on now (or the countdown to the start) and what's next, side by side at 3 : 1.
- * Before the start: Delay start and Start event now. Live: Add time, Start next (with Undo) and
- * End event. The full-screen live screen for the stage still opens from the icon at the top.
+ * Before the start: Delay start and Start event now. Live: Add time and Start next (with Undo).
+ * Ending the event is kept well away from these: hold "End event early" under the agenda.
+ * The full-screen live screen for the stage still opens from the icon at the top.
  */
 export function LiveConsole({
   detail,
@@ -147,16 +148,14 @@ export function LiveConsole({
   const startAt = state?.event.startAt ?? detail.event.startAt;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [confirmEnd, setConfirmEnd] = useState(false);
   const [undoUntil, setUndoUntil] = useState(0);
 
   const command = useCallback(
-    async (action: "start" | "next" | "undo" | "end") => {
+    async (action: "start" | "next" | "undo") => {
       setBusy(true);
       setError(null);
       try {
         setState(await api<LiveState>(`/events/${eventId}/live/${action}`, { method: "POST", body: {} }));
-        setConfirmEnd(false);
         setUndoUntil(action === "next" ? Date.now() + UNDO_FOR_MS : 0);
       } catch (err) {
         setError(err instanceof ApiError ? err.message : "That didn't go through. Check the connection.");
@@ -191,24 +190,6 @@ export function LiveConsole({
   const soon = remaining !== null && !overrun && remaining < detail.team.liveWarningMinutes * 60_000;
   const startsIn = Date.parse(startAt) - now;
   const showUndo = live && undoUntil > now;
-
-  const endBlock = confirmEnd ? (
-    <div className="lc-confirm" role="alertdialog" aria-label="End the event?">
-      <p>End the event now? Items that haven't run are marked skipped.</p>
-      <div className="lc-confirm-actions">
-        <button type="button" className="button button-danger button-small" disabled={busy} onClick={() => command("end")}>
-          End event
-        </button>
-        <button type="button" className="button button-soft button-small" onClick={() => setConfirmEnd(false)}>
-          Keep going
-        </button>
-      </div>
-    </div>
-  ) : (
-    <button type="button" className="lc-end" onClick={() => setConfirmEnd(true)}>
-      End event
-    </button>
-  );
 
   return (
     <section className="lc" aria-label="Live controls">
@@ -281,8 +262,86 @@ export function LiveConsole({
             <Icon name="play" size={13} /> Start event now
           </button>
         )}
-        {endBlock}
       </div>
     </section>
+  );
+}
+
+/** How long "End event early" has to be held down. */
+export const HOLD_TO_END_MS = 5_000;
+
+/**
+ * Under the agenda, "Ends 11:48 PM". For Admins and Planners running the event, hovering it (or
+ * tabbing to it) turns it into "End event early", which only works if held for 5 seconds: the
+ * button fills up as it's held, and letting go before then does nothing.
+ */
+export function HoldToEnd({ endsText, eventId, onEnded }: { endsText: string; eventId: string; onEnded: (s: LiveState) => void }) {
+  const [holding, setHolding] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stop = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    setHolding(false);
+  };
+  useEffect(() => stop, []);
+  const start = () => {
+    if (busy || timer.current) return;
+    setError(null);
+    setHolding(true);
+    timer.current = setTimeout(async () => {
+      timer.current = null;
+      setHolding(false);
+      setBusy(true);
+      try {
+        onEnded(await api<LiveState>(`/events/${eventId}/live/end`, { method: "POST", body: {} }));
+      } catch (err) {
+        setError(err instanceof ApiError ? err.message : "Couldn't end the event. Check the connection.");
+      } finally {
+        setBusy(false);
+      }
+    }, HOLD_TO_END_MS);
+  };
+  return (
+    <span className="hold-end-wrap">
+      <button
+        type="button"
+        className={clsx("hold-end", holding && "is-holding")}
+        disabled={busy}
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          start();
+        }}
+        onPointerUp={stop}
+        onPointerCancel={stop}
+        onKeyDown={(e) => {
+          if ((e.key === " " || e.key === "Enter") && !e.repeat) {
+            e.preventDefault();
+            start();
+          }
+        }}
+        onKeyUp={(e) => (e.key === " " || e.key === "Enter") && stop()}
+        onBlur={stop}
+        onContextMenu={(e) => e.preventDefault()}
+        aria-label={`${endsText}. End event early: press and hold for 5 seconds`}
+      >
+        <span className="hold-end-fill" aria-hidden="true" />
+        <span className="hold-end-ends" aria-hidden="true">
+          {endsText}
+        </span>
+        <span className="hold-end-action" aria-hidden="true">
+          {busy ? "Ending…" : holding ? "Keep holding to end…" : "End event early"}
+        </span>
+      </button>
+      <span className="visually-hidden" role="status">
+        {holding ? "Keep holding to end the event" : ""}
+      </span>
+      {error && (
+        <span className="lc-error" role="alert">
+          {error}
+        </span>
+      )}
+    </span>
   );
 }

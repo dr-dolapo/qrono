@@ -13,7 +13,7 @@ import { GuestKey, guestNames } from "../../components/Who";
 import { Chat, useBroadcastSignal, useChat } from "../../components/Chat";
 import { EventDetailsForm } from "./EventDetailsForm";
 import { LiveNow } from "./LiveNow";
-import { LiveConsole } from "./LiveConsole";
+import { HoldToEnd, LiveConsole } from "./LiveConsole";
 import { MissingEmails } from "./MissingEmails";
 import { useClock } from "../../useClock";
 import { MemberPushdown } from "./MemberPushdown";
@@ -34,8 +34,6 @@ export function EventEditor() {
   const [detail, setDetail] = useState<EventDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [editingDetails, setEditingDetails] = useState(false);
-  // While live, the menu is swapped for a LIVE banner; "Exit live mode" brings it back.
-  const [menuBack, setMenuBack] = useState(false);
 
   const load = useCallback(() => {
     api<EventDetail>(`/events/${eventId}`)
@@ -43,7 +41,6 @@ export function EventEditor() {
       .catch((err) => setLoadError(err instanceof ApiError ? err.message : "Couldn't load this event."));
   }, [eventId]);
   useEffect(load, [load]);
-  useEffect(() => setMenuBack(false), [eventId]);
 
   // The team's people list, for Who and for people's status (Admins and Planners only).
   const [people, setPeople] = useState<Person[]>([]);
@@ -131,7 +128,8 @@ export function EventEditor() {
   const detailsEditable = permissions.canEdit && (event.status === "draft" || event.status === "review");
 
   const liveBar =
-    isLive && !menuBack ? (
+    // Stays until the event ends: nobody should wander off mid-event.
+    isLive ? (
       <header className="live-bar" role="banner">
         <div className="live-bar-inner">
           <span className="live-bar-tag">
@@ -144,9 +142,6 @@ export function EventEditor() {
             ends around {formatTime(new Date(Math.max(Date.parse(live.state?.event.endAt ?? event.endAt), now)).toISOString(), tz)}
           </span>
           <span className="live-bar-grow" />
-          <button type="button" className="live-bar-exit" onClick={() => setMenuBack(true)}>
-            Exit live mode
-          </button>
         </div>
       </header>
     ) : undefined;
@@ -226,7 +221,8 @@ export function EventEditor() {
         <LiveNow detail={detail} live={live} onStatusChange={load} />
       )}
 
-      {permissions.canEdit && <MissingEmails detail={detail} reloadPeople={loadPeople} reloadEvent={load} />}
+      {/* A reminder before the event; once it's live, it's the last thing anyone needs. */}
+      {permissions.canEdit && !isLive && <MissingEmails detail={detail} reloadPeople={loadPeople} reloadEvent={load} />}
 
       <section className="agenda-block" aria-labelledby="agenda-title">
         <div className="agenda-head">
@@ -245,8 +241,10 @@ export function EventEditor() {
           others={draftTogether ? others : []}
           onEditing={draftTogether ? live.sendEditing : undefined}
           liveStatus={liveStatus}
+          live={isLive}
+          renderEnds={running ? (text) => <HoldToEnd endsText={text} eventId={event.id} onEnded={(s) => (live.setState(s), load())} /> : undefined}
         />
-        <GuestKey names={guestNames(detail)} />
+        {!isLive && <GuestKey names={guestNames(detail)} />}
       </section>
 
       {permissions.canDelete && <DeleteEvent eventId={event.id} past={event.status === "past"} />}
