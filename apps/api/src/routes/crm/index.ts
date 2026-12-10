@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { loadSalesSession, type CrmEnv } from "../../crm/session";
 import { crmAuth, crmPeople } from "./accounts";
 import { crmClaims } from "./claims";
+import { crmCommission } from "./commission";
 import { crmEnterprise } from "./enterprise";
 import { crmPipeline } from "./pipeline";
 import { crmReports } from "./reports";
@@ -14,4 +15,5 @@ export const crm = new Hono<CrmEnv>()
   .route("/", crmPipeline)
   .route("/", crmClaims)
   .route("/", crmReports)
-  .route("/", crmEnterprise);
+  .route("/", crmEnterprise)
+  .route("/", crmCommission);

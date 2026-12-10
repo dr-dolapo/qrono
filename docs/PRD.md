@@ -680,7 +680,7 @@ The CRM is the tool Qrono's own sales team uses to find, convert and keep custom
 - **Leaders sell too.** City Leads are usually promoted FSAs, and both City Leads and the Head of Sales can keep selling. Everyone in the sales team therefore has an **agent code** and **their own pipeline**, and is credited for their own sales exactly like an FSA. Their dashboard shows two views: *My sales* and *My team* (or *National* for the Head of Sales).
 - **Promotion** (FSA → City Lead, or City Lead → Head of Sales) keeps the person's agent code, leads, credited revenue and history. Their FSAs and cities are then assigned to them.
 - **Who approves claims:** an FSA's claims go to their City Lead. A City Lead's own claims go to the Head of Sales. The Head of Sales's own claims are approved automatically, with an entry in the audit log, because nobody is above them.
-- Deactivating an account ends its sessions straight away. The person's leads are reassigned by the Head of Sales. Revenue already credited stays with them in reports.
+- Deactivating an account ends its sessions straight away. The person's leads, and the churches credited to them, move to whoever the Head of Sales chooses (the unassigned pool if no one). Revenue and commission already credited stay with them in reports.
 - FSAs can work **anywhere in the country**. Credit follows the FSA, and the church's city is recorded for reporting.
 
 ### 12.2 Agent codes
@@ -702,7 +702,38 @@ The CRM is the tool Qrono's own sales team uses to find, convert and keep custom
 - Once credited, a team can only be moved to another FSA by the **Head of Sales**, with a reason, and the change is logged.
 - **Revenue credited to the FSA:** every successful payment made by the team in the **12 months after its first payment**, including renewals and upgrades. Refunds are subtracted.
 - Enterprise deals are credited to the FSA chosen by the Head of Sales when setting up the deal.
-- v1 tracks credited revenue only. **Commission is calculated and paid outside the system** for now.
+- The CRM works out **commission** from credited payments (below). Paying it out happens outside Qrono.
+
+#### Commission, January to December 2027
+
+*Decided 10 December 2026.* This structure covers payments made from **1 January 2027 to 31 December 2027** (Lagos time). Nothing is paid under it for payments after that; a new structure takes over from January 2028.
+
+**Splits** (percent of the payment's net amount):
+
+| Payment | Agent (FSA) | City Lead | Head of Sales | Qrono keeps |
+|---|---|---|---|---|
+| Monthly plan, 1st month | 85% | 5% | 10% | 0% |
+| Monthly plan, 2nd month | 50% | 5% | 10% | 35% |
+| Monthly plan, 3rd month onwards | 10% | 5% | 10% | 75% |
+| Yearly plan, first year | 30% | 10% | 15% | 45% |
+| Enterprise | Set per deal by the Head of Sales | | | |
+
+**Rules**
+- **Net amount:** what the church paid, less Flutterwave's fee, less VAT (7.5%, treated as included in the price).
+- **Counting months:** a monthly church's first payment in 2027 is its 1st month, even if it first paid in 2026. Each later monthly payment is the next month. Commission on monthly churches continues for as long as they pay, until 31 December 2027.
+- **Yearly plans:** the 30/10/15 split is paid on the first year only. A yearly renewal earns no commission.
+- **Switching plans:** the new plan's rates apply, with no fresh 1st month. Monthly → yearly: the yearly payment gets the yearly split. Yearly → monthly: monthly payments are paid at the 3rd-month rates.
+- **Upgrades** (Starter → Standard, charged as a part payment): paid at the same split as that month's payment.
+- **Who earns:** the **agent** credited with the church (12.3), that agent's **City Lead**, and the **Head of Sales**.
+  - When a City Lead or the Head of Sales makes the sale themselves, they earn both the agent share and their own leader share. A City Lead's own sale earns 85% + 5% in the 1st month, for example.
+  - When the Head of Sales sells, no City Lead is involved, so the City Lead share stays with Qrono.
+  - An agent with no City Lead: the City Lead share stays with Qrono.
+- **Churches with no agent** (self sign-ups with no code and no approved claim): the agent share stays with Qrono. The City Lead covering the church's city earns 5%, and the Head of Sales earns 10%. If no City Lead covers the city, that 5% stays with Qrono.
+- **Enterprise:** the Head of Sales sets the agent, City Lead and Head of Sales percentages when setting up the deal. A deal with none set pays no commission.
+- **Refunds:** commission on a refunded payment is taken back on the next monthly statement. A church that simply stops paying doesn't trigger a clawback: the commission already earned stays.
+- **Leavers:** when someone leaves, the churches credited to them move to whoever takes over their leads, and commission on later payments goes to that person. Commission already earned stays with the leaver. A City Lead's share follows the agent's current City Lead.
+- **Late credit:** when a claim is approved or the Head of Sales moves a church's credit, commission on its payments is worked out again, except in months already marked paid.
+- **Statements and payout:** commission is worked out as each payment arrives. Each person sees a monthly statement in the CRM, and City Leads also see their agents' statements. The Head of Sales sees everyone's statements, exports them to CSV and marks each person's month as paid. Payouts are made once a month, for the month before, outside Qrono.
 
 ### 12.4 Pipeline
 
@@ -800,7 +831,12 @@ Every dashboard can be filtered by date range, and lists can be exported to CSV 
 | CRM017 | Head of Sales | move a team's credit from one FSA to another, with a reason | mistakes and disputes can be fixed, with a record |
 | CRM018 | Head of Sales | set up an Enterprise deal with its campuses and send the invoice | large denominations can be onboarded |
 | CRM019 | Head of Sales | issue a new agent code to an FSA | a misused code can be stopped |
-| CRM020 | City Lead or Head of Sales | export lists to CSV | I can do my own analysis or work out commission |
+| CRM020 | City Lead or Head of Sales | export lists to CSV | I can do my own analysis |
+| CRM021 | Anyone in the sales team | see my commission statement for each month, payment by payment | I know what I've earned and why |
+| CRM022 | City Lead | see my agents' commission statements | I can answer their questions |
+| CRM023 | Head of Sales | see everyone's monthly commission, export it and mark each person's month as paid | payouts are easy and recorded |
+| CRM024 | Head of Sales | record a refund made in Flutterwave | the commission on it is taken back on the next statement |
+| CRM025 | Head of Sales | set commission percentages on an Enterprise deal | each deal is paid as agreed |
 
 ### 12.11 CRM data model
 
@@ -889,6 +925,24 @@ Every dashboard can be filtered by date range, and lists can be exported to CSV 
 | `credited_revenue_kobo` | int | |
 | `trials_started`, `trials_converted` | int | |
 
+**CommissionLine**: one person's commission on one payment (12.3, Commission).
+| Field | Type | Notes |
+|---|---|---|
+| `id` | ID | |
+| `payment_id` | → Payment | |
+| `sales_user_id` | → SalesUser | |
+| `share` | enum: `agent`, `city_lead`, `head_of_sales` | Someone who holds two shares on one payment gets two lines |
+| `kind` | enum: `earned`, `clawback` | A clawback is negative and falls in the month the refund was recorded |
+| `basis` | enum: `month_1`, `month_2`, `month_3_plus`, `annual`, `enterprise` | Which row of the table was used |
+| `net_kobo` | int | The payment's net amount (after the Flutterwave fee and VAT) |
+| `rate_bp` | int | Percentage in basis points (85% = 8500) |
+| `amount_kobo` | int | |
+| `month` | text | Statement month, `YYYY-MM`, Lagos time |
+
+**CommissionPayout**: a person's month marked as paid by the Head of Sales (`month`, `sales_user_id`, `amount_kobo`, `marked_by`, `marked_at`).
+
+Payment also records `kind` (`new`, `renewal`, `upgrade`), `fee_kobo` (Flutterwave's fee), and `refunded_at` / `refunded_by`. EnterpriseAccount records the deal's three commission percentages.
+
 **RetiredAgentCode**: codes that were replaced, so they're never issued again (12.2).
 
 **AuditLog**: every sensitive CRM action (account changes, code reissues, claim decisions, trial extensions, attribution changes).
@@ -908,6 +962,7 @@ SalesUser (Head of Sales)
 2. **CRM web, part 1:** sales accounts, agent codes, leads and activities, FSA-started trials, attribution, and the FSA dashboard. *Built 7 December 2026. The first Head of Sales (aniete@qrono.co.uk) is created by the database migration and sets a password with “Forgot password?”. Self sign-ups already appear in the CRM: in the agent's pipeline when they used a code, otherwise unassigned.*
 3. **CRM web, part 2:** claims, the unassigned pool, City Lead and Head of Sales dashboards, Enterprise set-up, nightly snapshots, CSV export. *Built 7 December 2026, with trial extensions (up to 7 days at a time, decided 7 Dec 2026), credit changes by the Head of Sales, and the first-Enterprise reminder going to dolapo@qrono.co.uk. Enterprise renewals (the second year's invoice) and adding campuses mid-year are still to do.*
 4. **Qrono Sales Android app**, with offline lead and activity logging. *Built 7 December 2026 (`apps/sales`). Handed out as an APK download link first (decided 7 Dec 2026), Google Play closed testing later. Push notifications for follow-ups (CRM006) are still to do.*
+5. **Commission, 2027:** commission worked out on each payment, monthly statements, payouts marked paid, refunds and Enterprise percentages. *Built 10 December 2026. Commission this month also shows on the CRM dashboard and in the Qrono Sales app.*
 
 ---
 
@@ -927,7 +982,7 @@ SalesUser (Head of Sales)
 12. ~~**SMS provider**~~: *Resolved.* Not needed in v1. Invites are by email and shareable link; text invites (QR008) move to Later.
 13. ~~**Email in beta**~~: *Resolved.* Keep Cloudflare Email Service for launch, beta and all.
 14. **Defaults assumed, to confirm:** monthly and yearly cycles for Starter and Standard; no card for the trial and read-only after it; trial on Standard limits; guests not counted toward user limits; 3-day grace period after a failed renewal. *(Payment provider resolved: **Flutterwave**, v3 API.)*
-15. **Commission:** *Pending.* The product owner will share the commission structure by the end of the week of 7 December 2026. Until then the CRM tracks credited revenue only.
+15. ~~**Commission**~~: *Resolved (10 December 2026).* The structure for January to December 2027 is in 12.3, and the CRM works it out with monthly statements.
 16. ~~**City Lead coverage**~~: *Resolved.* A City Lead can cover several cities; a city has at most one City Lead. City Leads and the Head of Sales can also sell (12.1).
 17. ~~**Enterprise campus overview**~~: *Resolved for v1.* No head-office overview yet; it moves to Later, and Qrono sends a reminder when the first Enterprise account is activated (11.6).
 
@@ -941,7 +996,8 @@ SalesUser (Head of Sales)
 - Multi-stage events: breakouts and parallel programs across several halls (section 8), including broadcasts to one stage
 - More complex approval mandates (e.g. "At least 2 to sign", signing order)
 - Team invites by text message (QR008), with an SMS provider that delivers well in Nigeria (e.g. Termii)
-- Commission calculation and payouts to FSAs and City Leads in the CRM (structure to come; see 13.15)
+- Paying commission out from inside Qrono (v1 shows statements; payouts happen outside)
+- The commission structure from January 2028
 - An Enterprise head-office view across all campuses (to be planned when the first Enterprise account is activated)
 - Self-service Enterprise sign-up
 - An iPhone version of the Qrono Sales app

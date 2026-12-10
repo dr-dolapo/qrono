@@ -65,12 +65,15 @@ export class Browser {
     }
     // Let background work (emails) finish before assertions.
     await new Promise((r) => setTimeout(r, 0));
-    const json = res.headers.get("Content-Type")?.includes("application/json") ? await res.json() : null;
-    return { status: res.status, json: json as any, headers: res.headers };
+    const isJson = res.headers.get("Content-Type")?.includes("application/json");
+    const text = isJson ? "" : await res.text();
+    const json = isJson ? await res.json() : null;
+    return { status: res.status, json: json as any, text, headers: res.headers };
   }
 
   get = (path: string) => this.request("GET", path);
   post = (path: string, body: unknown = {}) => this.request("POST", path, body);
+  patch = (path: string, body: unknown = {}) => this.request("PATCH", path, body);
 
   get hasSession(): boolean {
     return this.cookie !== null;

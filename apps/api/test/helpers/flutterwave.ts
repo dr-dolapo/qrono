@@ -42,7 +42,7 @@ export function fakeFlutterwave() {
     calls,
     subscriptions,
     /** Records a payment on Flutterwave's side and returns its transaction ID. */
-    pay(txRef: string, naira: number, options: { email?: string; status?: string; currency?: string; at?: number } = {}): string {
+    pay(txRef: string, naira: number, options: { email?: string; status?: string; currency?: string; at?: number; fee?: number } = {}): string {
       const id = String(++seq);
       transactions.set(id, {
         id: Number(id),
@@ -52,6 +52,7 @@ export function fakeFlutterwave() {
         currency: options.currency ?? "NGN",
         created_at: new Date(options.at ?? Date.now()).toISOString(),
         customer: { email: options.email ?? "ada@example.com", name: "Ada Okafor" },
+        ...(options.fee !== undefined ? { app_fee: options.fee } : {}),
       });
       return id;
     },

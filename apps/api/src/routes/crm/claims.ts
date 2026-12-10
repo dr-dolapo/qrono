@@ -4,6 +4,7 @@ import { RULES, minutesFrom, useAllowance } from "../../auth/limits";
 import { inBackground } from "../../auth/session";
 import { addPeriod } from "../../billing/state";
 import type { AppEnv } from "../../env";
+import { recomputeTeam } from "../../crm/commission";
 import { fail } from "../../errors";
 import { newId, nowIso } from "../../ids";
 import { sendEmail } from "../../mail";
@@ -100,6 +101,8 @@ async function creditTeam(db: D1Database, teamId: string, salesUserId: string, m
       .prepare("UPDATE payments SET credited_to = ? WHERE team_id = ? AND status = 'succeeded' AND (? IS NULL OR paid_at < ?)")
       .bind(salesUserId, teamId, windowEnd, windowEnd),
   ]);
+  // Commission on its payments follows the new credit, except in months already paid out.
+  await recomputeTeam(db, teamId);
 }
 
 async function approve(c: Context<CrmEnv>, claim: ClaimRow, decider: SalesUser | null, decisionNote: string | null) {
