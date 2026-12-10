@@ -148,7 +148,7 @@ export function eventApprovedEmail(approver: string, eventName: string, when: st
 
 export function assignedEmail(firstName: string, teamName: string, eventName: string, when: string, tasks: string[], link: string, brand?: EmailBrand): Omit<OutgoingEmail, "to"> {
   const body = `Hi ${firstName}, you're on the program for "${eventName}" (${when}) with ${teamName}. Your part:`;
-  const footer = "You're down as attending. If you can't make it, let the team know from the event page.";
+  const footer = "You're getting this because you're on the program.";
   return {
     subject: `You're on the program: ${eventName}`,
     text: withText(body, tasks, link, footer),
@@ -159,7 +159,7 @@ export function assignedEmail(firstName: string, teamName: string, eventName: st
 export function guestInviteEmail(name: string, teamName: string, eventName: string, when: string, tasks: string[], link: string, brand?: EmailBrand): Omit<OutgoingEmail, "to"> {
   const body = `Hi ${name}, ${teamName} has put you on the program for "${eventName}" (${when}). Your part:`;
   const footer =
-    "You're down as attending. If you can't make it, let the team know from your page. This link is just for you; please don't forward it. It stops working when the event ends. No app or account needed.";
+    "This link is just for you; please don't forward it. It stops working when the event ends. No app or account needed.";
   return {
     subject: `You're on the program: ${eventName}`,
     text: withText(body, tasks, link, footer),
@@ -179,7 +179,7 @@ export function planChangedEmail(
 ): Omit<OutgoingEmail, "to"> {
   const body = `Hi ${name}, the program for "${eventName}" (${when}) has changed. Your part is now:`;
   const previously = before.length ? `Before the change: ${before.join("; ")}.` : "You had no tasks before.";
-  const footer = `${previously} Please check the program and let the team know if this doesn't work for you.`;
+  const footer = `${previously} The full program is at the link.`;
   return {
     subject: `Changes to the program: ${eventName}`,
     text: withText(body, now.length ? now : ["No tasks at the moment"], link, footer),
@@ -211,7 +211,7 @@ export function reminderEmail(
   const body = `Hi ${name}, a reminder that "${eventName}" is ${lead} (${when}). Your part:`;
   const footer = canTurnOff
     ? "You can turn off reminder emails in Qrono, under Settings."
-    : "You're getting this because you're on the program. Reply to the team if you can no longer make it.";
+    : "You're getting this because you're on the program.";
   const target = link ?? "";
   return {
     subject: `Reminder: ${eventName} ${lead}`,

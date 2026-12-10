@@ -83,17 +83,16 @@ export async function resyncSchedule(c: Context<AppEnv>, eventId: string): Promi
   // without a length), a minute after it starts.
   const endsAt = Date.parse(schedule.endsAt) > Date.parse(event.start_at) ? schedule.endsAt : new Date(Date.parse(event.start_at) + 60_000).toISOString();
   const statements = schedule.tasks.map((t) => db.prepare("UPDATE tasks SET planned_start_at = ? WHERE id = ?").bind(t.startAt, t.id));
-  if (endsAt !== event.end_at) {
-    statements.push(db.prepare("UPDATE events SET end_at = ? WHERE id = ?").bind(endsAt, eventId));
-    if (event.status === "approved" || event.status === "live") {
-      // Guests' links last as long as the event could (ending it closes them).
-      statements.push(
-        db.prepare(
-          `UPDATE guest_access_links SET expires_at = ?
-            WHERE revoked_at IS NULL AND participant_id IN (SELECT id FROM event_participants WHERE event_id = ?)`,
-        ).bind(guestLinkExpiry(endsAt), eventId),
-      );
-    }
+  if (endsAt !== event.end_at) statements.push(db.prepare("UPDATE events SET end_at = ? WHERE id = ?").bind(endsAt, eventId));
+  if (event.status === "approved" || event.status === "live") {
+    // Guests' links last as long as the event could (ending it closes them). Checked every time,
+    // not only when the end moves here: a delay moves the end before this runs.
+    statements.push(
+      db.prepare(
+        `UPDATE guest_access_links SET expires_at = ?
+          WHERE revoked_at IS NULL AND expires_at <> ? AND participant_id IN (SELECT id FROM event_participants WHERE event_id = ?)`,
+      ).bind(guestLinkExpiry(endsAt), guestLinkExpiry(endsAt), eventId),
+    );
   }
   if (statements.length) await db.batch(statements);
 }
@@ -194,7 +193,8 @@ export async function eventDetail(c: Context<AppEnv>, access: EventAccess) {
       canPublish: !requireApproval && access.canManage && event.status === "draft" && tasks.length > 0,
       canWithdraw: access.canManage && event.status === "review",
       canApprove: event.status === "review" && iAmChosenApprover && access.role === "approver" && !selfBlocked,
-      canRespond: myParticipant !== null && (event.status === "approved" || event.status === "live"),
+      // Everyone on the program is taken to be attending; nobody is asked to confirm or decline.
+      canRespond: false,
       canRunLive: access.canManage && (event.status === "approved" || event.status === "live"),
     },
     me: {

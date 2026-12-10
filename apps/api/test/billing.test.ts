@@ -171,7 +171,8 @@ describe("trial (QR048, PRD §11.2)", () => {
     const eventId = created.json.event.id;
     t.sqlite.prepare("UPDATE events SET status = 'live' WHERE id = ?").run(eventId);
     setSub({ trial_ends_at: iso(Date.now() - 1000) });
-    const res = await owner.request("PATCH", `/api/events/${eventId}`, { name: "Sunday service (main)" });
+    // An edit that's still allowed on a live event (its details are locked once approved).
+    const res = await owner.request("PATCH", `/api/events/${eventId}`, { progressionMode: "manual" });
     expect(res.status).toBe(200);
   });
 
