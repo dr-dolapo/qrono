@@ -3,7 +3,7 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from "@dnd-kit/utilities";
 import clsx from "clsx";
 import { Who, type WhoPerson } from "../../components/Who";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError, api, type EventDetail, type Person, type Task } from "../../api";
 import { Alert } from "../../components/Form";
 import { formatDuration, formatShortClock, formatTime } from "../../time";
@@ -93,6 +93,7 @@ export function AgendaSection({
   reloadPeople,
   others = [],
   onEditing,
+  liveStatus,
 }: {
   detail: EventDetail;
   mutate: Mutate;
@@ -102,14 +103,17 @@ export function AgendaSection({
   others?: { userId: string; name: string; taskId: string | null }[];
   /** Tells the others which item you have open. */
   onEditing?: (taskId: string | null) => void;
+  /** While live: each item's status as it happens (done items are crossed out). */
+  liveStatus?: Map<string, string>;
 }) {
   const { participants, permissions, event, schedule } = detail;
   // While a drag is being saved, show the new order straight away.
   const [pendingOrder, setPendingOrder] = useState<string[] | null>(null);
-  const tasks = useMemo(
-    () => (pendingOrder ? pendingOrder.map((id) => detail.tasks.find((t) => t.id === id)).filter((t): t is Task => !!t) : detail.tasks),
-    [pendingOrder, detail.tasks],
-  );
+  const tasks = useMemo(() => {
+    const ordered = pendingOrder ? pendingOrder.map((id) => detail.tasks.find((t) => t.id === id)).filter((t): t is Task => !!t) : detail.tasks;
+    // The live room knows first when an item starts or finishes.
+    return liveStatus?.size ? ordered.map((t) => ({ ...t, status: (liveStatus.get(t.id) as Task["status"] | undefined) ?? t.status })) : ordered;
+  }, [pendingOrder, detail.tasks, liveStatus]);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, {
@@ -120,6 +124,9 @@ export function AgendaSection({
   useEffect(() => onEditing?.(editingId), [editingId, onEditing]);
   const editorOf = (taskId: string) => others.find((o) => o.taskId === taskId)?.name.split(" ")[0] ?? null;
   const [adding, setAdding] = useState(false);
+  // After approval there's no "Add an item" row: hovering between two items offers "Insert here".
+  // The index of the item the new one goes after (-1: before the first).
+  const [insertAt, setInsertAt] = useState<number | null>(null);
   // New items show straight away, marked "Saving…", while the server catches up.
   const [pending, setPending] = useState<{ key: number; values: AgendaItemValues }[]>([]);
   // A fresh form after each add, and what to put back in it if an add fails.
@@ -263,6 +270,54 @@ export function AgendaSection({
     void saveOrder(arrayMove(ids, from, to));
   }
 
+  // After approval: an item can go in between any two that haven't started yet (or after the last).
+  const canInsertAfter = (i: number) =>
+    published && permissions.canEdit && editingId === null && insertAt === null && (i === tasks.length - 1 || (firstMovable >= 0 && i + 1 >= firstMovable));
+
+  async function insert(after: number, v: AgendaItemValues) {
+    const res = await mutate("/tasks", "POST", toBody(v));
+    const id = res.taskId as string;
+    const ids = res.tasks.map((t) => t.id).filter((x) => x !== id);
+    ids.splice(after + 1, 0, id);
+    // New items go to the end; put it where it was asked for.
+    if (after + 1 < ids.length - 1 || after < 0) await mutate("/tasks/order", "PUT", { taskIds: ids });
+    setInsertAt(null);
+    reloadPeople();
+  }
+
+  const gap = (i: number) =>
+    insertAt === i ? (
+      <li className="agenda-insert">
+        <AgendaItemEditor {...editorProps} onCancel={() => setInsertAt(null)} onSave={(v) => insert(i, v)} />
+      </li>
+    ) : canInsertAfter(i) ? (
+      <li className="agenda-gap">
+        <button
+          type="button"
+          className="agenda-gap-button"
+          onClick={() => {
+            setAdding(false);
+            setInsertAt(i);
+          }}
+          aria-label={i < 0 ? "Add an item at the start" : `Add an item after ${tasks[i]!.title}`}
+        >
+          <span className="agenda-gap-line" aria-hidden="true" />
+          <span className="agenda-gap-plus" aria-hidden="true">
+            <Icon name="plus" size={13} />
+          </span>
+          <span className="agenda-gap-text" aria-hidden="true">
+            Insert here
+          </span>
+        </button>
+      </li>
+    ) : null;
+  const withGap = (i: number, row: ReactNode) => (
+    <Fragment key={tasks[i]!.id}>
+      {row}
+      {gap(i)}
+    </Fragment>
+  );
+
   const editorProps = {
     teamId: event.teamId,
     people: pickable,
@@ -282,8 +337,9 @@ export function AgendaSection({
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
           <SortableContext items={tasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
             <ol className="agenda-list">
+              {gap(-1)}
               {tasks.map((task, index) =>
-                editingId === task.id ? (
+                withGap(index, editingId === task.id ? (
                   <SortableRow key={task.id} id={task.id} label={task.title} movable={false}>
                     {() => (
                       <>
@@ -369,7 +425,7 @@ export function AgendaSection({
                       </>
                     )}
                   </SortableRow>
-                ),
+                )),
               )}
               {pendingRows.map(({ key, task, who }) => (
                 <li key={`saving-${key}`} className="agenda-card is-saving" aria-busy="true">
@@ -393,6 +449,7 @@ export function AgendaSection({
       {tasks.length === 0 && !permissions.canEdit && <p className="muted">Nothing on the agenda yet.</p>}
 
       {permissions.canEdit &&
+        !published &&
         (adding ? (
           <AgendaItemEditor
             // A fresh form after each add, for quick entry.
@@ -439,7 +496,7 @@ export function AgendaSection({
         ))}
       {tasks.length > 0 && (
         <p className="agenda-foot">
-          <span>{permissions.canEdit ? "Drag handle to reorder" : ""}</span>
+          <span>{permissions.canEdit ? (published ? "Hover between items to add one" : "Drag handle to reorder") : ""}</span>
           <span>Ends {formatTime(schedule.endsAt, event.timezone)}</span>
         </p>
       )}

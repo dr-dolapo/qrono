@@ -1,21 +1,22 @@
 import { useAuth } from "../../auth/AuthContext";
 import { Menu } from "@base-ui/react/menu";
-import { Tabs } from "@base-ui/react/tabs";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { ApiError, STATUS_LABEL, api, type EventDetail, type Person } from "../../api";
 import { AppShell, refreshComingUp } from "../../components/AppShell";
 import { Alert } from "../../components/Form";
 import { Icon } from "../../components/Icon";
-import { formatLongDate, formatWhenWithZone } from "../../time";
+import { formatLongDate, formatTime, formatWhenWithZone } from "../../time";
 import { useLiveEvent } from "../../useLiveEvent";
 import { AgendaSection } from "./AgendaSection";
 import { GuestKey, guestNames } from "../../components/Who";
 import { Chat, useBroadcastSignal, useChat } from "../../components/Chat";
 import { EventDetailsForm } from "./EventDetailsForm";
 import { LiveNow } from "./LiveNow";
+import { LiveConsole } from "./LiveConsole";
+import { MissingEmails } from "./MissingEmails";
+import { useClock } from "../../useClock";
 import { MemberPushdown } from "./MemberPushdown";
-import { PeopleSection } from "./PeopleSection";
 import { DeleteEvent } from "./DeleteEvent";
 import { StatusRail } from "./StatusRail";
 import { Skeleton } from "../../components/Skeleton";
@@ -23,15 +24,18 @@ import { Skeleton } from "../../components/Skeleton";
 /** Runs an API call that returns the updated event, and reports errors. */
 export type Mutate = (path: string, method: string, body?: unknown) => Promise<EventDetail & { [k: string]: unknown }>;
 
-type Tab = "agenda" | "people" | "broadcasts";
-
-/** QR020 / QR021: an event's program — agenda and people — with its status in the rail. */
+/**
+ * QR020 / QR021: an event's program. Drafts: the agenda, with the program's status in the rail.
+ * Once approved (Admins and Planners): the live controls on top, the agenda, and the team chat
+ * in the rail; while live, a LIVE banner replaces the menu.
+ */
 export function EventEditor() {
   const { eventId = "" } = useParams();
   const [detail, setDetail] = useState<EventDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [editingDetails, setEditingDetails] = useState(false);
-  const [tab, setTab] = useState<Tab>("agenda");
+  // While live, the menu is swapped for a LIVE banner; "Exit live mode" brings it back.
+  const [menuBack, setMenuBack] = useState(false);
 
   const load = useCallback(() => {
     api<EventDetail>(`/events/${eventId}`)
@@ -39,7 +43,7 @@ export function EventEditor() {
       .catch((err) => setLoadError(err instanceof ApiError ? err.message : "Couldn't load this event."));
   }, [eventId]);
   useEffect(load, [load]);
-  useEffect(() => setTab("agenda"), [eventId]);
+  useEffect(() => setMenuBack(false), [eventId]);
 
   // The team's people list, for Who and for people's status (Admins and Planners only).
   const [people, setPeople] = useState<Person[]>([]);
@@ -67,6 +71,12 @@ export function EventEditor() {
     if (msg.type === "presence") setEditors(msg.editors);
   });
   const others = editors.filter((e) => e.userId !== user?.id);
+  const now = useClock().getTime() + live.clockOffset;
+  // When the room says the status changed (went live, ended), refresh the page's data.
+  const roomStatus = live.state?.event.status;
+  useEffect(() => {
+    if (roomStatus && detail && roomStatus !== detail.event.status) load();
+  }, [roomStatus, detail, load]);
 
   const mutate: Mutate = useCallback(
     async (path, method, body) => {
@@ -101,18 +111,48 @@ export function EventEditor() {
     return <MemberPushdown detail={detail} live={live} broadcastVersion={broadcastSignal.version} />;
   }
 
-  const { event, permissions, tasks, participants } = detail;
+  const { event, permissions } = detail;
   const tz = event.timezone;
-  // The event chat, once the program is out (approved, live, and read-only afterwards).
-  const showBroadcasts = (event.status === "approved" || event.status === "live" || event.status === "past") && permissions.canManage;
+  const status = live.state?.event.status ?? event.status;
+  // Approved and live programs, for Admins and Planners: controls in the middle, chat in the rail.
+  const running = (event.status === "approved" || event.status === "live") && permissions.canManage;
+  const chatInRail = (running || event.status === "past") && permissions.canManage;
+  const isLive = status === "live" && permissions.canManage;
+  // Item statuses as they happen (done items are crossed out on the agenda).
+  const liveStatus = new Map((live.state?.tasks ?? []).map((t) => [t.id, t.status]));
 
-  const rail = <StatusRail detail={detail} mutate={mutate} />;
+  const rail = chatInRail ? (
+    <EventChat eventId={event.id} timeZone={event.timezone} version={broadcastSignal.version} />
+  ) : (
+    <StatusRail detail={detail} mutate={mutate} />
+  );
   // Once approved, the name, description and start time are locked (everyone has been told them);
   // only a delay, from the live controls, can move the start.
   const detailsEditable = permissions.canEdit && (event.status === "draft" || event.status === "review");
 
+  const liveBar =
+    isLive && !menuBack ? (
+      <header className="live-bar" role="banner">
+        <div className="live-bar-inner">
+          <span className="live-bar-tag">
+            <i aria-hidden="true" /> LIVE
+          </span>
+          <span className="live-bar-name">{event.name}</span>
+          <span className="live-bar-meta">
+            {live.state?.tasks.find((t) => t.actualStartAt) &&
+              `started ${formatTime(live.state.tasks.find((t) => t.actualStartAt)!.actualStartAt!, tz)} · `}
+            ends around {formatTime(new Date(Math.max(Date.parse(live.state?.event.endAt ?? event.endAt), now)).toISOString(), tz)}
+          </span>
+          <span className="live-bar-grow" />
+          <button type="button" className="live-bar-exit" onClick={() => setMenuBack(true)}>
+            Exit live mode
+          </button>
+        </div>
+      </header>
+    ) : undefined;
+
   return (
-    <AppShell rail={rail} railLined>
+    <AppShell rail={rail} railLined liveBar={liveBar}>
       {editingDetails && detailsEditable ? (
         <section className="settings-section">
           <div className="section-head">
@@ -139,6 +179,14 @@ export function EventEditor() {
               <span className="title-pre">Event:</span> {event.name}
             </h1>
             <div className="title-actions">
+              {running && permissions.canRunLive && (
+                <Link className="screen-link" to={`/command/${event.id}`} target="_blank" rel="noopener" aria-label="Open live screen in new tab">
+                  <Icon name="screen" size={17} />
+                  <span className="screen-tip" aria-hidden="true">
+                    Open live screen in new tab
+                  </span>
+                </Link>
+              )}
               {detailsEditable && (
                 <Menu.Root>
                   <Menu.Trigger className="button button-secondary button-small button-icon" aria-label="More actions">
@@ -158,9 +206,9 @@ export function EventEditor() {
             </div>
           </div>
           <p className="event-meta">
-            <span className={`status-pill status-${event.status}`}>{STATUS_LABEL[event.status]}</span>
+            <span className={`status-pill status-${status}`}>{STATUS_LABEL[status]}</span>
             <span>
-              {formatLongDate(event.startAt, tz)} · {formatWhenWithZone(event.startAt, event.endAt, tz, tasks.length > 0)}
+              {formatLongDate(event.startAt, tz)} · {formatWhenWithZone(event.startAt, event.endAt, tz, detail.tasks.length > 0)}
             </span>
             {detailsEditable && (
               <button type="button" className="edit-link" onClick={() => setEditingDetails(true)}>
@@ -172,48 +220,34 @@ export function EventEditor() {
         </header>
       )}
 
-      <LiveNow detail={detail} live={live} onStatusChange={load} />
+      {running ? (
+        <LiveConsole detail={detail} state={live.state} setState={live.setState} now={now} />
+      ) : (
+        <LiveNow detail={detail} live={live} onStatusChange={load} />
+      )}
 
-      <Tabs.Root value={tab} onValueChange={(v) => setTab(v as Tab)} className="tabs">
-        <Tabs.List className="tab-list" aria-label="Program">
-          <Tabs.Tab value="agenda" className="tab">
-            Agenda <span className="count">{tasks.length}</span>
-          </Tabs.Tab>
-          <Tabs.Tab value="people" className="tab">
-            People <span className="count">{participants.length}</span>
-          </Tabs.Tab>
-          {showBroadcasts && (
-            <Tabs.Tab value="broadcasts" className="tab">
-              Chat
-            </Tabs.Tab>
-          )}
-          <Tabs.Indicator className="tab-indicator" />
-        </Tabs.List>
-        <Tabs.Panel value="agenda" className="tab-panel">
-          {draftTogether && others.length > 0 && (
-            <p className="editing-together" role="status">
-              {others.map((o) => o.name).join(", ")} {others.length === 1 ? "is" : "are"} also editing this program. Changes show up for everyone as they're made.
-            </p>
-          )}
-          <AgendaSection
-            detail={detail}
-            mutate={mutate}
-            people={people}
-            reloadPeople={loadPeople}
-            others={draftTogether ? others : []}
-            onEditing={draftTogether ? live.sendEditing : undefined}
-          />
-          <GuestKey names={guestNames(detail)} />
-        </Tabs.Panel>
-        <Tabs.Panel value="people" className="tab-panel">
-          <PeopleSection detail={detail} mutate={mutate} people={people} reloadPeople={loadPeople} reloadEvent={load} />
-        </Tabs.Panel>
-        {showBroadcasts && (
-          <Tabs.Panel value="broadcasts" className="tab-panel">
-            <EventChat eventId={event.id} timeZone={event.timezone} version={broadcastSignal.version} />
-          </Tabs.Panel>
+      {permissions.canEdit && <MissingEmails detail={detail} reloadPeople={loadPeople} reloadEvent={load} />}
+
+      <section className="agenda-block" aria-labelledby="agenda-title">
+        <div className="agenda-head">
+          <h2 id="agenda-title">Agenda</h2>
+        </div>
+        {draftTogether && others.length > 0 && (
+          <p className="editing-together" role="status">
+            {others.map((o) => o.name).join(", ")} {others.length === 1 ? "is" : "are"} also editing this program. Changes show up for everyone as they're made.
+          </p>
         )}
-      </Tabs.Root>
+        <AgendaSection
+          detail={detail}
+          mutate={mutate}
+          people={people}
+          reloadPeople={loadPeople}
+          others={draftTogether ? others : []}
+          onEditing={draftTogether ? live.sendEditing : undefined}
+          liveStatus={liveStatus}
+        />
+        <GuestKey names={guestNames(detail)} />
+      </section>
 
       {permissions.canDelete && <DeleteEvent eventId={event.id} past={event.status === "past"} />}
     </AppShell>
@@ -222,5 +256,12 @@ export function EventEditor() {
 
 function EventChat({ eventId, timeZone, version }: { eventId: string; timeZone: string; version: number }) {
   const { chat, reload } = useChat(eventId, version);
-  return <Chat eventId={eventId} chat={chat} timeZone={timeZone} onChanged={reload} />;
+  return (
+    <section className="rail-chat" aria-label="Team chat">
+      <div className="rail-chat-head">
+        <h2>Team chat</h2>
+      </div>
+      <Chat eventId={eventId} chat={chat} timeZone={timeZone} onChanged={reload} />
+    </section>
+  );
 }
