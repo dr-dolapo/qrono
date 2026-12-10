@@ -208,3 +208,16 @@ button.row { cursor: pointer; }
 .bar-fill { width: 100%; background: var(--brand); border-radius: 6px 6px 2px 2px; align-self: end; }
 .bar-value { font-size: 11px; color: var(--ink-3); }
 .bar-label { font-size: 12px; color: var(--ink-2); }
+
+/* Commission */
+.table tr.is-selected { background: var(--brand-soft, rgba(164, 75, 233, 0.08)); }
+.negative { color: var(--danger); }
+.fieldset { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px 12px; margin: 0; display: grid; gap: 8px; }
+.fieldset legend { padding: 0 4px; font-weight: 600; font-size: 14px; }
+.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 520px) { .three { grid-template-columns: 1fr; } }
+.stat-link { color: inherit; text-decoration: none; }
+.stat-link:hover { border-color: var(--brand); }
+.line-action { justify-self: start; text-align: left; }
+@media (max-width: 520px) { .hide-narrow { display: none; } }
+.line-action .link-button { text-align: left; }

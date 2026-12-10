@@ -227,8 +227,16 @@ export const crmPeople = new Hono<CrmEnv>()
       c.env.DB.prepare("UPDATE sales_users SET status = 'deactivated', updated_at = ? WHERE id = ?").bind(now, target.id),
       c.env.DB.prepare("DELETE FROM crm_sessions WHERE sales_user_id = ?").bind(target.id),
       c.env.DB.prepare("UPDATE cities SET city_lead_id = NULL WHERE city_lead_id = ?").bind(target.id),
-      // Open leads move on. Teams they already brought in stay theirs, so their credited revenue stays with them.
+      // Open leads move on.
       c.env.DB.prepare("UPDATE prospects SET owner_id = ?, updated_at = ? WHERE owner_id = ? AND team_id IS NULL AND status = 'open'").bind(reassignToId ?? null, now, target.id),
+      // Churches credited to them move to whoever takes over, so commission on later payments goes
+      // to that person (PRD §12.3). Payments already made stay credited to the leaver.
+      ...(reassignToId
+        ? [
+            c.env.DB.prepare("UPDATE attributions SET sales_user_id = ? WHERE sales_user_id = ?").bind(reassignToId, target.id),
+            c.env.DB.prepare("UPDATE prospects SET owner_id = ?, updated_at = ? WHERE owner_id = ? AND team_id IS NOT NULL").bind(reassignToId, now, target.id),
+          ]
+        : []),
     ]);
     await audit(c.env.DB, boss.id, "account_deactivated", "sales_user", target.id, { leadsMoved: moved?.n ?? 0, to: reassignToId ?? null });
     return c.json({ person: { id: target.id, status: "deactivated" }, leadsMoved: moved?.n ?? 0 });

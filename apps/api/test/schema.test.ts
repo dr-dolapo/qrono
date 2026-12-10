@@ -51,6 +51,8 @@ describe("schema", () => {
       "cities",
       "claims",
       "comments",
+      "commission_lines",
+      "commission_payouts",
       "crm_audit_log",
       "crm_sessions",
       "crm_tokens",

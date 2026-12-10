@@ -104,6 +104,8 @@ export interface Dashboard {
   counts: Record<Stage, number>;
   conversion: { trialsStarted: number; paid: number; rate: number | null };
   revenue: { monthKobo: number; totalKobo: number };
+  /** Commission earned this month (PRD §12.3). Older servers may not send it. */
+  commission?: { monthKobo: number; month: string };
   trialsEndingSoon: { id: string; name: string; trialEndsAt: string }[];
   waitingForContact: { id: string; name: string; since: string }[];
   followUps: { id: string; body: string | null; dueAt: string; overdue: boolean; prospect: { id: string; name: string } }[];
@@ -128,7 +130,7 @@ export interface Person {
 }
 
 /** ₦4,500 */
-export const naira = (kobo: number) => `₦${(kobo / 100).toLocaleString("en-NG", { maximumFractionDigits: 0 })}`;
+export const naira = (kobo: number) => `${kobo < 0 ? "−" : ""}₦${(Math.abs(kobo) / 100).toLocaleString("en-NG", { maximumFractionDigits: 0 })}`;
 
 /** "Mon 14 Dec" (adds the year when it isn't this year). */
 export function shortDate(iso: string): string {
@@ -202,6 +204,66 @@ export interface EnterpriseAccount {
   renewsAt: string | null;
   activatedAt: string | null;
   creditedTo: string | null;
+  /** The deal's commission in percent, or null for none (PRD §12.3). */
+  commission: EnterpriseCommission | null;
   invoice: { link: string; sentAt: string } | null;
   createdAt: string;
 }
+
+export interface EnterpriseCommission {
+  agentPct: number;
+  cityLeadPct: number;
+  headPct: number;
+}
+
+/** Commission statements (PRD §12.3, Commission). */
+export type CommissionShare = "agent" | "city_lead" | "head_of_sales";
+export type CommissionBasis = "month_1" | "month_2" | "month_3_plus" | "annual" | "enterprise";
+export const SHARE_LABEL: Record<CommissionShare, string> = { agent: "Agent share", city_lead: "City Lead share", head_of_sales: "Head of Sales share" };
+export const BASIS_LABEL: Record<CommissionBasis, string> = {
+  month_1: "Monthly, 1st month",
+  month_2: "Monthly, 2nd month",
+  month_3_plus: "Monthly, 3rd month on",
+  annual: "Yearly, first year",
+  enterprise: "Enterprise",
+};
+
+export interface CommissionMonth {
+  month: string;
+  currentMonth: string;
+  months: string[];
+  people: {
+    id: string;
+    name: string;
+    role: Role;
+    status: "active" | "deactivated";
+    earnedKobo: number;
+    clawbackKobo: number;
+    totalKobo: number;
+    lines: number;
+    paid: { amountKobo: number; at: string } | null;
+  }[];
+}
+
+export interface CommissionLine {
+  id: string;
+  share: CommissionShare;
+  kind: "earned" | "clawback";
+  basis: CommissionBasis;
+  netKobo: number;
+  rateBp: number;
+  amountKobo: number;
+  church: { name: string; prospectId: string | null };
+  payment: { id: string; paidAt: string; amountKobo: number; feeKobo: number; plan: string; cycle: "monthly" | "annual"; refundedAt: string | null };
+}
+
+export interface CommissionStatement {
+  person: { id: string; name: string; role: Role; status: string };
+  month: string;
+  totalKobo: number;
+  lines: CommissionLine[];
+  paid: { amountKobo: number; at: string; by: string } | null;
+}
+
+/** "2027-01" as "January 2027". */
+export const monthLabel = (m: string) => new Date(`${m}-01T12:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric" });

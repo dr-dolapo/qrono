@@ -77,6 +77,12 @@ export function Dashboard() {
             <span className="n">{naira(data.revenue.totalKobo)}</span>
             <span>Credited in total</span>
           </div>
+          {data.commission && (
+            <Link to="/commission" className="stat stat-link">
+              <span className="n">{naira(data.commission.monthKobo)}</span>
+              <span>Commission this month</span>
+            </Link>
+          )}
           <div className="stat">
             <span className="n">{rate}</span>
             <span>

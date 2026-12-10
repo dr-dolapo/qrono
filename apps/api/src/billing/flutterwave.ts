@@ -78,6 +78,8 @@ export interface FlwTransaction {
   created_at: string;
   customer: { email: string; name?: string };
   payment_type?: string;
+  /** Flutterwave's fee on the payment, in naira. Commission is worked out after it (PRD §12.3). */
+  app_fee?: number;
 }
 
 /** Always ask Flutterwave directly before acting on a payment: never trust a redirect or a webhook body alone. */

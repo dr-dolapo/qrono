@@ -1,6 +1,7 @@
 import type { Env } from "../env";
 import { sendEmail } from "../mail";
 import { firstEnterpriseEmail } from "../crm/emails";
+import { recordCommission } from "../crm/commission";
 import { longDate, receiptEmail } from "./emails";
 import { newId, nowIso } from "../ids";
 import { cancelCardRenewals, createPaymentPlan, toKobo, type FlwTransaction } from "./flutterwave";
@@ -17,6 +18,9 @@ import {
 } from "./state";
 
 export type CheckoutKind = "new" | "renewal" | "upgrade";
+
+/** Flutterwave's fee on a payment, in kobo (0 if it didn't say). */
+const feeOf = (tx: FlwTransaction) => (typeof tx.app_fee === "number" && tx.app_fee > 0 ? toKobo(tx.app_fee) : 0);
 
 /** How much a plan is worth per year, to compare plans and cycles. */
 const yearlyValue = (plan: PlanRow, cycle: Cycle) => (cycle === "annual" ? plan.annual_price_kobo! : plan.monthly_price_kobo! * 12);
@@ -180,13 +184,14 @@ export async function applyTransaction(env: Env, tx: FlwTransaction, now = Date.
   const switchingCard =
     sub.payment_method === "card_auto" && (purchase.planId !== sub.plan_id || purchase.cycle !== sub.billing_cycle || purchase.method !== "card_auto");
   const iso = (ms: number) => new Date(ms).toISOString();
+  const paymentId = newId();
   const statements = [
     db
       .prepare(
-        `INSERT INTO payments (id, team_id, plan_id, billing_cycle, amount_kobo, tx_ref, flw_transaction_id, paid_at, credited_to)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO payments (id, team_id, plan_id, billing_cycle, amount_kobo, fee_kobo, kind, tx_ref, flw_transaction_id, paid_at, credited_to)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .bind(newId(), sub.team_id, purchase.planId, purchase.cycle, paid, tx.tx_ref ?? null, String(tx.id), iso(paidAt), creditedTo),
+      .bind(paymentId, sub.team_id, purchase.planId, purchase.cycle, paid, feeOf(tx), purchase.kind, tx.tx_ref ?? null, String(tx.id), iso(paidAt), creditedTo),
     db
       .prepare(
         `UPDATE subscriptions SET plan_id = ?, billing_cycle = ?, status = 'active', current_period_start = ?, current_period_end = ?,
@@ -211,6 +216,8 @@ export async function applyTransaction(env: Env, tx: FlwTransaction, now = Date.
     if (recorded) return { outcome: "duplicate", teamId: sub.team_id };
     throw err;
   }
+
+  await recordCommission(db, paymentId).catch((err) => console.error("Couldn't work out commission", paymentId, err));
 
   // Moving a card subscription to another plan: stop the old card renewal.
   if (switchingCard && payer) {
@@ -242,15 +249,16 @@ async function applyEnterprisePayment(env: Env, tx: FlwTransaction, paid: number
   const iso = (ms: number) => new Date(ms).toISOString();
   // Credited for the first 12 months after activation, like other plans (PRD §12.3).
   const creditedTo = account.credited_to && (!account.activated_at || paidAt < addPeriod(Date.parse(account.activated_at), "annual")) ? account.credited_to : null;
+  const paymentId = newId();
   const firstEver = !account.activated_at && !(await db.prepare("SELECT 1 FROM enterprise_accounts WHERE activated_at IS NOT NULL").first());
   try {
     await db.batch([
       db
         .prepare(
-          `INSERT INTO payments (id, enterprise_account_id, plan_id, billing_cycle, amount_kobo, tx_ref, flw_transaction_id, paid_at, credited_to)
-           VALUES (?, ?, 'enterprise', 'annual', ?, ?, ?, ?, ?)`,
+          `INSERT INTO payments (id, enterprise_account_id, plan_id, billing_cycle, amount_kobo, fee_kobo, kind, tx_ref, flw_transaction_id, paid_at, credited_to)
+           VALUES (?, ?, 'enterprise', 'annual', ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .bind(newId(), account.id, paid, tx.tx_ref, String(tx.id), iso(paidAt), creditedTo),
+        .bind(paymentId, account.id, paid, feeOf(tx), account.activated_at ? "renewal" : "new", tx.tx_ref, String(tx.id), iso(paidAt), creditedTo),
       db.prepare("UPDATE enterprise_invoices SET status = 'paid', updated_at = ? WHERE tx_ref = ?").bind(nowIso(), invoice.tx_ref),
       db
         .prepare("UPDATE enterprise_accounts SET status = 'active', renews_at = ?, activated_at = COALESCE(activated_at, ?), updated_at = ? WHERE id = ?")
@@ -271,6 +279,7 @@ async function applyEnterprisePayment(env: Env, tx: FlwTransaction, paid: number
     if (await db.prepare("SELECT 1 FROM payments WHERE flw_transaction_id = ?").bind(String(tx.id)).first()) return { outcome: "duplicate" };
     throw err;
   }
+  await recordCommission(db, paymentId).catch((err) => console.error("Couldn't work out commission", paymentId, err));
   const contact = await db.prepare("SELECT contact_email FROM enterprise_accounts WHERE id = ?").bind(account.id).first<{ contact_email: string }>();
   if (contact) {
     await sendEmail(env, {

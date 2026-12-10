@@ -48,6 +48,7 @@ export function Team() {
       <nav className="quick-links" aria-label="More">
         <Link to="/pool" className="button button-secondary button-small">Unassigned</Link>
         <Link to="/reports" className="button button-secondary button-small">Reports</Link>
+        <Link to="/commission" className="button button-secondary button-small">Commission</Link>
         {isBoss && <Link to="/enterprise" className="button button-secondary button-small">Enterprise</Link>}
       </nav>
       <Alert>{error}</Alert>
@@ -150,7 +151,8 @@ function PersonRow({ person: p, lead, isBoss, isMe, leaders, people, onChanged }
                 </button>
               </div>
               <div className="danger">
-                <SelectField label={`Turn off ${p.firstName}'s account. Their open leads go to:`} value={reassignTo} onChange={setReassignTo}>
+                <SelectField label={`Turn off ${p.firstName}'s account. Their open leads and churches go to:`}
+                  hint="Whoever takes over earns the commission on those churches' later payments." value={reassignTo} onChange={setReassignTo}>
                   <option value="">The unassigned pool</option>
                   {others.map((o) => (
                     <option key={o.id} value={o.id}>

@@ -12,6 +12,7 @@ import { ProspectDetail } from "./pages/ProspectDetail";
 import { Prospects } from "./pages/Prospects";
 import { Team } from "./pages/Team";
 import { Claims } from "./pages/Claims";
+import { Commission } from "./pages/Commission";
 import { Enterprise } from "./pages/Enterprise";
 import { Pool } from "./pages/Pool";
 import { Reports } from "./pages/Reports";
@@ -42,6 +43,7 @@ const router = createBrowserRouter([
       { path: "/prospects/:id", element: signedIn(<ProspectDetail />) },
       { path: "/team", element: signedIn(<Team />) },
       { path: "/claims", element: signedIn(<Claims />) },
+      { path: "/commission", element: signedIn(<Commission />) },
       { path: "/pool", element: signedIn(<Pool />) },
       { path: "/reports", element: signedIn(<Reports />) },
       { path: "/enterprise", element: signedIn(<Enterprise />) },
