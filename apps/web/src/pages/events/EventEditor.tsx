@@ -8,6 +8,7 @@ import { Alert } from "../../components/Form";
 import { Icon } from "../../components/Icon";
 import { formatLongDate, formatWhenWithZone } from "../../time";
 import { LiveProgress, liveMeta } from "./LiveProgress";
+import { openLiveScreenWindow } from "../../liveScreenWindow";
 import { useLiveEvent } from "../../useLiveEvent";
 import { AgendaSection } from "./AgendaSection";
 import { GuestKey, guestNames } from "../../components/Who";
@@ -175,10 +176,17 @@ export function EventEditor() {
             </h1>
             <div className="title-actions">
               {running && permissions.canRunLive && (
-                <Link className="screen-link" to={`/command/${event.id}`} target="_blank" rel="noopener" aria-label="Open live screen in new tab">
+                <Link
+                  className="screen-link"
+                  to={`/command/${event.id}`}
+                  target="_blank"
+                  rel="noopener"
+                  onClick={(e) => openLiveScreenWindow(e, event.id)}
+                  aria-label="Open live screen in new window"
+                >
                   <Icon name="screen" size={17} />
                   <span className="screen-tip" aria-hidden="true">
-                    Open live screen in new tab
+                    Open live screen in new window
                   </span>
                 </Link>
               )}
