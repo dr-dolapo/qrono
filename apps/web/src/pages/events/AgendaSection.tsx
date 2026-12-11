@@ -3,7 +3,7 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from "@dnd-kit/utilities";
 import clsx from "clsx";
 import { Who, type WhoPerson } from "../../components/Who";
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError, api, type EventDetail, type Person, type Task } from "../../api";
 import { Alert } from "../../components/Form";
 import { formatDuration, formatShortClock, formatTime } from "../../time";
@@ -80,7 +80,7 @@ function SortableRow({
     <span className="agenda-grip agenda-grip-off" aria-hidden="true" />
   );
   return (
-    <li ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }} className={clsx(className, isDragging && "is-dragging")}>
+    <li ref={setNodeRef} data-task-id={id} style={{ transform: CSS.Translate.toString(transform), transition }} className={clsx(className, isDragging && "is-dragging")}>
       {children(grip)}
     </li>
   );
@@ -117,7 +117,7 @@ export function AgendaSection({
   // Edits show straight away (the editor closes on Save) while the server catches up.
   const [savingEdits, setSavingEdits] = useState<Map<string, AgendaItemValues>>(new Map());
   const tasks = useMemo(() => {
-    let ordered = pendingOrder ? pendingOrder.map((id) => detail.tasks.find((t) => t.id === id)).filter((t): t is Task => !!t) : detail.tasks;
+    let ordered = pendingOrder ? retime(pendingOrder.map((id) => detail.tasks.find((t) => t.id === id)).filter((t): t is Task => !!t), detail.tasks) : detail.tasks;
     if (savingEdits.size) ordered = withEdits(ordered, savingEdits);
     // The live room knows first when an item starts or finishes.
     return liveStatus?.size ? ordered.map((t) => ({ ...t, status: (liveStatus.get(t.id) as Task["status"] | undefined) ?? t.status })) : ordered;
@@ -129,6 +129,42 @@ export function AgendaSection({
     }),
   );
   const [editingId, setEditingId] = useState<string | null>(null);
+  // A moved item slides to its new place (the one it passed slides the other way), then glows
+  // for a moment so someone looking up a second later can still see what moved.
+  const listRef = useRef<HTMLOListElement>(null);
+  const moving = useRef<{ id: string; tops: Map<string, number> } | null>(null);
+  const [moveNote, setMoveNote] = useState("");
+  useLayoutEffect(() => {
+    const m = moving.current;
+    const list = listRef.current;
+    if (!m || !list) return;
+    moving.current = null;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    for (const el of list.querySelectorAll<HTMLElement>("[data-task-id]")) {
+      const before = m.tops.get(el.dataset.taskId!);
+      const dy = before === undefined ? 0 : before - el.getBoundingClientRect().top;
+      if (dy && !reduce) {
+        el.animate([{ transform: `translateY(${dy}px)` }, { transform: "translateY(0)" }], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" });
+      }
+      if (el.dataset.taskId === m.id) {
+        if (!reduce) el.animate([{ zIndex: 2, position: "relative" }, { zIndex: 2, position: "relative" }], { duration: 260 });
+        el.animate(
+          [
+            { boxShadow: "inset 0 0 0 999px rgba(164, 75, 233, 0.24)" },
+            { boxShadow: "inset 0 0 0 999px rgba(164, 75, 233, 0.24)", offset: 0.15 },
+            { boxShadow: "inset 0 0 0 999px rgba(164, 75, 233, 0)" },
+          ],
+          { duration: 1600, delay: reduce ? 0 : 200, easing: "ease-out", fill: "backwards" },
+        );
+      }
+    }
+  }, [tasks]);
+  // Before the order changes: where every item is now, and which one is moving.
+  const noteMove = (id: string, slide: boolean) => {
+    const tops = new Map<string, number>();
+    if (slide) for (const el of listRef.current?.querySelectorAll<HTMLElement>("[data-task-id]") ?? []) tops.set(el.dataset.taskId!, el.getBoundingClientRect().top);
+    moving.current = { id, tops };
+  };
   useEffect(() => onEditing?.(editingId), [editingId, onEditing]);
   const editorOf = (taskId: string) => others.find((o) => o.taskId === taskId)?.name.split(" ")[0] ?? null;
   const [adding, setAdding] = useState(false);
@@ -297,6 +333,9 @@ export function AgendaSection({
     const i = ids.indexOf(task.id);
     const j = i + delta;
     if (j < 0 || j >= ids.length) return;
+    noteMove(task.id, true);
+    const startAt = tasks[j]!.startAt;
+    setMoveNote(`${task.title} moved ${delta < 0 ? "up" : "down"}, now at ${formatShortClock(startAt, event.timezone)}.`);
     void saveOrder(arrayMove(ids, i, j));
   }
 
@@ -307,6 +346,8 @@ export function AgendaSection({
     const to = ids.indexOf(String(over.id));
     // Items that have already started or finished stay put.
     if (firstMovable >= 0 && to < firstMovable) return;
+    // Dragging already shows the items sliding; the dropped one just glows.
+    noteMove(String(active.id), false);
     void saveOrder(arrayMove(ids, from, to));
   }
 
@@ -373,11 +414,14 @@ export function AgendaSection({
         Agenda
       </h2>
       <Alert>{error}</Alert>
+      <p className="visually-hidden" aria-live="polite">
+        {moveNote}
+      </p>
 
       {tasks.length + pendingRows.length > 0 && (
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
           <SortableContext items={tasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
-            <ol className="agenda-list">
+            <ol className="agenda-list" ref={listRef}>
               {gap(-1)}
               {tasks.map((task, index) =>
                 withGap(index, editingId === task.id ? (
@@ -597,6 +641,18 @@ function withEdits(tasks: Task[], edits: Map<string, AgendaItemValues>): Task[] 
       shift += (now - was) * 60_000;
     }
     return next;
+  });
+}
+/** A new order shows its new times straight away: from the first item that moved, back to back. */
+function retime(ordered: Task[], before: Task[]): Task[] {
+  const k = ordered.findIndex((t, i) => t.id !== before[i]?.id);
+  if (k < 0) return ordered;
+  let at = k > 0 ? ordered[k - 1]!.endAt : before[0]!.startAt;
+  return ordered.map((t, i) => {
+    if (i < k) return t;
+    const startAt = at;
+    at = plusMs(startAt, (t.durationMinutes ?? 0) * 60_000);
+    return { ...t, startAt, endAt: at };
   });
 }
 const plusMs = (iso: string, ms: number) => new Date(Date.parse(iso) + ms).toISOString();
