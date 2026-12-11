@@ -8,7 +8,7 @@ import { formatTime } from "../../time";
  * Finished dots and the line are a faded solid colour; the line ends at the item on now, so it
  * shows where we are. Item names only appear when a dot is hovered or focused.
  */
-export function LiveProgress({ state, now, timeZone }: { state: LiveState; now: number; timeZone: string }) {
+export function LiveProgress({ state, now, timeZone, wrap = false }: { state: LiveState; now: number; timeZone: string; wrap?: boolean }) {
   const { tasks } = state;
   const current = tasks.find((t) => t.id === state.currentTaskId) ?? null;
   const nowIndex = current ? tasks.indexOf(current) : -1;
@@ -24,16 +24,18 @@ export function LiveProgress({ state, now, timeZone }: { state: LiveState; now: 
 
   // The line runs from the start box up to the item on now (or the last finished item).
   const dots = tasks.length + 2;
-  const reach = nowIndex >= 0 ? nowIndex + 1 : tasks.filter((t) => finished(t.status)).length;
+  // "That's a wrap": every dot lit, one after another, and the line runs into the end box.
+  const reach = wrap ? dots - 1 : nowIndex >= 0 ? nowIndex + 1 : tasks.filter((t) => finished(t.status)).length;
+  const endedAt = wrap ? (state.event.endedEarlyAt ?? tasks.map((t) => t.actualEndAt).filter((x): x is string => !!x).sort().at(-1) ?? null) : null;
   const at = (i: number) => `${(i / (dots - 1)) * 100}%`;
   const gap = `${100 / (dots - 1)}%`;
 
   return (
-    <ol className="lp" aria-label="Program progress" style={{ "--lp-w": `${Math.min(760, (dots - 1) * 84)}px` } as CSSProperties}>
+    <ol className={wrap ? "lp lp-wrap" : "lp"} aria-label="Program progress" style={{ "--lp-w": `${Math.min(760, (dots - 1) * 84)}px` } as CSSProperties}>
       {Array.from({ length: reach }, (_, k) => (
-        <span key={`l${k}`} className="lp-line" aria-hidden="true" style={{ left: `calc(${at(k)} + 11px)`, width: `calc(${gap} - 22px)` }} />
+        <span key={`l${k}`} className="lp-line" aria-hidden="true" style={{ left: `calc(${at(k)} + 11px)`, width: `calc(${gap} - 22px)`, "--i": k + 0.5 } as CSSProperties} />
       ))}
-      <li className="lp-mark" style={{ left: at(0) }}>
+      <li className="lp-mark" style={{ left: at(0), "--i": 0 } as CSSProperties}>
         <span className="lp-box lp-box-done"><Tick size={12} /></span>
         <span className="lp-time">
           <span className="visually-hidden">Started </span>
@@ -41,10 +43,10 @@ export function LiveProgress({ state, now, timeZone }: { state: LiveState; now: 
         </span>
       </li>
       {tasks.map((t, i) => {
-        const kind = i === nowIndex ? "now" : finished(t.status) ? "done" : "up";
+        const kind = wrap ? "done" : i === nowIndex ? "now" : finished(t.status) ? "done" : "up";
         const said = kind === "now" ? "on now" : kind === "done" ? (t.status === "skipped" ? "skipped" : "done") : "still to come";
         return (
-          <li key={t.id} className="lp-mark" style={{ left: at(i + 1) }} tabIndex={0} aria-label={`${t.title}, ${said}`}>
+          <li key={t.id} className="lp-mark" style={{ left: at(i + 1), "--i": i + 1 } as CSSProperties} tabIndex={0} aria-label={`${t.title}, ${said}`}>
             <span className={`lp-dot lp-dot-${kind}${kind === "now" && over ? " lp-dot-over" : ""}`} aria-hidden="true">
               {kind === "done" && <Tick size={11} />}
             </span>
@@ -52,13 +54,19 @@ export function LiveProgress({ state, now, timeZone }: { state: LiveState; now: 
           </li>
         );
       })}
-      <li className="lp-mark" style={{ left: at(dots - 1) }}>
-        <span className="lp-box" aria-hidden="true" />
+      <li className="lp-mark" style={{ left: at(dots - 1), "--i": dots - 1 } as CSSProperties}>
+        {wrap ? (
+          <span className="lp-box lp-box-done" aria-hidden="true">
+            <Tick size={12} />
+          </span>
+        ) : (
+          <span className="lp-box" aria-hidden="true" />
+        )}
         <span className="lp-time">
-          <span className="visually-hidden">Ends </span>
-          {formatTime(new Date(expectedEnd).toISOString(), timeZone)}
+          <span className="visually-hidden">{wrap ? "Ended " : "Ends "}</span>
+          {formatTime(endedAt ?? new Date(expectedEnd).toISOString(), timeZone)}
         </span>
-        <span className="lp-sub">{minutesLate > 0 ? `${minutesLate} min later than planned` : "ends around"}</span>
+        <span className="lp-sub">{wrap ? "ended" : minutesLate > 0 ? `${minutesLate} min later than planned` : "ends around"}</span>
       </li>
     </ol>
   );

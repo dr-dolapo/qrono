@@ -31,7 +31,7 @@ const names = (list: { name: string }[]) => list.map((a) => a.name).join(", ");
  * The right rail of an event: where the program is in its lifecycle (PRD §7),
  * and the one next step.
  */
-export function StatusRail({ detail, mutate }: { detail: EventDetail; mutate: Mutate }) {
+export function StatusRail({ detail, mutate, onApproved }: { detail: EventDetail; mutate: Mutate; onApproved?: (name: string, at: string) => void }) {
   const { event, permissions, approvers, tasks, me, team } = detail;
   const [choosing, setChoosing] = useState(false);
   const [teamApprovers, setTeamApprovers] = useState<Member[]>([]);
@@ -62,8 +62,12 @@ export function StatusRail({ detail, mutate }: { detail: EventDetail; mutate: Mu
     setBusy(true);
     setError(null);
     try {
-      await mutate(path, "POST", body);
+      const res = await mutate(path, "POST", body);
       setChoosing(false);
+      if (path === "/approve") {
+        const mine = res.approvers.find((a) => a.userId === me.userId);
+        onApproved?.(mine?.name ?? "You", mine?.approvedAt ?? new Date().toISOString());
+      }
       refreshComingUp();
       const done: Record<string, string> = {
         "/submit": "Sent for review",
@@ -71,7 +75,8 @@ export function StatusRail({ detail, mutate }: { detail: EventDetail; mutate: Mu
         "/withdraw": "Taken back to draft",
         "/publish": "Published. Everyone is being emailed their part.",
       };
-      if (done[path]) toast.success(done[path]);
+      // Approving gets the stamp instead of a toast.
+      if (done[path] && path !== "/approve") toast.success(done[path]);
     } catch (err) {
       setError(err instanceof ApiError ? (Object.values(err.fields)[0] ?? err.message) : "Something went wrong. Please try again.");
     } finally {

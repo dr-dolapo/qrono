@@ -97,7 +97,9 @@ export function CommandCentre() {
   return (
     <main className={clsx("command", overrun && "command-overrun")}>
       <header className="command-bar">
-        <span className="brand"><Logo size={24} /></span>
+        <span className="brand">
+          <Logo size={24} mood={event.status === "past" ? "asleep" : overrun ? "wide" : "idle"} />
+        </span>
         <span className="command-event">{event.name}</span>
         <span className={`status status-${connection}`}>{connection === "connected" ? "Connected" : connection === "connecting" ? "Connecting" : "Reconnecting…"}</span>
         <span className="command-bar-spacer" />

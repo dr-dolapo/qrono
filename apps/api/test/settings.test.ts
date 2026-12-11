@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { sendDueReminders } from "../src/reminders";
+import { sendEveNotes } from "../src/eveNotes";
 import { Browser, createTestEnv, tokenFromEmail } from "./helpers/client";
 
 let t: ReturnType<typeof createTestEnv>;
@@ -219,5 +220,42 @@ describe("agenda library and logo", () => {
     const res = await new Browser(t.env).get(`/api/teams/${teamId}/logo`);
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Type")).toBe("image/png");
+  });
+});
+
+describe("the evening before (\"Tomorrow is ready\")", () => {
+  const notes = () => t.sqlite.prepare("SELECT user_id, kind, title, body FROM inbox_notes WHERE kind = 'eve_ready'").all() as { user_id: string; title: string; body: string }[];
+  // START is 6:00 PM in Lagos on 1 June; the note goes from 8:30 PM Lagos (7:30 PM UTC) on 31 May.
+  const EVE = Date.parse("2030-05-31T19:30:00.000Z");
+
+  it("sends one quiet note at 8:30 PM the day before, and only once", async () => {
+    const chi = await join("Chi", "chi@example.com");
+    const id = await programWith([{ userId: chi.userId }]);
+    await approve(id);
+    expect(await sendEveNotes(t.env, EVE - 5 * 60_000)).toBe(0); // 8:25 PM: not yet
+    expect(await sendEveNotes(t.env, EVE)).toBe(1);
+    expect(await sendEveNotes(t.env, EVE + 5 * 60_000)).toBe(0);
+    expect(notes()).toEqual([
+      expect.objectContaining({
+        user_id: adaId,
+        title: "Tomorrow is ready.",
+        body: "Monday Meeting: 1 item, everyone has their part, and the first one starts at 6:00 PM. Sleep well.",
+      }),
+    ]);
+  });
+
+  it("says kindly what's missing, and stays quiet late at night or for programs not approved", async () => {
+    const guest = (await ada.post(`/api/teams/${teamId}/people`, { name: "Funmi" })).json.person;
+    const id = await programWith([{ contactId: guest.contactId }]);
+    const draft = await programWith([], "Draft Meeting");
+    await ada.post(`/api/events/${draft}/tasks`, { title: "Welcome", durationMinutes: 5 });
+    expect((await approve(id)).status).toBe(200);
+    // Approved too late in the evening: nothing after midnight.
+    expect(await sendEveNotes(t.env, Date.parse("2030-05-31T23:30:00.000Z"))).toBe(0);
+    expect(await sendEveNotes(t.env, EVE)).toBe(1);
+    expect(notes()[0]).toMatchObject({
+      title: "Monday Meeting is almost ready",
+      body: "1 item, starting at 6:00 PM. 1 person has no email, so someone will need to tell them their part. There's still time tonight.",
+    });
   });
 });
