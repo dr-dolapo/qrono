@@ -82,19 +82,25 @@ jobs:
           rm -f apns.json
 
       # Payments (PRD §11). Without these the Billing page shows that payments are being switched on.
-      - name: Give the API the Flutterwave keys
+      - name: Give the API the Paystack keys
         working-directory: apps/api
         env:
-          FLW_SECRET_KEY: ${{ secrets.FLW_SECRET_KEY }}
-          FLW_WEBHOOK_HASH: ${{ secrets.FLW_WEBHOOK_HASH }}
+          PAYSTACK_SECRET_KEY: ${{ secrets.PAYSTACK_SECRET_KEY }}
+          PAYSTACK_WEBHOOK_SECRET: ${{ secrets.PAYSTACK_WEBHOOK_SECRET }}
         run: |
-          if [ -z "$FLW_SECRET_KEY" ] || [ -z "$FLW_WEBHOOK_HASH" ]; then
-            echo "::warning::FLW_SECRET_KEY or FLW_WEBHOOK_HASH is missing: payments are switched off (see docs/DEPLOYMENT.md)."
+          # Payments moved from Flutterwave to Paystack: the old keys go (quietly, if already gone).
+          npx wrangler secret delete FLW_SECRET_KEY --force >/dev/null 2>&1 || true
+          npx wrangler secret delete FLW_WEBHOOK_HASH --force >/dev/null 2>&1 || true
+          if [ -z "$PAYSTACK_SECRET_KEY" ]; then
+            echo "::warning::PAYSTACK_SECRET_KEY is missing: payments are switched off (see docs/DEPLOYMENT.md)."
             exit 0
           fi
-          node -e 'require("fs").writeFileSync("flw.json", JSON.stringify({FLW_SECRET_KEY: process.env.FLW_SECRET_KEY.trim(), FLW_WEBHOOK_HASH: process.env.FLW_WEBHOOK_HASH.trim()}))'
-          npx wrangler secret bulk flw.json
-          rm -f flw.json
+          if [ -z "$PAYSTACK_WEBHOOK_SECRET" ]; then
+            echo "::warning::PAYSTACK_WEBHOOK_SECRET is missing: webhooks are checked with the older X-Paystack-Signature only (see docs/DEPLOYMENT.md)."
+          fi
+          node -e 'const k = { PAYSTACK_SECRET_KEY: process.env.PAYSTACK_SECRET_KEY.trim() }; if (process.env.PAYSTACK_WEBHOOK_SECRET) k.PAYSTACK_WEBHOOK_SECRET = process.env.PAYSTACK_WEBHOOK_SECRET.trim(); require("fs").writeFileSync("paystack.json", JSON.stringify(k))'
+          npx wrangler secret bulk paystack.json
+          rm -f paystack.json
 
       - name: Build and deploy the web app
         run: |

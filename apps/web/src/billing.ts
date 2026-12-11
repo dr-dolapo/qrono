@@ -62,7 +62,7 @@ export function billingDate(iso: string): string {
   return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 }
 
-/** Remembers which team a checkout was for, so the page Flutterwave returns to can finish it. */
+/** Remembers which team a checkout was for, so the page Paystack returns to can finish it. */
 const PENDING_KEY = "qrono.pendingCheckout";
 export function rememberCheckout(txRef: string, teamId: string) {
   try {
