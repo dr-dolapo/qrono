@@ -114,11 +114,14 @@ export function AgendaSection({
   const { participants, permissions, event, schedule } = detail;
   // While a drag is being saved, show the new order straight away.
   const [pendingOrder, setPendingOrder] = useState<string[] | null>(null);
+  // Edits show straight away (the editor closes on Save) while the server catches up.
+  const [savingEdits, setSavingEdits] = useState<Map<string, AgendaItemValues>>(new Map());
   const tasks = useMemo(() => {
-    const ordered = pendingOrder ? pendingOrder.map((id) => detail.tasks.find((t) => t.id === id)).filter((t): t is Task => !!t) : detail.tasks;
+    let ordered = pendingOrder ? pendingOrder.map((id) => detail.tasks.find((t) => t.id === id)).filter((t): t is Task => !!t) : detail.tasks;
+    if (savingEdits.size) ordered = withEdits(ordered, savingEdits);
     // The live room knows first when an item starts or finishes.
     return liveStatus?.size ? ordered.map((t) => ({ ...t, status: (liveStatus.get(t.id) as Task["status"] | undefined) ?? t.status })) : ordered;
-  }, [pendingOrder, detail.tasks, liveStatus]);
+  }, [pendingOrder, detail.tasks, liveStatus, savingEdits]);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, {
@@ -161,11 +164,15 @@ export function AgendaSection({
       ];
     });
   const whoOf = (pid: string): WhoPerson => {
+    const saving = pid.startsWith("saving:") ? JSON.parse(pid.slice(7)) as WhoPerson : null;
+    if (saving) return saving;
     const p = participants.find((x) => x.id === pid);
     return { name: p?.name ?? "Removed", offApp: p?.kind === "guest" };
   };
 
   const published = event.status === "approved" || event.status === "live";
+  // While an edit is saving, the end moves with it.
+  const endsAt = savingEdits.size && tasks.length ? tasks.at(-1)!.endAt : schedule.endsAt;
   const createPerson = async (name: string, email: string | null): Promise<PickerPerson> => {
     const { person } = await api<{ person: Person }>(`/teams/${event.teamId}/people`, { method: "POST", body: email ? { name, email } : { name } });
     reloadPeople();
@@ -223,6 +230,34 @@ export function AgendaSection({
           setRetry(values);
           setAdding(true);
           setFormKey((k) => k + 1);
+        }),
+    );
+  }
+
+  // Close the editor on Save and show the change at once; the server is told in the background
+  // (in order with any adds). If it fails, the item goes back to how it was and opens again.
+  function saveEdit(task: Task, values: AgendaItemValues) {
+    setError(null);
+    setEditingId(null);
+    setSavingEdits((m) => new Map(m).set(task.id, values));
+    const clear = () =>
+      setSavingEdits((m) => {
+        if (m.get(task.id) !== values) return m;
+        const next = new Map(m);
+        next.delete(task.id);
+        return next;
+      });
+    queue.current = queue.current.then(() =>
+      mutate(`/tasks/${task.id}`, "PATCH", toBody(values))
+        .then(() => {
+          clear();
+          reloadPeople();
+        })
+        .catch((err) => {
+          clear();
+          setError(`Couldn't save the changes to "${values.title}". ${err instanceof ApiError ? err.message : "Please try again."}`);
+          setAdding(false);
+          setEditingId(task.id);
         }),
     );
   }
@@ -354,11 +389,7 @@ export function AgendaSection({
                           initial={task}
                           initialWho={whoFor(task)}
                           onCancel={() => setEditingId(null)}
-                          onSave={async (v) => {
-                            await mutate(`/tasks/${task.id}`, "PATCH", toBody(v));
-                            setEditingId(null);
-                            reloadPeople();
-                          }}
+                          onSave={async (v) => saveEdit(task, v)}
                           onDelete={
                             task.status === "upcoming"
                               ? async () => {
@@ -504,7 +535,13 @@ export function AgendaSection({
         <p className="agenda-foot">
           {/* While live, adding between items is left for the planner to discover. */}
           <span>{permissions.canEdit && !live ? (published ? "Hover between items to add one" : "Drag handle to reorder") : ""}</span>
-          {renderEnds ? renderEnds(`Ends ${formatTime(schedule.endsAt, event.timezone)}`) : <span>Ends {formatTime(schedule.endsAt, event.timezone)}</span>}
+          {schedule.endedAt ? (
+            <span>Ended {formatTime(schedule.endedAt, event.timezone)}</span>
+          ) : renderEnds ? (
+            renderEnds(`Ends ${formatTime(endsAt, event.timezone)}`)
+          ) : (
+            <span>Ends {formatTime(endsAt, event.timezone)}</span>
+          )}
         </p>
       )}
     </section>
@@ -537,3 +574,29 @@ function CardCells({ task, who, tag, editor }: { task: Task; who: WhoPerson[]; t
     </>
   );
 }
+
+/**
+ * The agenda with unsaved edits applied: new title, length and who (shown by name until the
+ * server has them), and the times after them moved along when a length changes.
+ */
+function withEdits(tasks: Task[], edits: Map<string, AgendaItemValues>): Task[] {
+  let shift = 0;
+  return tasks.map((t) => {
+    const e = edits.get(t.id);
+    let next: Task = shift ? { ...t, startAt: plusMs(t.startAt, shift), endAt: plusMs(t.endAt, shift) } : t;
+    if (e) {
+      const was = t.durationMinutes ?? 0;
+      const now = e.durationMinutes ?? 0;
+      next = {
+        ...next,
+        title: e.title,
+        durationMinutes: e.durationMinutes,
+        endAt: plusMs(next.endAt, (now - was) * 60_000),
+        assigneeIds: e.people.map((p) => `saving:${JSON.stringify({ name: p.name, offApp: p.status !== "member" } satisfies WhoPerson)}`),
+      };
+      shift += (now - was) * 60_000;
+    }
+    return next;
+  });
+}
+const plusMs = (iso: string, ms: number) => new Date(Date.parse(iso) + ms).toISOString();

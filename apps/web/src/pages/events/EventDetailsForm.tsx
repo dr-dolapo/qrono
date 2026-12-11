@@ -2,7 +2,8 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { Alert, SubmitButton, TextField } from "../../components/Form";
 import { Icon } from "../../components/Icon";
-import { formatTime, fromZonedInput, toZonedInput, zoneLongName } from "../../time";
+import { DayPicker } from "../../components/DayPicker";
+import { addDays, formatTime, fromZonedInput, nextQuarterHour, toZonedInput, zoneLongName } from "../../time";
 import { useForm } from "../../useForm";
 
 export interface EventDetailsValues {
@@ -50,14 +51,21 @@ export function EventDetailsForm({
   const initialWall = initial ? toZonedInput(initial.startAt, timeZone) : "";
   const [name, setName] = useState(initial?.name ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
-  const [day, setDay] = useState(initialWall.slice(0, 10));
-  const [time, setTime] = useState(initialWall.slice(11, 16) || defaultTime || "");
-  const form = useForm();
-
   // "Now" in the event's time zone, to keep the day and time from being in the past.
   const nowWall = toZonedInput(new Date().toISOString(), timeZone);
   const today = nowWall.slice(0, 10);
   const nowTime = nowWall.slice(11, 16);
+  // A new event starts filled in: today at the team's usual time if that's still ahead,
+  // otherwise the next quarter hour (tomorrow at the usual time, if today is over).
+  const [first] = useState(() => {
+    if (initial) return { day: initialWall.slice(0, 10), time: initialWall.slice(11, 16) };
+    if (defaultTime && defaultTime > nowTime) return { day: today, time: defaultTime };
+    const next = nextQuarterHour(nowTime);
+    return next ? { day: today, time: next } : { day: addDays(today, 1), time: defaultTime || "09:00" };
+  });
+  const [day, setDay] = useState(first.day);
+  const [time, setTime] = useState(first.time);
+  const form = useForm();
   const times = useMemo(() => {
     // Keep an older start that isn't on the quarter hour, so editing doesn't silently change it.
     const list = time && !QUARTER_HOURS.includes(time) ? [...QUARTER_HOURS, time].sort() : QUARTER_HOURS;
@@ -93,27 +101,16 @@ export function EventDetailsForm({
       <div className="field-row">
         <div className="field">
           <label htmlFor="event-day">Day</label>
-          <input
+          <DayPicker
             id="event-day"
-            type="date"
-            className="date-input"
             value={day}
             min={startLocked ? undefined : today}
             disabled={startLocked}
-            required
-            aria-invalid={form.fields.day ? true : undefined}
-            onChange={(e) => {
-              setDay(e.target.value);
-              // A time that's now in the past for today is cleared rather than kept.
-              if (e.target.value === today && time && time < nowTime) setTime("");
-            }}
-            // Open the calendar straight away, not only from the small icon.
-            onClick={(e) => {
-              try {
-                e.currentTarget.showPicker();
-              } catch {
-                /* not supported: the field still works by typing */
-              }
+            invalid={!!form.fields.day}
+            onChange={(d) => {
+              setDay(d);
+              // A time that's now in the past for today moves to the next quarter hour.
+              if (d === today && time && time < nowTime) setTime(nextQuarterHour(nowTime) ?? "");
             }}
           />
           {form.fields.day && <p className="field-error">{form.fields.day}</p>}

@@ -132,6 +132,15 @@ export async function eventDetail(c: Context<AppEnv>, access: EventAccess) {
   const myParticipant = participants.results.find((p) => p.user_id === me.id) ?? null;
   const iAmChosenApprover = approvers.results.some((a) => a.user_id === me.id);
   const team = (await loadTeam(db, event.team_id))!;
+  // Once it's over: when it actually ended (the last item finishing, or "End event early").
+  const ended =
+    event.status === "past"
+      ? await db
+          .prepare("SELECT MAX(t.actual_end_at) AS last, e.ended_early_at AS early FROM events e LEFT JOIN tasks t ON t.event_id = e.id WHERE e.id = ? GROUP BY e.id")
+          .bind(event.id)
+          .first<{ last: string | null; early: string | null }>()
+      : null;
+  const endedAt = [ended?.last, ended?.early].filter((x): x is string => !!x).sort().at(-1) ?? null;
   const requireApproval = team.require_approval === 1;
   // Who sent it for review, for the "can't approve your own" rule.
   const submittedBy =
@@ -229,6 +238,6 @@ export async function eventDetail(c: Context<AppEnv>, access: EventAccess) {
       declineReason: p.decline_reason,
       respondedAt: p.responded_at,
     })),
-    schedule: { endsAt: schedule.endsAt, overrunMinutes: schedule.overrunMinutes },
+    schedule: { endsAt: schedule.endsAt, overrunMinutes: schedule.overrunMinutes, endedAt },
   };
 }

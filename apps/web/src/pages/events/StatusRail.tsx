@@ -39,18 +39,24 @@ export function StatusRail({ detail, mutate }: { detail: EventDetail; mutate: Mu
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Who can approve is fetched as soon as the draft has something on it (it will need approving),
+  // so "Send for review" opens with the list straight away. It's checked again when it opens.
+  const approverChoices = useApproverChoices(event.teamId, permissions.canSubmit, choosing);
   useEffect(() => {
-    if (!choosing) return;
-    Promise.all([api<{ members: Member[] }>(`/teams/${event.teamId}/members`), api<SettingsResponse>(`/teams/${event.teamId}/settings`)])
-      .then(([r, settings]) => {
-        // Teams can stop people approving what they sent; then they aren't offered.
-        const list = r.members.filter((m) => m.status === "active" && m.role === "approver" && (team.allowSelfApproval || m.user.id !== me.userId));
-        setTeamApprovers(list);
-        const defaults = (settings.settings?.defaultApproverIds ?? []).filter((id) => list.some((m) => m.user.id === id));
-        setSelected(defaults.length ? defaults : list.length === 1 ? [list[0]!.user.id] : []);
-      })
-      .catch(() => setError("Couldn't load the team's Admins."));
-  }, [choosing, event.teamId, team.allowSelfApproval, me.userId]);
+    if (!choosing || !approverChoices) return;
+    // Teams can stop people approving what they sent; then they aren't offered.
+    const list = approverChoices.members.filter((m) => m.status === "active" && m.role === "approver" && (team.allowSelfApproval || m.user.id !== me.userId));
+    setTeamApprovers(list);
+    setSelected((current) => {
+      const kept = current.filter((id) => list.some((m) => m.user.id === id));
+      if (kept.length) return kept;
+      const defaults = approverChoices.defaultApproverIds.filter((id) => list.some((m) => m.user.id === id));
+      return defaults.length ? defaults : list.length === 1 ? [list[0]!.user.id] : [];
+    });
+  }, [choosing, approverChoices, team.allowSelfApproval, me.userId]);
+  useEffect(() => {
+    if (choosing && approverChoices === null) setError("Couldn't load the team's Admins.");
+  }, [choosing, approverChoices]);
 
   async function run(path: string, body?: unknown) {
     setBusy(true);
@@ -163,7 +169,9 @@ export function StatusRail({ detail, mutate }: { detail: EventDetail; mutate: Mu
 
         {choosing && (
           <fieldset className="approver-choice">
-            <legend>Who should approve it?</legend>
+            <legend className="approver-legend">Who should approve it?</legend>
+            <div className="approver-body">
+            {teamApprovers.length === 0 && !error && <p className="small muted">Loading the team's Admins…</p>}
             {teamApprovers.map((m) => {
               const on = selected.includes(m.user.id);
               return (
@@ -183,6 +191,7 @@ export function StatusRail({ detail, mutate }: { detail: EventDetail; mutate: Mu
                 Cancel
               </button>
             </div>
+            </div>
           </fieldset>
         )}
         {primary && <div className="rail-actions">{primary}</div>}
@@ -191,4 +200,48 @@ export function StatusRail({ detail, mutate }: { detail: EventDetail; mutate: Mu
 
     </>
   );
+}
+
+type ApproverChoices = { members: Member[]; defaultApproverIds: string[] };
+const choicesCache = new Map<string, { at: number; data: ApproverChoices }>();
+const choicesInFlight = new Map<string, Promise<ApproverChoices>>();
+const FRESH_MS = 5 * 60_000;
+
+function fetchChoices(teamId: string): Promise<ApproverChoices> {
+  let p = choicesInFlight.get(teamId);
+  if (!p) {
+    p = Promise.all([api<{ members: Member[] }>(`/teams/${teamId}/members`), api<SettingsResponse>(`/teams/${teamId}/settings`)])
+      .then(([r, settings]) => {
+        const data = { members: r.members, defaultApproverIds: settings.settings?.defaultApproverIds ?? [] };
+        choicesCache.set(teamId, { at: Date.now(), data });
+        return data;
+      })
+      .finally(() => choicesInFlight.delete(teamId));
+    choicesInFlight.set(teamId, p);
+  }
+  return p;
+}
+
+/**
+ * The team's members and default approvers, kept for the session.
+ * - `prefetch`: fetch now if there's nothing recent (the draft has items, so it'll need approving).
+ * - `revalidate`: the picker just opened: show what we have and check it once more in the background.
+ * undefined: not loaded yet; null: couldn't load.
+ */
+function useApproverChoices(teamId: string, prefetch: boolean, revalidate: boolean): ApproverChoices | null | undefined {
+  const [data, setData] = useState<ApproverChoices | null | undefined>(() => choicesCache.get(teamId)?.data);
+  useEffect(() => {
+    if (!prefetch && !revalidate) return;
+    const cached = choicesCache.get(teamId);
+    if (cached) setData(cached.data);
+    if (!revalidate && cached && Date.now() - cached.at < FRESH_MS) return;
+    let alive = true;
+    fetchChoices(teamId)
+      .then((d) => alive && setData(d))
+      .catch(() => alive && !cached && setData(null));
+    return () => {
+      alive = false;
+    };
+  }, [teamId, prefetch, revalidate]);
+  return data;
 }
