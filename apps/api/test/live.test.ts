@@ -68,6 +68,8 @@ describe("running an event live", () => {
     const detail = await ada.get(`/api/events/${eventId}`);
     expect(detail.json.event.status).toBe("past");
     expect(detail.json.permissions.canRunLive).toBe(false);
+    // The agenda says when it actually ended.
+    expect(detail.json.schedule.endedAt).toBe(state.event.endedEarlyAt);
   });
 
   it("a skip can be undone straight after, and only then", async () => {

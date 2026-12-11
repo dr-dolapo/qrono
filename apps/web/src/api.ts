@@ -179,7 +179,8 @@ export interface EventDetail {
   stages: Stage[];
   tasks: Task[];
   participants: Participant[];
-  schedule: { endsAt: string; overrunMinutes: number };
+  /** endedAt: when it actually ended, once it's over. */
+  schedule: { endsAt: string; overrunMinutes: number; endedAt: string | null };
 }
 
 export interface GuestProgram {
