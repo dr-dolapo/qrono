@@ -202,7 +202,7 @@ function CommissionFields({ value, onChange, error }: { value: Pcts; onChange: (
         <TextField label="City Lead %" inputMode="decimal" value={value.cityLeadPct} onChange={(v) => onChange("cityLeadPct", v)} />
         <TextField label="Head of Sales %" inputMode="decimal" value={value.headPct} onChange={(v) => onChange("headPct", v)} />
       </div>
-      <p className="muted small">Percent of each payment after Flutterwave's fee and VAT, for payments in 2027. Leave all three blank for no commission.</p>
+      <p className="muted small">Percent of each payment after the payment fee (Paystack's) and VAT, for payments in 2027. Leave all three blank for no commission.</p>
       {error && <p className="field-error">{error}</p>}
     </fieldset>
   );

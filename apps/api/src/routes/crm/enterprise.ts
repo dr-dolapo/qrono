@@ -3,7 +3,7 @@ import { z } from "zod";
 import { newSecretToken, sha256Hex } from "../../auth/crypto";
 import { inBackground } from "../../auth/session";
 import { longDate, naira } from "../../billing/emails";
-import { FlutterwaveError, createCheckout, paymentsConfigured } from "../../billing/flutterwave";
+import { PaymentProviderError, createCheckout, paymentsConfigured } from "../../billing/paystack";
 import { TRIAL_DAYS, loadPlan, trialSubscription } from "../../billing/state";
 import type { AppEnv } from "../../env";
 import { fail } from "../../errors";
@@ -40,7 +40,7 @@ function requireBoss(c: Context<CrmEnv>): SalesUser {
   return s;
 }
 
-/** Sends (or re-sends) the yearly invoice: a Flutterwave payment link emailed to the organisation's contact. */
+/** Sends (or re-sends) the yearly invoice: a Paystack payment link emailed to the organisation's contact. */
 async function sendInvoice(c: Context<CrmEnv>, accountId: string, by: SalesUser) {
   const db = c.env.DB;
   const account = await db.prepare("SELECT * FROM enterprise_accounts WHERE id = ?").bind(accountId).first<{
@@ -52,16 +52,17 @@ async function sendInvoice(c: Context<CrmEnv>, accountId: string, by: SalesUser)
   let link: string;
   try {
     link = await createCheckout(c.env, {
-      txRef,
+      reference: txRef,
       amountKobo: account.annual_amount_kobo,
-      redirectUrl: `${c.env.APP_ORIGIN}/payment-received`,
-      customer: { email: account.contact_email, name: account.contact_name },
+      callbackUrl: `${c.env.APP_ORIGIN}/payment-received`,
+      cancelUrl: `${c.env.APP_ORIGIN}/payment-received?status=cancelled`,
+      email: account.contact_email,
       description: `Qrono Enterprise for ${account.name}: ${account.campus_count} campuses, 1 year`,
-      paymentOptions: "card,banktransfer,ussd",
-      meta: { enterprise_account_id: account.id, tx_ref: txRef },
+      channels: ["card", "bank_transfer", "ussd", "bank"],
+      metadata: { enterprise_account_id: account.id, payer_name: account.contact_name },
     });
   } catch (err) {
-    if (err instanceof FlutterwaveError) {
+    if (err instanceof PaymentProviderError) {
       console.error(err);
       fail(502, "We couldn't reach the payment provider. Please try again in a minute.", { code: "payment_provider" });
     }
@@ -125,7 +126,7 @@ export const crmEnterprise = new Hono<CrmEnv>()
   /**
    * CRM018: set up an organisation with at least 20 campuses. Each campus becomes its own Qrono team
    * (on a 7-day trial until the invoice is paid), with its contact as Admin. The yearly invoice goes
-   * to the organisation's contact as a Flutterwave payment link.
+   * to the organisation's contact as a Paystack payment link.
    */
   .post(
     "/enterprise",

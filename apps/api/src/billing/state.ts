@@ -20,8 +20,9 @@ export interface PlanRow {
   user_limit: number;
   monthly_price_kobo: number | null;
   annual_price_kobo: number | null;
-  flw_plan_id_monthly: string | null;
-  flw_plan_id_annual: string | null;
+  /** Paystack plan codes (PLN_…), created the first time a card subscription needs them. */
+  provider_plan_monthly: string | null;
+  provider_plan_annual: string | null;
   sort_order: number;
 }
 
@@ -38,8 +39,9 @@ export interface SubscriptionRow {
   pending_plan_id: PlanId | null;
   pending_billing_cycle: Cycle | null;
   payment_method: PaymentMethod | null;
-  flw_customer_email: string | null;
-  flw_subscription_id: string | null;
+  /** Who paid last; card renewals are matched to the team by it. */
+  payer_email: string | null;
+  provider_subscription_id: string | null;
   first_paid_at: string | null;
 }
 

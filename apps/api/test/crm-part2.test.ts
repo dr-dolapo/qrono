@@ -2,10 +2,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runSnapshots } from "../src/crm/jobs";
 import { Browser, createTestEnv, tokenFromEmail } from "./helpers/client";
-import { fakeFlutterwave } from "./helpers/flutterwave";
+import { PAYSTACK_SECRET, PAYSTACK_WEBHOOK_SECRET, fakePaystack, paystackHeaders } from "./helpers/paystack";
 
 const DAY = 24 * 60 * 60 * 1000;
-const HASH = "test-webhook-hash-1234567890";
 let t: ReturnType<typeof createTestEnv>;
 let boss: Browser;
 let lead: Awaited<ReturnType<typeof addPerson>>;
@@ -41,7 +40,7 @@ const pay = (teamId: string, kobo = 1000000, at = new Date().toISOString(), cred
     .prepare("UPDATE subscriptions SET plan_id = 'standard', billing_cycle = 'monthly', status = 'active', current_period_start = ?, current_period_end = ?, first_paid_at = COALESCE(first_paid_at, ?) WHERE team_id = ?")
     .run(at, new Date(Date.parse(at) + 30 * DAY).toISOString(), at, teamId);
   t.sqlite
-    .prepare("INSERT INTO payments (id, team_id, plan_id, billing_cycle, amount_kobo, flw_transaction_id, paid_at, credited_to) VALUES (?, ?, 'standard', 'monthly', ?, ?, ?, ?)")
+    .prepare("INSERT INTO payments (id, team_id, plan_id, billing_cycle, amount_kobo, provider_transaction_id, paid_at, credited_to) VALUES (?, ?, 'standard', 'monthly', ?, ?, ?, ?)")
     .run(`pay_${Math.random()}`, teamId, kobo, String(Math.random()), at, credited);
 };
 
@@ -229,15 +228,21 @@ describe("reports and exports (PRD §12.7)", () => {
   });
 });
 
+/** Paystack telling Qrono a payment went through. */
+async function paystackHook(reference: string) {
+  const body = { event: "charge.success", data: { reference } };
+  return new Browser(t.env).request("POST", "/api/billing/paystack/webhook", body, await paystackHeaders(JSON.stringify(body)));
+}
+
 describe("Enterprise (PRD §11.6)", () => {
   const campuses = (n: number, prefix = "Campus") =>
     Array.from({ length: n }, (_, i) => ({ name: `${prefix} ${i + 1}`, contactFirstName: "Pastor", contactLastName: `N${i + 1}`, contactEmail: `${prefix.toLowerCase()}${i + 1}@rccg.test`, cityId: ibadan }));
 
   it("sets up an organisation's campuses, invoices it, and switches every campus on when paid", async () => {
-    t.env.FLW_SECRET_KEY = "FLWSECK_TEST-123";
-    t.env.FLW_WEBHOOK_HASH = HASH;
+    t.env.PAYSTACK_SECRET_KEY = PAYSTACK_SECRET;
+    t.env.PAYSTACK_WEBHOOK_SECRET = PAYSTACK_WEBHOOK_SECRET;
     t.env.PRODUCT_OWNER_EMAIL = "dolapo@qrono.co.uk";
-    const fw = fakeFlutterwave();
+    const fw = fakePaystack();
     const body = { name: "Redeemed Province 7", contactName: "Bishop Ade", contactEmail: "finance@rccg.test", creditedToId: fsa.id, campuses: campuses(20) };
     expect((await lead.browser.post("/api/crm/enterprise", body)).status).toBe(403);
     expect((await boss.post("/api/crm/enterprise", { ...body, campuses: campuses(19) })).status).toBe(400);
@@ -252,11 +257,10 @@ describe("Enterprise (PRD §11.6)", () => {
     const invoice = lastEmailTo("finance@rccg.test")!;
     expect(invoice.subject).toBe("Qrono Enterprise invoice for Redeemed Province 7");
     expect(invoice.text).toContain("₦2,028,000");
-    const checkout = fw.calls.find((c) => c.path.endsWith("/payments"))!;
-    expect(checkout.body).toMatchObject({ amount: 2028000, payment_options: "card,banktransfer,ussd" });
+    const checkout = fw.lastCheckout();
+    expect(checkout).toMatchObject({ amount: 202800000, email: "finance@rccg.test", channels: ["card", "bank_transfer", "ussd", "bank"] });
 
-    const id = fw.pay(checkout.body.tx_ref, 2028000, { email: "finance@rccg.test" });
-    const hook = await new Browser(t.env).request("POST", "/api/billing/flutterwave/webhook", { event: "charge.completed", data: { id: Number(id) } }, { "verif-hash": HASH });
+    const hook = await paystackHook(fw.pay(checkout.reference, 2028000, { email: "finance@rccg.test" }));
     expect(hook.status).toBe(200);
     const subs = t.sqlite.prepare("SELECT DISTINCT plan_id, status, billing_cycle FROM subscriptions WHERE team_id IN (SELECT id FROM teams WHERE enterprise_account_id = ?)").all(res.json.account.id);
     expect(subs.map((s) => ({ ...(s as object) }))).toEqual([{ plan_id: "enterprise", status: "active", billing_cycle: "annual" }]);
@@ -268,9 +272,7 @@ describe("Enterprise (PRD §11.6)", () => {
 
     // A second organisation doesn't send the reminder again.
     const second = await boss.post("/api/crm/enterprise", { ...body, name: "Another Org", contactEmail: "pay@other.test", campuses: campuses(20, "Branch") });
-    const ref = fw.calls.filter((c) => c.path.endsWith("/payments")).at(-1)!.body.tx_ref;
-    const id2 = fw.pay(ref, 2028000, { email: "pay@other.test" });
-    await new Browser(t.env).request("POST", "/api/billing/flutterwave/webhook", { event: "charge.completed", data: { id: Number(id2) } }, { "verif-hash": HASH });
+    await paystackHook(fw.pay(fw.lastCheckout().reference, 2028000, { email: "pay@other.test" }));
     expect(second.status).toBe(201);
     expect(t.emails.filter((e) => e.to === "dolapo@qrono.co.uk")).toHaveLength(1);
   });

@@ -64,7 +64,7 @@ const router = createBrowserRouter([
       { path: "/admin/team", element: <Navigate to="/admin/people" replace /> },
       { path: "/admin/settings", element: <RequireAuth><SettingsPage /></RequireAuth> },
       { path: "/admin/settings/:section", element: <RequireAuth><SettingsPage /></RequireAuth> },
-      // Pricing & billing (PRD §11). Flutterwave sends payers back to /admin/billing/return.
+      // Pricing & billing (PRD §11). Paystack sends payers back to /admin/billing/return.
       { path: "/admin/billing", element: <RequireAuth><BillingPage /></RequireAuth> },
       { path: "/admin/billing/return", element: <RequireAuth><BillingReturn /></RequireAuth> },
 

@@ -207,7 +207,7 @@ export function BillingPage() {
                   <small>We email a payment link a week before each renewal.</small>
                 </span>
               </label>
-              <p className="field-hint">Payments are handled securely by Flutterwave. Qrono never sees your card details.</p>
+              <p className="field-hint">Payments are handled securely by Paystack. Qrono never sees your card details.</p>
             </fieldset>
           )}
         </section>

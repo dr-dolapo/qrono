@@ -261,7 +261,7 @@ describe("prospects and activities (PRD §12.4)", () => {
         .prepare("UPDATE subscriptions SET plan_id = 'standard', billing_cycle = 'monthly', status = 'active', current_period_start = ?, current_period_end = ?, first_paid_at = ? WHERE team_id = ?")
         .run(new Date().toISOString(), new Date(Date.now() + 30 * DAY).toISOString(), new Date().toISOString(), teamId);
       t.sqlite
-        .prepare("INSERT INTO payments (id, team_id, plan_id, billing_cycle, amount_kobo, flw_transaction_id, paid_at, credited_to) VALUES ('pay1', ?, 'standard', 'monthly', 1000000, '1', ?, ?)")
+        .prepare("INSERT INTO payments (id, team_id, plan_id, billing_cycle, amount_kobo, provider_transaction_id, paid_at, credited_to) VALUES ('pay1', ?, 'standard', 'monthly', 1000000, '1', ?, ?)")
         .run(teamId, new Date().toISOString(), fsa.id);
       let dash = (await fsa.browser.get("/api/crm/dashboard")).json;
       expect(dash.counts).toMatchObject({ paid: 1, trial: 0 });

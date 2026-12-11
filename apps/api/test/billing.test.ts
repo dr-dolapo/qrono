@@ -1,76 +1,18 @@
 /**
  * Pricing & billing (PRD §11) and agent-code attribution at sign-up (PRD §12.2–12.3).
- * Flutterwave is faked at the fetch level, so the real client code runs.
+ * Paystack is faked at the fetch level, so the real client code runs.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runBillingJobs } from "../src/billing/jobs";
 import { Browser, createTestEnv, tokenFromEmail } from "./helpers/client";
+import { PAYSTACK_SECRET, PAYSTACK_WEBHOOK_SECRET, fakePaystack, paystackHeaders } from "./helpers/paystack";
 
-const HASH = "test-webhook-hash-1234567890";
 const DAY = 24 * 60 * 60 * 1000;
 
 let t: ReturnType<typeof createTestEnv>;
 let owner: Browser;
 let teamId: string;
-let fw: ReturnType<typeof fakeFlutterwave>;
-
-/** A stand-in for Flutterwave's v3 API. */
-function fakeFlutterwave() {
-  const calls: { method: string; path: string; body?: any }[] = [];
-  const transactions = new Map<string, any>();
-  const subscriptions: { id: number; status: string; plan: number; customer: { customer_email: string } }[] = [];
-  let seq = 1000;
-  const ok = (data: unknown) => new Response(JSON.stringify({ status: "success", message: "ok", data }), { status: 200, headers: { "Content-Type": "application/json" } });
-  const notFound = () => new Response(JSON.stringify({ status: "error", message: "Not found" }), { status: 404, headers: { "Content-Type": "application/json" } });
-
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
-      const method = init?.method ?? "GET";
-      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-      calls.push({ method, path: url.pathname + url.search, body });
-      const path = url.pathname.replace(/^\/v3/, "");
-      if (method === "POST" && path === "/payment-plans") return ok({ id: ++seq, ...body });
-      if (method === "POST" && path === "/payments") return ok({ link: `https://checkout.flutterwave.test/${body.tx_ref}` });
-      let m = path.match(/^\/transactions\/(\d+)\/verify$/);
-      if (m) return transactions.has(m[1]!) ? ok(transactions.get(m[1]!)) : notFound();
-      if (path === "/transactions/verify_by_reference") {
-        const tx = [...transactions.values()].find((x) => x.tx_ref === url.searchParams.get("tx_ref"));
-        return tx ? ok(tx) : notFound();
-      }
-      if (method === "GET" && path === "/subscriptions") {
-        return ok(subscriptions.filter((s) => s.customer.customer_email === url.searchParams.get("email") && String(s.plan) === url.searchParams.get("plan") && s.status === "active"));
-      }
-      m = path.match(/^\/subscriptions\/(\d+)\/cancel$/);
-      if (m && method === "PUT") {
-        const s = subscriptions.find((x) => x.id === Number(m![1]));
-        if (s) s.status = "cancelled";
-        return ok({});
-      }
-      return notFound();
-    }),
-  );
-
-  return {
-    calls,
-    subscriptions,
-    /** Records a payment on Flutterwave's side and returns its transaction ID. */
-    pay(txRef: string, naira: number, options: { email?: string; status?: string; currency?: string; at?: number } = {}): string {
-      const id = String(++seq);
-      transactions.set(id, {
-        id: Number(id),
-        tx_ref: txRef,
-        status: options.status ?? "successful",
-        amount: naira,
-        currency: options.currency ?? "NGN",
-        created_at: new Date(options.at ?? Date.now()).toISOString(),
-        customer: { email: options.email ?? "ada@example.com", name: "Ada Okafor" },
-      });
-      return id;
-    },
-  };
-}
+let fw: ReturnType<typeof fakePaystack>;
 
 async function person(first: string, email: string): Promise<Browser> {
   const b = new Browser(t.env);
@@ -87,8 +29,8 @@ const setSub = (fields: Record<string, string | number | null>) => {
 const iso = (ms: number) => new Date(ms).toISOString();
 /** An event start `days` from now, on a quarter hour (events start on :00, :15, :30 or :45). */
 const startIn = (days: number) => iso(Math.ceil((Date.now() + days * DAY) / (15 * 60_000)) * 15 * 60_000);
-const webhook = (body: unknown, hash = HASH) =>
-  new Browser(t.env).request("POST", "/api/billing/flutterwave/webhook", body, { "verif-hash": hash, Origin: "https://flutterwave.com" });
+const webhook = async (body: unknown, headers?: Record<string, string>) =>
+  new Browser(t.env).request("POST", "/api/billing/paystack/webhook", body, { Origin: "https://paystack.com", ...(headers ?? (await paystackHeaders(JSON.stringify(body)))) });
 
 /** Puts the team on a paid plan, with the period ending `endsIn` ms from now. */
 function paidPlan(plan: "starter" | "standard", cycle: "monthly" | "annual", endsIn = 15 * DAY, method: "card_auto" | "pay_link" = "pay_link") {
@@ -100,7 +42,7 @@ function paidPlan(plan: "starter" | "standard", cycle: "monthly" | "annual", end
     current_period_start: iso(Date.now() + endsIn - length),
     current_period_end: iso(Date.now() + endsIn),
     payment_method: method,
-    flw_customer_email: "ada@example.com",
+    payer_email: "ada@example.com",
     first_paid_at: iso(Date.now() - DAY),
   });
 }
@@ -108,15 +50,15 @@ function paidPlan(plan: "starter" | "standard", cycle: "monthly" | "annual", end
 async function checkoutAndPay(body: { plan: string; cycle: string; method: string }, naira: number) {
   const res = await owner.post(`/api/teams/${teamId}/billing/checkout`, body);
   expect(res.status).toBe(201);
-  const transactionId = fw.pay(res.json.txRef, naira);
-  return owner.post(`/api/teams/${teamId}/billing/confirm`, { txRef: res.json.txRef, transactionId });
+  fw.pay(res.json.txRef, naira);
+  return owner.post(`/api/teams/${teamId}/billing/confirm`, { txRef: res.json.txRef });
 }
 
 beforeEach(async () => {
   t = createTestEnv();
-  t.env.FLW_SECRET_KEY = "FLWSECK_TEST-123";
-  t.env.FLW_WEBHOOK_HASH = HASH;
-  fw = fakeFlutterwave();
+  t.env.PAYSTACK_SECRET_KEY = PAYSTACK_SECRET;
+  t.env.PAYSTACK_WEBHOOK_SECRET = PAYSTACK_WEBHOOK_SECRET;
+  fw = fakePaystack();
   owner = await person("Ada", "ada@example.com");
   const res = await owner.post("/api/teams", { name: "Grace Chapel", timezone: "Africa/Lagos", heardAboutUs: "facebook", organisationType: "church", city: "Ibadan", state: "Oyo" });
   teamId = res.json.team.id;
@@ -226,35 +168,38 @@ describe("paying (QR050, QR051)", () => {
   });
 
   it("says when payments aren't switched on", async () => {
-    t.env.FLW_SECRET_KEY = undefined;
+    t.env.PAYSTACK_SECRET_KEY = undefined;
     const res = await owner.post(`/api/teams/${teamId}/billing/checkout`, { plan: "standard", cycle: "monthly", method: "pay_link" });
     expect(res.status).toBe(503);
     expect(res.json.code).toBe("payments_not_ready");
   });
 
-  it("starts a Flutterwave checkout for a card subscription, creating the payment plan once", async () => {
+  it("starts a Paystack checkout for a card subscription, creating the plan once", async () => {
     const first = await owner.post(`/api/teams/${teamId}/billing/checkout`, { plan: "standard", cycle: "monthly", method: "card_auto" });
     expect(first.status).toBe(201);
-    expect(first.json.link).toBe(`https://checkout.flutterwave.test/${first.json.txRef}`);
-    const planCall = fw.calls.find((c) => c.path.endsWith("/payment-plans"))!;
-    expect(planCall.body).toEqual({ name: "Qrono Standard (monthly)", amount: 10000, interval: "monthly", currency: "NGN" });
-    const payCall = fw.calls.find((c) => c.path.endsWith("/payments"))!;
-    expect(payCall.body).toMatchObject({ amount: 10000, currency: "NGN", payment_options: "card", payment_plan: planCall.body ? expect.any(String) : undefined });
-    expect(payCall.body.redirect_url).toBe("http://localhost:5173/admin/billing/return");
+    expect(first.json.link).toBe(`https://checkout.paystack.test/${first.json.txRef}`);
+    const planCall = fw.calls.find((c) => c.path === "/plan")!;
+    // Paystack works in kobo.
+    expect(planCall.body).toEqual({ name: "Qrono Standard (monthly)", amount: 1000000, interval: "monthly", currency: "NGN" });
+    const pay = fw.lastCheckout();
+    expect(pay).toMatchObject({ reference: first.json.txRef, amount: 1000000, currency: "NGN", email: "ada@example.com", channels: ["card"], plan: expect.stringMatching(/^PLN_/) });
+    expect(pay.callback_url).toBe("http://localhost:5173/admin/billing/return");
+    expect(pay.metadata.cancel_action).toBe(`http://localhost:5173/admin/billing/return?status=cancelled&reference=${first.json.txRef}`);
 
     await owner.post(`/api/teams/${teamId}/billing/checkout`, { plan: "standard", cycle: "monthly", method: "card_auto" });
-    expect(fw.calls.filter((c) => c.path.endsWith("/payment-plans"))).toHaveLength(1);
+    expect(fw.calls.filter((c) => c.path === "/plan")).toHaveLength(1);
+    expect(t.sqlite.prepare("SELECT provider_plan_monthly FROM plans WHERE id = 'standard'").get()).toEqual({ provider_plan_monthly: pay.plan });
   });
 
-  it("offers bank transfer and USSD for pay-by-link, with no payment plan", async () => {
+  it("offers bank transfer and USSD for pay-by-link, with no plan", async () => {
     await owner.post(`/api/teams/${teamId}/billing/checkout`, { plan: "starter", cycle: "annual", method: "pay_link" });
-    const payCall = fw.calls.find((c) => c.path.endsWith("/payments"))!;
-    expect(payCall.body.payment_options).toBe("card,banktransfer,ussd");
-    expect(payCall.body.payment_plan).toBeUndefined();
-    expect(payCall.body.amount).toBe(49850);
+    const pay = fw.lastCheckout();
+    expect(pay.channels).toEqual(["card", "bank_transfer", "ussd", "bank"]);
+    expect(pay.plan).toBeUndefined();
+    expect(pay.amount).toBe(4985000);
   });
 
-  it("activates the plan once Flutterwave confirms the payment; paying during the trial keeps the trial days", async () => {
+  it("activates the plan once Paystack confirms the payment; paying during the trial keeps the trial days", async () => {
     const trialEnd = Date.parse(sub().trial_ends_at);
     const res = await checkoutAndPay({ plan: "standard", cycle: "monthly", method: "pay_link" }, 10000);
     expect(res.status).toBe(200);
@@ -276,63 +221,85 @@ describe("paying (QR050, QR051)", () => {
     expect((await owner.post(`/api/teams/${teamId}/events`, { name: "Choir practice", startAt: startIn(1) })).status).toBe(201);
   });
 
-  it("ignores underpayments, failed payments and other currencies", async () => {
+  it("waits on unfinished payments, and ignores underpayments, failed payments and other currencies", async () => {
     const res = await owner.post(`/api/teams/${teamId}/billing/checkout`, { plan: "standard", cycle: "monthly", method: "pay_link" });
-    const under = await owner.post(`/api/teams/${teamId}/billing/confirm`, { txRef: res.json.txRef, transactionId: fw.pay(res.json.txRef, 100) });
-    expect(under.json.outcome).toBe("underpaid");
-    const failed = await owner.post(`/api/teams/${teamId}/billing/confirm`, { txRef: res.json.txRef, transactionId: fw.pay(res.json.txRef, 10000, { status: "failed" }) });
-    expect(failed.json.outcome).toBe("not_successful");
-    const usd = await owner.post(`/api/teams/${teamId}/billing/confirm`, { txRef: res.json.txRef, transactionId: fw.pay(res.json.txRef, 10000, { currency: "USD" }) });
-    expect(usd.json.outcome).toBe("wrong_currency");
+    const confirm = () => owner.post(`/api/teams/${teamId}/billing/confirm`, { txRef: res.json.txRef });
+    expect((await confirm()).json.outcome).toBe("pending");
+    fw.pay(res.json.txRef, 10000, { status: "ongoing" });
+    expect((await confirm()).json.outcome).toBe("pending");
+    fw.pay(res.json.txRef, 100);
+    expect((await confirm()).json.outcome).toBe("underpaid");
+    fw.pay(res.json.txRef, 10000, { status: "failed" });
+    expect((await confirm()).json.outcome).toBe("not_successful");
+    fw.pay(res.json.txRef, 10000, { currency: "USD" });
+    expect((await confirm()).json.outcome).toBe("wrong_currency");
     expect(sub().status).toBe("trialing");
   });
 
-  it("won't apply another checkout's transaction", async () => {
-    const a = await owner.post(`/api/teams/${teamId}/billing/checkout`, { plan: "standard", cycle: "monthly", method: "pay_link" });
-    const b = await owner.post(`/api/teams/${teamId}/billing/checkout`, { plan: "standard", cycle: "monthly", method: "pay_link" });
-    const res = await owner.post(`/api/teams/${teamId}/billing/confirm`, { txRef: b.json.txRef, transactionId: fw.pay(a.json.txRef, 10000) });
-    expect(res.status).toBe(400);
+  it("only confirms this team's own checkouts", async () => {
+    const res = await owner.post(`/api/teams/${teamId}/billing/confirm`, { txRef: fw.pay("someone-elses-ref", 10000) });
+    expect(res.status).toBe(404);
   });
 });
 
-describe("Flutterwave webhook", () => {
-  it("rejects calls without the secret hash", async () => {
-    expect((await webhook({ event: "charge.completed", data: { id: 1 } }, "wrong")).status).toBe(401);
+describe("Paystack webhook", () => {
+  it("rejects calls without a good signature, old or new", async () => {
+    const body = { event: "charge.success", data: { reference: "x" } };
+    expect((await webhook(body, {})).status).toBe(401);
+    expect((await webhook(body, { "x-paystack-signature": "0".repeat(128) })).status).toBe(401);
+    const stale = await paystackHeaders(JSON.stringify(body), "current", Date.now() - 10 * 60_000);
+    expect((await webhook(body, stale)).status).toBe(401);
+    // Signed for a different body.
+    expect((await webhook(body, await paystackHeaders(JSON.stringify({ event: "charge.success" })))).status).toBe(401);
+  });
+
+  it("accepts the older X-Paystack-Signature too", async () => {
+    const res = await owner.post(`/api/teams/${teamId}/billing/checkout`, { plan: "standard", cycle: "monthly", method: "pay_link" });
+    fw.pay(res.json.txRef, 10000);
+    const body = { event: "charge.success", data: { reference: res.json.txRef } };
+    expect((await webhook(body, await paystackHeaders(JSON.stringify(body), "legacy"))).status).toBe(200);
+    expect(sub().status).toBe("active");
   });
 
   it("verifies and applies a payment, once, even when it arrives twice", async () => {
     const res = await owner.post(`/api/teams/${teamId}/billing/checkout`, { plan: "standard", cycle: "annual", method: "pay_link" });
-    const id = fw.pay(res.json.txRef, 110400);
-    const first = await webhook({ event: "charge.completed", data: { id: Number(id), tx_ref: res.json.txRef, status: "successful" } });
+    fw.pay(res.json.txRef, 110400);
+    // Paystack's body says success, but Qrono still asks Paystack itself.
+    const first = await webhook({ event: "charge.success", data: { reference: res.json.txRef, status: "success" } });
     expect(first.status).toBe(200);
     expect(sub()).toMatchObject({ status: "active", plan_id: "standard", billing_cycle: "annual" });
-    await webhook({ event: "charge.completed", data: { id: Number(id), tx_ref: res.json.txRef, status: "successful" } });
+    await webhook({ event: "charge.success", data: { reference: res.json.txRef, status: "success" } });
     // The browser coming back afterwards changes nothing either.
-    const back = await owner.post(`/api/teams/${teamId}/billing/confirm`, { txRef: res.json.txRef, transactionId: id });
+    const back = await owner.post(`/api/teams/${teamId}/billing/confirm`, { txRef: res.json.txRef });
     expect(back.json.outcome).toBe("duplicate");
     expect(t.sqlite.prepare("SELECT COUNT(*) AS n FROM payments").get()).toEqual({ n: 1 });
-    const outcomes = t.sqlite.prepare("SELECT outcome FROM flutterwave_events ORDER BY received_at").all().map((r: any) => r.outcome);
+    const outcomes = t.sqlite.prepare("SELECT outcome FROM payment_events ORDER BY received_at").all().map((r: any) => r.outcome);
     expect(outcomes).toEqual(["applied", "duplicate"]);
   });
 
-  it("asks Flutterwave to retry when the payment can't be verified yet", async () => {
-    const res = await webhook({ event: "charge.completed", data: { id: 999999 } });
+  it("asks Paystack to retry when the payment can't be verified yet", async () => {
+    const res = await webhook({ event: "charge.success", data: { reference: "not-there-yet" } });
     expect(res.status).toBe(503);
   });
 
-  it("applies a card renewal Flutterwave charged by itself, carrying on from the period end", async () => {
+  it("applies a card renewal Paystack charged by itself, carrying on from the period end", async () => {
     paidPlan("standard", "monthly", 2 * 60 * 60 * 1000, "card_auto");
     const end = Date.parse(sub().current_period_end);
-    const id = fw.pay("flw-recurring-ref", 10000);
-    await webhook({ event: "charge.completed", data: { id: Number(id) } });
+    // Renewals carry Paystack's own reference: the team is found by the payer's email and the amount.
+    fw.pay("T8823409921", 10000);
+    await webhook({ event: "charge.success", data: { reference: "T8823409921" } });
     const s = sub();
     expect(Date.parse(s.current_period_start)).toBe(end);
     expect(Date.parse(s.current_period_end)).toBeGreaterThan(end + 27 * DAY);
   });
 
-  it("switches renewals to emailed links when a card subscription is cancelled on Flutterwave", async () => {
+  it("switches renewals to emailed links when the card subscription stops on Paystack", async () => {
     paidPlan("standard", "monthly", 10 * DAY, "card_auto");
-    await webhook({ event: "subscription.cancelled", data: { customer: { email: "ada@example.com" } } });
+    t.sqlite.prepare("UPDATE plans SET provider_plan_monthly = 'PLN_std' WHERE id = 'standard'").run();
+    // Another plan's subscription stopping (e.g. the old one after an upgrade) changes nothing.
+    await webhook({ event: "subscription.disable", data: { customer: { email: "ada@example.com" }, plan: { plan_code: "PLN_old" } } });
+    expect(sub().payment_method).toBe("card_auto");
+    await webhook({ event: "subscription.disable", data: { customer: { email: "ada@example.com" }, plan: { plan_code: "PLN_std" } } });
     expect(sub().payment_method).toBe("pay_link");
   });
 });
@@ -365,12 +332,14 @@ describe("changing and cancelling (QR053, QR054)", () => {
     expect(extraDays).toBeLessThan(15);
   });
 
-  it("treats a second charge on an already-paid checkout as a renewal", async () => {
+  it("treats the card's next charge as a renewal", async () => {
     const res = await owner.post(`/api/teams/${teamId}/billing/checkout`, { plan: "starter", cycle: "monthly", method: "card_auto" });
-    await owner.post(`/api/teams/${teamId}/billing/confirm`, { txRef: res.json.txRef, transactionId: fw.pay(res.json.txRef, 4500) });
+    fw.pay(res.json.txRef, 4500);
+    await owner.post(`/api/teams/${teamId}/billing/confirm`, { txRef: res.json.txRef });
     const firstEnd = Date.parse(sub().current_period_end);
-    const again = fw.pay(res.json.txRef, 4500);
-    await webhook({ event: "charge.completed", data: { id: Number(again) } });
+    // The next month's charge, with Paystack's own reference.
+    fw.pay("T_next_month", 4500);
+    await webhook({ event: "charge.success", data: { reference: "T_next_month" } });
     expect(Date.parse(sub().current_period_start)).toBe(firstEnd);
   });
 
@@ -389,10 +358,13 @@ describe("changing and cancelling (QR053, QR054)", () => {
 
   it("stops the card when changing plan, so the old price isn't charged again", async () => {
     paidPlan("standard", "monthly", 10 * DAY, "card_auto");
-    t.sqlite.prepare("UPDATE plans SET flw_plan_id_monthly = '555' WHERE id = 'standard'").run();
-    fw.subscriptions.push({ id: 77, status: "active", plan: 555, customer: { customer_email: "ada@example.com" } });
+    t.sqlite.prepare("UPDATE plans SET provider_plan_monthly = 'PLN_555' WHERE id = 'standard'").run();
+    const card = fw.subscribe("ada@example.com", "PLN_555");
+    const other = fw.subscribe("ada@example.com", "PLN_999");
     await owner.post(`/api/teams/${teamId}/billing/change`, { plan: "starter", cycle: "monthly" });
-    expect(fw.subscriptions[0]!.status).toBe("cancelled");
+    expect(fw.calls.find((c) => c.path === "/subscription/disable")?.body).toEqual({ code: card.subscription_code, token: card.email_token });
+    expect(card.status).toBe("complete");
+    expect(other.status).toBe("active");
     expect(sub().payment_method).toBe("pay_link");
   });
 
