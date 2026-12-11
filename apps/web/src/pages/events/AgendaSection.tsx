@@ -13,6 +13,7 @@ import type { PickerPerson } from "./agenda/WhoPicker";
 import type { Mutate } from "./EventEditor";
 import { AvatarStack, NoPicture } from "../../components/Avatar";
 import { Icon } from "../../components/Icon";
+import { Logo } from "../../components/Logo";
 
 /** Everyone "Who" can offer: the team's people list, plus anyone already on this event who isn't on it. */
 export function pickerPeople(detail: EventDetail, people: Person[]): PickerPerson[] {
@@ -580,7 +581,9 @@ export function AgendaSection({
           {/* While live, adding between items is left for the planner to discover. */}
           <span>{permissions.canEdit && !live ? (published ? "Hover between items to add one" : "Drag handle to reorder") : ""}</span>
           {schedule.endedAt ? (
-            <span>Ended {formatTime(schedule.endedAt, event.timezone)}</span>
+            <span className="agenda-ended">
+              <Logo size={18} wordmark={false} mood="asleep" /> Ended {formatTime(schedule.endedAt, event.timezone)}
+            </span>
           ) : renderEnds ? (
             renderEnds(`Ends ${formatTime(endsAt, event.timezone)}`)
           ) : (

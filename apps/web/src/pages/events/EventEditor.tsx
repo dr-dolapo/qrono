@@ -1,15 +1,18 @@
 import { useAuth } from "../../auth/AuthContext";
 import { Menu } from "@base-ui/react/menu";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { ApiError, STATUS_LABEL, api, type EventDetail, type Person } from "../../api";
 import { AppShell, refreshComingUp } from "../../components/AppShell";
 import { Alert } from "../../components/Form";
 import { Icon } from "../../components/Icon";
+import { Logo } from "../../components/Logo";
 import { formatLongDate, formatWhenWithZone } from "../../time";
 import { LiveProgress, liveMeta } from "./LiveProgress";
 import { openLiveScreenWindow } from "../../liveScreenWindow";
-import { useLiveEvent } from "../../useLiveEvent";
+import { useLiveEvent, type LiveState } from "../../useLiveEvent";
+import { ApprovalStamp, ApprovedMark } from "./ApprovalStamp";
+import { WrapCard, wrapSummary } from "./WrapCard";
 import { AgendaSection } from "./AgendaSection";
 import { GuestKey, guestNames } from "../../components/Who";
 import { Chat, useBroadcastSignal, useChat } from "../../components/Chat";
@@ -77,6 +80,23 @@ export function EventEditor() {
     if (roomStatus && detail && roomStatus !== detail.event.status) load();
   }, [roomStatus, detail, load]);
 
+  // "That's a wrap": when the event ends while this page is open, the dots in the LIVE banner light
+  // up one after another, then the banner gives way to a short summary.
+  const [wrap, setWrap] = useState<{ state: LiveState; phase: "dots" | "card" } | null>(null);
+  const lastRoomStatus = useRef(roomStatus);
+  useEffect(() => {
+    if (lastRoomStatus.current === "live" && roomStatus === "past" && live.state) setWrap({ state: live.state, phase: "dots" });
+    lastRoomStatus.current = roomStatus;
+  }, [roomStatus, live.state]);
+  useEffect(() => {
+    if (wrap?.phase !== "dots") return;
+    const timer = window.setTimeout(() => setWrap((w) => w && { ...w, phase: "card" }), 3600);
+    return () => window.clearTimeout(timer);
+  }, [wrap?.phase]);
+
+  // The approval stamp lands when you approve it here.
+  const [stamping, setStamping] = useState<{ name: string; at: string } | null>(null);
+
   const mutate: Mutate = useCallback(
     async (path, method, body) => {
       const res = await api<EventDetail & Record<string, unknown>>(`/events/${eventId}${path}`, { method, body: body ?? (method === "DELETE" ? undefined : {}) });
@@ -123,29 +143,34 @@ export function EventEditor() {
   const rail = chatInRail ? (
     <EventChat eventId={event.id} timeZone={event.timezone} version={broadcastSignal.version} />
   ) : (
-    <StatusRail detail={detail} mutate={mutate} />
+    <StatusRail detail={detail} mutate={mutate} onApproved={(name, at) => setStamping({ name, at })} />
   );
   // Once approved, the name, description and start time are locked (everyone has been told them);
   // only a delay, from the live controls, can move the start.
   const detailsEditable = permissions.canEdit && (event.status === "draft" || event.status === "review");
 
+  const wrapping = wrap?.phase === "dots" && permissions.canManage;
+  const barState = wrapping ? wrap.state : live.state;
+  const over = !!live.state && liveMeta(live.state, now).endsWith("over");
   const liveBar =
     // Stays until the event ends: nobody should wander off mid-event.
-    isLive ? (
-      <header className="live-bar" role="banner">
+    isLive || wrapping ? (
+      <header className={wrapping ? "live-bar live-bar-wrap" : "live-bar"} role="banner">
         <div className="live-bar-inner">
           <span className="live-bar-tag">
-            <i aria-hidden="true" /> LIVE
+            <i aria-hidden="true" /> {wrapping ? "DONE" : "LIVE"}
           </span>
+          <Logo size={26} wordmark={false} mood={wrapping ? "idle" : over ? "wide" : "look"} />
           <div className="live-bar-title">
             <span className="live-bar-name">{event.name}</span>
-            {live.state && <span className="live-bar-meta">{liveMeta(live.state, now)}</span>}
+            {barState && <span className="live-bar-meta">{wrapping ? "That's a wrap" : liveMeta(barState, now)}</span>}
           </div>
           <span className="live-bar-grow" />
-          {live.state && live.state.tasks.length > 0 && <LiveProgress state={live.state} now={now} timeZone={tz} />}
+          {barState && barState.tasks.length > 0 && <LiveProgress state={barState} now={now} timeZone={tz} wrap={wrapping} />}
         </div>
       </header>
     ) : undefined;
+  const approvedBy = detail.approvers.filter((a) => a.approvedAt).sort((a, b) => a.approvedAt!.localeCompare(b.approvedAt!))[0];
 
   return (
     <AppShell rail={rail} railLined liveBar={liveBar}>
@@ -213,6 +238,9 @@ export function EventEditor() {
             <span>
               {formatLongDate(event.startAt, tz)} · {formatWhenWithZone(event.startAt, event.endAt, tz, detail.tasks.length > 0)}
             </span>
+            {approvedBy && event.status !== "draft" && event.status !== "review" && !stamping && (
+              <ApprovedMark name={approvedBy.name} at={approvedBy.approvedAt!} timeZone={tz} />
+            )}
             {detailsEditable && (
               <button type="button" className="edit-link" onClick={() => setEditingDetails(true)}>
                 <Icon name="pencil" size={13} /> Edit details
@@ -222,6 +250,9 @@ export function EventEditor() {
           {event.description && <p className="event-description">{event.description}</p>}
         </header>
       )}
+
+      {wrap?.phase === "card" && permissions.canManage && <WrapCard {...wrapSummary(wrap.state, tz)} onClose={() => setWrap(null)} />}
+      {stamping && <ApprovalStamp name={stamping.name} at={stamping.at} timeZone={tz} onDone={() => setStamping(null)} />}
 
       {running ? (
         <LiveConsole detail={detail} state={live.state} setState={live.setState} now={now} />

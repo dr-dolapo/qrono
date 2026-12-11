@@ -73,7 +73,7 @@ export function AuthLayout({ title, subtitle, children }: { title: string; subti
   return (
     <main className="auth-shell">
       <div className="auth-card">
-        <p className="auth-brand"><Logo size={32} /></p>
+        <p className="auth-brand"><Logo size={32} mood="follow" /></p>
         <h1>{title}</h1>
         {subtitle && <p className="muted auth-subtitle">{subtitle}</p>}
         {children}

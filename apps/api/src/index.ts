@@ -1,6 +1,7 @@
 import { app } from "./app";
 import type { Env } from "./env";
 import { sendDueReminders } from "./reminders";
+import { sendEveNotes } from "./eveNotes";
 import { pruneArchive } from "./inboxArchive";
 import { runBillingJobs } from "./billing/jobs";
 import { runCrmJobs, runSnapshots } from "./crm/jobs";
@@ -12,6 +13,8 @@ export default {
   /** Cron trigger (every 5 minutes): reminder emails before events, and billing notices. */
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(sendDueReminders(env).then((n) => n && console.log(`Sent ${n} reminder emails`)));
+    // "Tomorrow is ready": the evening before an approved event.
+    ctx.waitUntil(sendEveNotes(env).then((n) => n && console.log(`Sent ${n} evening-before notes`)).catch((err) => console.error("Evening notes failed", err)));
     // The Inbox's Archived list keeps 60 days.
     ctx.waitUntil(pruneArchive(env.DB).catch((err) => console.error("Archive cleanup failed", err)));
     // Trial reminders, renewal notices, and read-only once access ends (PRD §11).
