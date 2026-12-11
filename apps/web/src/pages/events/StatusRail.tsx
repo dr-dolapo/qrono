@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import { openLiveScreenWindow } from "../../liveScreenWindow";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
@@ -124,7 +125,13 @@ export function StatusRail({ detail, mutate }: { detail: EventDetail; mutate: Mu
     );
   } else if ((event.status === "approved" || event.status === "live") && permissions.canRunLive) {
     primary = (
-      <Link className="button button-primary button-pill" to={`/command/${event.id}`} target="_blank" rel="noopener">
+      <Link
+        className="button button-primary button-pill"
+        to={`/command/${event.id}`}
+        target="_blank"
+        rel="noopener"
+        onClick={(e) => openLiveScreenWindow(e, event.id)}
+      >
         <Icon name="play" size={14} /> Open command centre
       </Link>
     );
