@@ -78,6 +78,10 @@ try {
     mailFrom: process.env.MAIL_FROM,
     // The sales CRM's address (PRD §12). Override with the CRM_ORIGIN repository variable.
     crmOrigin: (process.env.CRM_ORIGIN || "https://crm.qrono.co.uk").replace(/\/$/, ""),
+    // The staff Console (PRD §13) and the Cloudflare Access application in front of it.
+    consoleOrigin: (process.env.CONSOLE_ORIGIN || "https://console.qrono.co.uk").replace(/\/$/, ""),
+    consoleAccessTeam: process.env.CONSOLE_ACCESS_TEAM?.trim().replace(/\.cloudflareaccess\.com$/, "") || undefined,
+    consoleAccessAud: process.env.CONSOLE_ACCESS_AUD?.trim() || undefined,
   });
   writeFileSync(apiConfigPath, config);
   console.log(`Production config written. Web app: ${origin} · emails: ${emailMode}`);

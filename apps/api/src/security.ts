@@ -14,17 +14,20 @@ export const sameOriginOnly: MiddlewareHandler<AppEnv> = async (c, next) => {
 
   const origin = c.req.header("Origin");
   const url = new URL(c.req.url);
-  // The sales CRM (its own address) may only call the CRM's API, and the app only the app's.
-  const crmCall = url.pathname.startsWith("/api/crm/");
-  const allowed = crmCall ? (c.env.CRM_ORIGIN ?? c.env.APP_ORIGIN) : c.env.APP_ORIGIN;
+  // The sales CRM and the staff Console (each on its own address) may only call their own API,
+  // and the app only the app's.
+  const area = url.pathname.startsWith("/api/crm/") ? "crm" : url.pathname.startsWith("/api/console/") ? "console" : "app";
+  const origins = { app: c.env.APP_ORIGIN, crm: c.env.CRM_ORIGIN ?? c.env.APP_ORIGIN, console: c.env.CONSOLE_ORIGIN ?? c.env.APP_ORIGIN };
+  const allowed = origins[area];
   // A page calling the API on its own address is same-origin, so not cross-site, whatever
-  // address it was opened at (e.g. the Worker's workers.dev address). The app and the CRM still
-  // can't call each other's API from their own configured addresses.
-  const other = crmCall ? c.env.APP_ORIGIN : c.env.CRM_ORIGIN;
-  const sameOrigin = origin === url.origin && origin !== other;
+  // address it was opened at (e.g. the Worker's workers.dev address). The app, the CRM and the
+  // Console still can't call each other's API from their own configured addresses.
+  const others = (Object.keys(origins) as (keyof typeof origins)[]).filter((k) => k !== area && origins[k] !== allowed).map((k) => origins[k]);
+  const sameOrigin = origin === url.origin && !others.includes(origin);
   if (origin && origin !== allowed && !sameOrigin) {
     console.warn("Cross-site request blocked", { origin, path: url.pathname });
-    const where = crmCall && c.env.CRM_ORIGIN ? ` Open ${c.env.CRM_ORIGIN} and try again.` : "";
+    const own = area === "crm" ? c.env.CRM_ORIGIN : area === "console" ? c.env.CONSOLE_ORIGIN : undefined;
+    const where = own ? ` Open ${own} and try again.` : "";
     return c.json({ error: `Cross-site request blocked.${where}` }, 403);
   }
 

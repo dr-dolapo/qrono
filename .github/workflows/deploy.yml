@@ -55,6 +55,9 @@ jobs:
           EMAIL_MODE: ${{ vars.EMAIL_MODE }}
           MAIL_FROM: ${{ vars.MAIL_FROM }}
           CRM_ORIGIN: ${{ vars.CRM_ORIGIN }}
+          CONSOLE_ORIGIN: ${{ vars.CONSOLE_ORIGIN }}
+          CONSOLE_ACCESS_TEAM: ${{ vars.CONSOLE_ACCESS_TEAM }}
+          CONSOLE_ACCESS_AUD: ${{ vars.CONSOLE_ACCESS_AUD }}
         run: node scripts/deploy/prepare.mjs
 
       - name: Apply database migrations
@@ -102,6 +105,20 @@ jobs:
           npx wrangler secret bulk paystack.json
           rm -f paystack.json
 
+      # The staff Console (PRD §13) seals authenticator secrets with CONSOLE_KEY. It's made here
+      # the first time (random, never shown) and kept from then on: changing it would mean everyone
+      # setting up two-step sign-in again.
+      - name: Give the API the Console key (first time only)
+        working-directory: apps/api
+        run: |
+          if npx wrangler secret list 2>/dev/null | grep -q '"CONSOLE_KEY"'; then
+            echo "CONSOLE_KEY is already set."
+          else
+            node -e 'require("fs").writeFileSync("console-key.json", JSON.stringify({ CONSOLE_KEY: require("crypto").randomBytes(32).toString("base64url") }))'
+            npx wrangler secret bulk console-key.json
+            rm -f console-key.json
+          fi
+
       - name: Build and deploy the web app
         run: |
           npm run build -w apps/web
@@ -119,6 +136,29 @@ jobs:
       - name: Warn if the CRM didn't deploy
         if: steps.crm.outcome == 'failure'
         run: echo "::warning title=crm.qrono.co.uk not deployed::The app deployed, but the sales CRM didn't. Check that qrono.co.uk is a zone on this Cloudflare account with no other DNS record on crm (see the log above)."
+
+      # console.qrono.co.uk: the staff Console (PRD §13), behind Cloudflare Access. Kept apart from
+      # the app: if the domain can't be attached, Qrono itself still deploys.
+      - name: Build and deploy the staff Console (console.qrono.co.uk)
+        id: console
+        continue-on-error: true
+        run: |
+          npm run build -w apps/console
+          cd apps/console && npx wrangler deploy
+
+      - name: Warn if the Console didn't deploy, or isn't behind Cloudflare Access yet
+        if: always()
+        env:
+          CONSOLE_ACCESS_TEAM: ${{ vars.CONSOLE_ACCESS_TEAM }}
+          CONSOLE_ACCESS_AUD: ${{ vars.CONSOLE_ACCESS_AUD }}
+          CONSOLE_OUTCOME: ${{ steps.console.outcome }}
+        run: |
+          if [ "$CONSOLE_OUTCOME" = "failure" ]; then
+            echo "::warning title=console.qrono.co.uk not deployed::The app deployed, but the Console didn't. Check that qrono.co.uk is a zone on this Cloudflare account with no other DNS record on console (see the log above)."
+          fi
+          if [ -z "$CONSOLE_ACCESS_TEAM" ] || [ -z "$CONSOLE_ACCESS_AUD" ]; then
+            echo "::notice title=Console is shut::The Console stays shut until Cloudflare Access is set up and CONSOLE_ACCESS_TEAM and CONSOLE_ACCESS_AUD are added (docs/DEPLOYMENT.md, 'The staff Console')."
+          fi
 
       # qrono.co.uk: landing page, Terms, Privacy Policy, Support. Static files only.
       # Kept apart from the app: if the domain isn't set up yet, the app still deploys.

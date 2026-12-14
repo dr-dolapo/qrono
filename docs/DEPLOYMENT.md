@@ -119,6 +119,53 @@ time someone pays by card, so there's nothing to set up for those. Prices live i
 in the database. Card renewals arrive as `charge.success` webhooks with Paystack's own reference;
 Qrono matches them to the team by the payer's email and the amount.
 
+## The staff Console (console.qrono.co.uk)
+
+The Console (PRD §13) is Qrono's internal back office. It deploys with everything else, as the
+`qrono-console` Worker, and attaches itself to **console.qrono.co.uk** (no other DNS record may be
+on `console`). It has no workers.dev address.
+
+**It stays shut until Cloudflare Access is in front of it.** Access checks who you are before the
+Console's own sign-in page even loads, and the API checks Access's signed token on every call.
+Set it up once, in a browser:
+
+1. In the Cloudflare dashboard, open **Zero Trust**. The first time, choose a **team name** (for
+   example `qrono`, giving `qrono.cloudflareaccess.com`) and the **Free** plan (up to 50 people).
+2. **Access → Applications → Add an application → Self-hosted**:
+   - **Application name**: Qrono Console
+   - **Session duration**: 12 hours
+   - **Public hostname**: subdomain `console`, domain `qrono.co.uk`
+   - Add a **policy**: name it "Qrono staff", action **Allow**, rule **Emails** → `dolapo@qrono.co.uk`
+     (add each staff member's email here later). Leave the login method as **One-time PIN**, which
+     emails a code.
+   - Save. On the application's **Overview** (or **Basic information**) tab, copy the
+     **Application Audience (AUD) Tag**, a long string of letters and numbers.
+3. In GitHub: **Settings → Secrets and variables → Actions → Variables → New repository variable**:
+
+   | Name | Value |
+   |---|---|
+   | `CONSOLE_ACCESS_TEAM` | The team name from step 1, e.g. `qrono` (not the whole address) |
+   | `CONSOLE_ACCESS_AUD` | The AUD tag from step 2 |
+
+4. Run the **Deploy** workflow again (or merge to `main`).
+
+**First sign-in (the Owner, dolapo@qrono.co.uk):**
+1. Open https://console.qrono.co.uk. Access emails a one-time code to dolapo@qrono.co.uk; enter it.
+2. On the Console's sign-in page, choose **Forgot password, or first time here?**, enter the same
+   email, and use the emailed link to choose a password (at least 12 characters).
+3. Sign in. The first time, scan the QR code with an authenticator app (Google Authenticator,
+   Microsoft Authenticator or 1Password) and enter its 6-digit code.
+4. **Save the 10 recovery codes** somewhere safe, away from your phone. Each lets you sign in once
+   if the phone is lost. They aren't shown again.
+
+From then on, signing in is: Access code (once every 12 hours) → password → authenticator code.
+Sessions end after 12 hours, or 30 minutes without use. Every sign-in, failure and action is in
+the **Audit log**, which can't be changed or deleted.
+
+The deploy workflow gives the API a random **CONSOLE_KEY** the first time (it seals authenticator
+secrets) and keeps it from then on. Never delete it: everyone would have to set up two-step
+sign-in again.
+
 ## The sales CRM (crm.qrono.co.uk)
 
 The field sales CRM deploys with everything else, as the `qrono-crm` Worker, and attaches itself
