@@ -20,6 +20,13 @@ export interface Env {
   APP_ORIGIN: string;
   /** Public URL of the sales CRM, e.g. https://crm.qrono.co.uk. Used for CRM email links, its cookie and the origin check on /api/crm. */
   CRM_ORIGIN?: string;
+  /** Public URL of the internal Console, e.g. https://console.qrono.co.uk (PRD §13). Its cookie and the origin check on /api/console. */
+  CONSOLE_ORIGIN?: string;
+  /** Seals staff authenticator secrets. Worker secret, made by the deploy workflow the first time. */
+  CONSOLE_KEY?: string;
+  /** Cloudflare Access in front of the Console: the team name (<team>.cloudflareaccess.com) and the application's audience tag. */
+  CONSOLE_ACCESS_TEAM?: string;
+  CONSOLE_ACCESS_AUD?: string;
   /** Who gets product reminders, e.g. when the first Enterprise customer is activated (PRD §11.6). */
   PRODUCT_OWNER_EMAIL?: string;
   /** "log" prints emails to the console (local dev); "send" uses the EMAIL binding. */

@@ -5,6 +5,7 @@ import { loadSession } from "./auth/session";
 import type { AppEnv } from "./env";
 import { auth } from "./routes/auth";
 import { crm } from "./routes/crm";
+import { consoleApi } from "./routes/console";
 import { agentCodes, billingWebhooks, teamBilling } from "./routes/billing";
 import { broadcasts } from "./routes/broadcasts";
 import { events, teamEvents } from "./routes/events";
@@ -60,6 +61,8 @@ app.route("/billing", billingWebhooks);
 app.use(sameOriginOnly);
 // The sales CRM has its own logins and never uses Qrono's session.
 app.route("/crm", crm);
+// The internal Console for Qrono staff (PRD §13): its own logins, behind Cloudflare Access.
+app.route("/console", consoleApi);
 app.use(loadSession);
 
 // Phones keep saved copies and check "has this changed?" by sending the version they have
