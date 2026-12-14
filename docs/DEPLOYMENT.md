@@ -143,6 +143,11 @@ pages they see: **Support** (teams, people, resending emails), **Billing** (paym
 plans), **Ops** (stuck events, background jobs), **Owner** (everything, plus Staff and the audit log).
 Removing someone signs them out at once.
 
+**Support access and data requests:** to look inside a team's programs, open **Support access…** on
+its page (up to 24 hours, with a reason); its Admins are told by Inbox note and email. Requests to
+export or delete someone's data are handled from their page by an Owner and listed under **Data
+requests** (answer within 30 days).
+
 **Background jobs** record each run (when, and whether it worked) in the `job_runs` table, shown on
 **Operations**. The list fills in after the first 5-minute run following a deploy.
 

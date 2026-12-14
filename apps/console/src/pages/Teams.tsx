@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
-import { ACTION_LABEL, MEMBER_ROLE, api, when, type TeamDetail, type TeamSummary } from "../api";
+import { ACTION_LABEL, ApiError, MEMBER_ROLE, api, when, type TeamDetail, type TeamSummary } from "../api";
 import { useAuth } from "../auth";
 import { ActionDialog, Alert, Loading, Pill, Shell, StatusPill, can, day, naira, relative } from "../components";
 import { useLoad, useToast } from "../load";
@@ -39,7 +39,7 @@ export function Teams() {
   );
 }
 
-type Dialog = null | "extend" | "free" | { invite: TeamDetail["invites"][number] };
+type Dialog = null | "extend" | "free" | "access" | { invite: TeamDetail["invites"][number] };
 
 const HEARD: Record<string, string> = { field_agent: "a field agent", facebook: "Facebook", instagram: "Instagram", whatsapp: "WhatsApp", friend_or_church: "a friend or church", event: "an event", other: "somewhere else" };
 
@@ -81,7 +81,19 @@ export function Team() {
                 {data.team.heardAbout && <> · heard about Qrono from {HEARD[data.team.heardAbout] ?? data.team.heardAbout}</>} · team ID <span className="mono">{data.team.id}</span>
               </div>
             </div>
-            {can(roles, "billing") && data.billing && <TeamActions onPick={setDialog} trial={!data.billing.firstPaidAt} />}
+            <div className="row">
+              {can(roles, "support") &&
+                (data.supportAccess.mine ? (
+                  <Link className="button" to={`/teams/${data.team.id}/customer`}>
+                    View as customer
+                  </Link>
+                ) : (
+                  <button type="button" className="button" onClick={() => setDialog("access")}>
+                    Support access…
+                  </button>
+                ))}
+              {can(roles, "billing") && data.billing && <TeamActions onPick={setDialog} trial={!data.billing.firstPaidAt} />}
+            </div>
           </div>
 
           <div className="stats">
@@ -207,10 +219,14 @@ export function Team() {
                   {data.billing?.pendingPlanId && <div><div className="k">Switching to</div><div className="v">{data.billing.pendingPlanId} at renewal</div></div>}
                 </div>
               </section>
-              <section className="card closed">
-                <h2>Inside this team is closed</h2>
-                <p className="small">Agendas, chat and comments need support access: a reason, up to 24 hours, and the team's Admins are told. Coming in the next update.</p>
-              </section>
+              <AccessCard
+                access={data.supportAccess}
+                canOpen={can(roles, "support")}
+                canEndOthers={roles.includes("owner")}
+                teamId={data.team.id}
+                onOpen={() => setDialog("access")}
+                onEnded={done("Support access ended")}
+              />
               <section className="card">
                 <h2>History for this team</h2>
                 {data.history.length === 0 ? (
@@ -235,6 +251,7 @@ export function Team() {
           {dialog === "extend" && data.billing && (
             <ExtendDialog trial={!data.billing.firstPaidAt} teamId={data.team.id} onClose={() => setDialog(null)} onDone={done(data.billing.firstPaidAt ? "Paid period extended" : "Trial extended")} />
           )}
+          {dialog === "access" && <AccessDialog teamId={data.team.id} teamName={data.team.name} onClose={() => setDialog(null)} onDone={done("Support access open")} />}
           {dialog === "free" && <FreePlanDialog teamId={data.team.id} onClose={() => setDialog(null)} onDone={done("Free plan given")} />}
           {dialog && typeof dialog === "object" && (
             <ActionDialog
@@ -349,6 +366,98 @@ function FreePlanDialog({ teamId, onClose, onDone }: { teamId: string; onClose: 
         <select value={days} onChange={(e) => setDays(Number(e.target.value))}>
           {[30, 60, 90, 180, 365].map((d) => (
             <option key={d} value={d}>{d} days</option>
+          ))}
+        </select>
+      </label>
+    </ActionDialog>
+  );
+}
+
+/** Seeing inside the team: closed unless this staff member has support access open (PRD §13.4). */
+function AccessCard({
+  access,
+  canOpen,
+  canEndOthers,
+  teamId,
+  onOpen,
+  onEnded,
+}: {
+  access: TeamDetail["supportAccess"];
+  canOpen: boolean;
+  canEndOthers: boolean;
+  teamId: string;
+  onOpen: () => void;
+  onEnded: () => void;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  async function end(id: string) {
+    try {
+      await api(`/support-access/${id}/end`, { method: "POST" });
+      onEnded();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Couldn't end it. Try again.");
+    }
+  }
+  const others = access.open.filter((a) => a.id !== access.mine?.id);
+  return (
+    <section className="card closed">
+      <h2>{access.mine ? `You can see inside until ${when(access.mine.endsAt)}` : "Inside this team is closed"}</h2>
+      {access.mine ? (
+        <p className="small">Read only. Why: “{access.mine.reason}”. The team's Admins have been told.</p>
+      ) : (
+        <p className="small">Programs, comments and broadcasts need support access: a reason, up to 24 hours, and the team's Admins are told.</p>
+      )}
+      {others.map((a) => (
+        <p key={a.id} className="small muted">
+          {a.staff} has access until {when(a.endsAt)} · “{a.reason}”{" "}
+          {canEndOthers && (
+            <button type="button" className="link" onClick={() => void end(a.id)}>
+              End it
+            </button>
+          )}
+        </p>
+      ))}
+      <Alert>{error}</Alert>
+      <div className="row">
+        {access.mine ? (
+          <>
+            <Link className="button" to={`/teams/${teamId}/customer`}>
+              View as customer
+            </Link>
+            <button type="button" className="button" onClick={() => void end(access.mine!.id)}>
+              End support access
+            </button>
+          </>
+        ) : (
+          canOpen && (
+            <button type="button" className="button" onClick={onOpen}>
+              Open support access…
+            </button>
+          )
+        )}
+      </div>
+    </section>
+  );
+}
+
+function AccessDialog({ teamId, teamName, onClose, onDone }: { teamId: string; teamName: string; onClose: () => void; onDone: () => void }) {
+  const [hours, setHours] = useState(2);
+  return (
+    <ActionDialog
+      title={`Open support access to ${teamName}?`}
+      intro="You'll see their programs, comments and broadcasts, read only. Their Admins get a note in their Inbox and an email saying who looked, for how long and why."
+      confirm={`Open for ${hours} ${hours === 1 ? "hour" : "hours"}`}
+      run={(reason) => api(`/teams/${teamId}/support-access`, { body: { hours, reason } })}
+      onClose={onClose}
+      onDone={onDone}
+    >
+      <label>
+        For how long
+        <select value={hours} onChange={(e) => setHours(Number(e.target.value))}>
+          {[1, 2, 4, 8, 24].map((h) => (
+            <option key={h} value={h}>
+              {h} {h === 1 ? "hour" : "hours"}
+            </option>
           ))}
         </select>
       </label>

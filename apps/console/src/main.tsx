@@ -5,7 +5,10 @@ import { Navigate, Outlet, RouterProvider, createBrowserRouter } from "react-rou
 import { AuthProvider, RequireStaff, useAuth } from "./auth";
 import { AuthCard, Alert } from "./components";
 import { Audit } from "./pages/Audit";
+import { CustomerEvent, CustomerEvents } from "./pages/Customer";
+import { DataRequests } from "./pages/DataRequests";
 import { Home } from "./pages/Home";
+import { Numbers } from "./pages/Numbers";
 import { Operations } from "./pages/Operations";
 import { Payments } from "./pages/Payments";
 import { Search } from "./pages/Search";
@@ -58,6 +61,10 @@ const router = createBrowserRouter([
       { path: "/users/:id", element: staffOnly(<User />) },
       { path: "/payments", element: staffOnly(<Payments />) },
       { path: "/operations", element: staffOnly(<Operations />) },
+      { path: "/teams/:id/customer", element: staffOnly(<CustomerEvents />) },
+      { path: "/teams/:id/customer/events/:eventId", element: staffOnly(<CustomerEvent />) },
+      { path: "/numbers", element: staffOnly(<Numbers />) },
+      { path: "/data-requests", element: staffOnly(<DataRequests />) },
       { path: "/staff", element: staffOnly(<Staff />) },
       { path: "/audit", element: staffOnly(<Audit />) },
       { path: "*", element: <Navigate to="/" replace /> },

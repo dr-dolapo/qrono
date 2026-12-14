@@ -12,6 +12,7 @@ import { newId, nowIso } from "../ids";
 import { layout, sendEmail, teamInviteEmail } from "../mail";
 import { emailField, json, nameField } from "../validation";
 import { sendPasswordReset, sendVerification } from "./auth";
+import { openAccess, recurring } from "./consoleSupport";
 import { liveCommand } from "./live";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -169,7 +170,7 @@ export const consoleData = new Hono<ConsoleEnv>()
     const staff = requireStaff(c);
     const db = c.env.DB;
     const team = await loadTeamOr404(db, c.req.param("id"));
-    const [billing, used, members, invites, eventCounts, events, payments, notices, attribution, history] = await Promise.all([
+    const [billing, used, members, invites, eventCounts, events, payments, notices, attribution, history, access] = await Promise.all([
       teamBilling(db, team.id),
       usersCounted(db, team.id),
       db
@@ -215,6 +216,7 @@ export const consoleData = new Hono<ConsoleEnv>()
         )
         .bind(team.id)
         .all<{ action: string; reason: string | null; after: string | null; created_at: string; staff_name: string | null }>(),
+      openAccess(db, team.id),
     ]);
     await staffAudit(c, { staffUserId: staff.id, action: "team.view", subjectType: "team", subjectId: team.id });
     return c.json({
@@ -258,6 +260,7 @@ export const consoleData = new Hono<ConsoleEnv>()
           }
         : null,
       history: history.results.map((h) => ({ action: h.action, reason: h.reason, after: h.after ? JSON.parse(h.after) : null, at: h.created_at, staff: h.staff_name })),
+      supportAccess: { open: access, mine: access.find((a) => a.staffUserId === staff.id) ?? null },
     });
   })
 
@@ -437,17 +440,11 @@ export const consoleData = new Hono<ConsoleEnv>()
     const db = c.env.DB;
     const now = Date.now();
     const weekAgo = new Date(now - 7 * DAY).toISOString();
-    const [week, active, pending, webhooks, recent, problems] = await Promise.all([
+    const [week, pending, webhooks, recent, problems] = await Promise.all([
       db
         .prepare("SELECT COUNT(*) AS n, COALESCE(SUM(amount_kobo), 0) AS total, COALESCE(SUM(fee_kobo), 0) AS fees FROM payments WHERE paid_at >= ? AND refunded_at IS NULL")
         .bind(weekAgo)
         .first<{ n: number; total: number; fees: number }>(),
-      db
-        .prepare(
-          `SELECT s.*, p.monthly_price_kobo, p.annual_price_kobo FROM subscriptions s JOIN plans p ON p.id = s.plan_id
-            WHERE s.first_paid_at IS NOT NULL AND s.status = 'active'`,
-        )
-        .all<SubscriptionRow & { monthly_price_kobo: number | null; annual_price_kobo: number | null }>(),
       db
         .prepare(
           `SELECT bc.tx_ref, bc.amount_kobo, bc.kind, bc.payment_method, bc.created_at, t.id AS team_id, t.name AS team_name
@@ -474,14 +471,9 @@ export const consoleData = new Hono<ConsoleEnv>()
         .bind(new Date(now - 14 * DAY).toISOString())
         .all<{ id: string; event_type: string; reference: string | null; outcome: string | null; received_at: string }>(),
     ]);
-    let monthly = 0;
-    let pastDue = 0;
-    for (const s of active.results) {
-      if (standing(s, now).state === "past_due") pastDue++;
-      monthly += s.billing_cycle === "annual" ? Math.round((s.annual_price_kobo ?? 0) / 12) : (s.monthly_price_kobo ?? 0);
-    }
+    const rec = await recurring(db, now);
     return c.json({
-      summary: { weekTotalKobo: week?.total ?? 0, weekCount: week?.n ?? 0, weekFeesKobo: week?.fees ?? 0, monthlyRecurringKobo: monthly, payingTeams: active.results.length, pastDue },
+      summary: { weekTotalKobo: week?.total ?? 0, weekCount: week?.n ?? 0, weekFeesKobo: week?.fees ?? 0, monthlyRecurringKobo: rec.monthlyKobo, payingTeams: rec.payingTeams, pastDue: rec.pastDue },
       attention: [
         ...problems.results.map((p) => ({ kind: "webhook" as const, reference: p.reference, outcome: p.outcome, at: p.received_at, eventType: p.event_type })),
         ...pending.results.map((p) => ({ kind: "pending" as const, reference: p.tx_ref, amountKobo: p.amount_kobo, method: p.payment_method, at: p.created_at, team: { id: p.team_id, name: p.team_name } })),

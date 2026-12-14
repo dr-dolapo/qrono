@@ -969,7 +969,7 @@ SalesUser (Head of Sales)
 
 ## 13. Internal Console (Qrono staff)
 
-*Planned 14 December 2026. Phases 0 to 2 are built: sign-in, the audit log, search, the Team, Person, Payments, Operations and Staff pages, and the safe actions. Phase 3 comes next.*
+*Planned 14 December 2026. All four phases are built: sign-in, the audit log, search, the Team, Person, Payments, Operations, Numbers, Data requests and Staff pages, the safe actions, support access and view as customer.*
 
 The Console is Qrono's back office: the place where Qrono's own staff find a customer, see where their account stands, and fix things for them. It runs at **console.qrono.co.uk**, separate from the customer app and from the sales CRM.
 
@@ -1088,7 +1088,11 @@ At launch only the Owner account exists (the product owner, dolapo@qrono.co.uk).
 0. **Foundations:** StaffUser with the Owner account, two-step sign-in, sessions, Cloudflare Access on console.qrono.co.uk, the staff audit log, and the empty Console app deploying from GitHub Actions. *Built 14 December 2026 (`apps/console`, `/api/console`). The Console stays shut until Cloudflare Access is set up (docs/DEPLOYMENT.md).*
 1. **Seeing:** search, the Team and User pages, Payments, and Operations (read only). *Built 14 December 2026, with the Staff page. Each page shows only to the roles that use it (Payments: Billing; Operations: Ops; Staff and the audit log: Owners). Every search and every Team or Person page opened is recorded. Background jobs now record each run in `job_runs` for Operations.*
 2. **Safe actions:** resend emails, revoke sign-ins, re-check a payment, extend a trial or period, give a free plan, end a stuck event. Each asks for a reason and is recorded. *Built 14 December 2026: resend an invite (with a fresh link), resend verification, send a password-reset link, sign someone out everywhere (Support); extend a trial or paid period, give Starter or Standard free for up to a year, re-check a Paystack reference (Billing); end an event still live an hour after its end (Ops). Not yet: re-running a job, failed-email and push logs (Qrono doesn't keep a send log yet), and recording refunds (still done from the CRM).*
-3. **Deeper access:** view as customer, support access (13.4), the Numbers page, and NDPA data export and deletion requests.
+3. **Deeper access:** view as customer, support access (13.4), the Numbers page, and NDPA data export and deletion requests. *Built 14 December 2026.*
+   - **Support access** (Support): 1 to 24 hours, with a reason, for the staff member who opened it only. The team's Admins get an Inbox note (and an email, since the web app has no Inbox) saying who, for how long and why. It ends by itself or early; an Owner can end anyone's.
+   - **View as customer** is a read-only view inside the Console of the team's events and each program (stages, items, people, comments, broadcasts), with a banner. It needs your own open support access, and every page opened is recorded. Staff never sign in as the customer.
+   - **Numbers** (Owners): monthly recurring revenue, paying teams by plan, trial conversion (self sign-ups whose trial ended in the last 90 days), teams leaving, new teams and first payments per week (12 weeks), money in per month, and the CRM's latest pipeline snapshot. Worked out live from accounts and payments.
+   - **Data requests** (Owners): from a person's page, download a JSON copy of everything Qrono holds about them, or delete their account (the same deletion as Settings, typing their email to confirm). Each records how they asked. A deletion waits while they're the last Admin of a team with other people. The Data requests page lists them with a 30-day due date.
 
 ---
 
@@ -1111,7 +1115,7 @@ At launch only the Owner account exists (the product owner, dolapo@qrono.co.uk).
 15. ~~**Commission**~~: *Resolved (10 December 2026).* The structure for January to December 2027 is in 12.3, and the CRM works it out with monthly statements.
 16. ~~**City Lead coverage**~~: *Resolved.* A City Lead can cover several cities; a city has at most one City Lead. City Leads and the Head of Sales can also sell (12.1).
 17. ~~**Enterprise campus overview**~~: *Resolved for v1.* No head-office overview yet; it moves to Later, and Qrono sends a reminder when the first Enterprise account is activated (11.6).
-18. **Telling a church about support access** *(proposed, to confirm)*: when staff open support access (13.4), the team's Approvers get an Inbox note saying who looked, when and why. Alternative: record it only.
+18. ~~**Telling a church about support access**~~: *Built as proposed (14 December 2026):* the team's Approvers get an Inbox note and an email saying who looked, for how long and why.
 19. **Console domain and access list:** console.qrono.co.uk, with Cloudflare Access allowing only listed staff emails. *(Proposed 14 December 2026.)*
 
 ---

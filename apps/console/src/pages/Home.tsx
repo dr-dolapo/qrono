@@ -5,10 +5,12 @@ import { Alert, Shell, can } from "../components";
 
 const PAGES: { to: string; title: string; what: string; roles?: StaffRole[] }[] = [
   { to: "/search", title: "Search", what: "A team, a person, an event or a Paystack reference, from one box. Press / anywhere." },
-  { to: "/teams", title: "Teams", what: "Plan, standing, people, payments and history. Extend a trial or give a plan free." },
+  { to: "/teams", title: "Teams", what: "Plan, standing, people, payments and history. Extend a trial, give a plan free, or open support access to see inside." },
   { to: "/users", title: "People", what: "Their teams and sign-ins. Resend emails, or sign them out everywhere." },
   { to: "/payments", title: "Payments", what: "Money in, and payments that didn't go through cleanly. Re-check with Paystack.", roles: ["billing"] },
   { to: "/operations", title: "Operations", what: "Events left live, and how the background jobs are doing.", roles: ["ops"] },
+  { to: "/numbers", title: "Numbers", what: "Revenue, paying teams, trial conversion and new teams each week.", roles: ["owner"] },
+  { to: "/data-requests", title: "Data requests", what: "Copies of people's data and account deletions, answered within 30 days.", roles: ["owner"] },
   { to: "/staff", title: "Staff", what: "Who can sign in here, and their roles.", roles: ["owner"] },
   { to: "/audit", title: "Audit log", what: "Every sign-in, view and action, with who, when and why.", roles: ["owner"] },
 ];
