@@ -46,6 +46,8 @@ export interface Me {
   stage: "password" | "setup" | "full" | null;
   sessionEndsAt?: string;
   recoveryCodesLeft?: number;
+  /** For Owners: whether the extra sign-in protection is on, and when to turn it back on. */
+  security?: { twoStep: boolean; access: boolean; reviewBy: string; staffCount: number; staffLimit: number; due: boolean };
   /** Set on the client when a call found the session had ended. */
   signedOut?: boolean;
 }

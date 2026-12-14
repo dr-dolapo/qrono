@@ -4,6 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetAccessKeys } from "../src/console/access";
+import { remindAboutConsoleSecurity } from "../src/console/security";
 import { stepAt, totpCode } from "../src/console/totp";
 import { Browser, createTestEnv, tokenFromEmail } from "./helpers/client";
 
@@ -40,6 +41,8 @@ beforeEach(() => {
   t = createTestEnv();
   t.env.CONSOLE_ORIGIN = CONSOLE;
   t.env.CONSOLE_KEY = "test-console-key";
+  // Two-step sign-in is off in production for now; these tests cover it switched on.
+  t.env.CONSOLE_TWO_STEP = "on";
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -225,12 +228,61 @@ describe("Cloudflare Access (the door before the door)", () => {
     expect((await b.get2("/auth/me", await as("intruder@gmail.com"))).json.staff).toBeNull();
   });
 
-  it("keeps the Console shut in production until Access is set up", async () => {
-    t.env.CONSOLE_ACCESS_TEAM = undefined;
-    t.env.CONSOLE_ACCESS_AUD = undefined;
+});
+
+describe("while Access and two-step sign-in are off (decided 14 December 2026)", () => {
+  beforeEach(() => {
+    t.env.CONSOLE_TWO_STEP = undefined;
     t.env.APP_ENV = "production";
-    const res = await new Staff(t.env).get2("/auth/me");
-    expect(res.status).toBe(503);
-    expect(res.json.code).toBe("access_not_configured");
+    t.env.PRODUCT_OWNER_EMAIL = OWNER;
+  });
+
+  it("signs in with email and password alone, still recorded", async () => {
+    const b = new Staff(t.env);
+    await setPassword(b);
+    const res = await b.post2("/auth/login", { email: OWNER, password: PASSWORD });
+    expect(res.json).toMatchObject({ next: "done", staff: { email: OWNER } });
+    const me = await b.get2("/auth/me");
+    expect(me.json).toMatchObject({ stage: "full", security: { twoStep: false, access: false, reviewBy: "2027-03-14", staffCount: 1, staffLimit: 5, due: false } });
+    expect(me.json.recoveryCodesLeft).toBeUndefined();
+    expect((await b.get2("/audit")).json.entries[0]).toMatchObject({ action: "auth.signed_in", after: { with: "password" } });
+    // Wrong passwords are still limited.
+    const c = new Staff(t.env);
+    for (let i = 0; i < 4; i++) expect((await c.post2("/auth/login", { email: OWNER, password: "wrong password!" })).status).toBe(401);
+    expect((await c.post2("/auth/login", { email: OWNER, password: "wrong password!" })).status).toBe(429);
+  });
+
+  it("asks for an authenticator again as soon as two-step sign-in is switched back on", async () => {
+    const b = new Staff(t.env);
+    await setPassword(b);
+    t.env.CONSOLE_TWO_STEP = "on";
+    expect((await b.post2("/auth/login", { email: OWNER, password: PASSWORD })).json).toEqual({ next: "setup" });
+  });
+
+  it("emails the product owner from 14 March 2027, or once 5 staff can sign in, then weekly until it's back on", async () => {
+    const day = (iso: string) => Date.parse(`${iso}T09:00:00.000Z`);
+    expect(await remindAboutConsoleSecurity(t.env, day("2027-03-13"))).toBe(false);
+    expect(await remindAboutConsoleSecurity(t.env, day("2027-03-14"))).toBe(true);
+    const mail = t.emails.at(-1)!;
+    expect(mail).toMatchObject({ to: OWNER, subject: "Reminder: turn the Console's extra sign-in protection back on" });
+    expect(mail.text).toContain("without two-step sign-in (authenticator codes) and Cloudflare Access");
+    expect(mail.text).toContain("14 March 2027");
+    expect(mail.text).toContain("CONSOLE_TWO_STEP = on");
+    // Once a week, not every day.
+    expect(await remindAboutConsoleSecurity(t.env, Date.now())).toBe(false);
+    // Back on: no more reminders.
+    t.env.CONSOLE_TWO_STEP = "on";
+    t.env.CONSOLE_ACCESS_TEAM = "qrono";
+    t.env.CONSOLE_ACCESS_AUD = "aud";
+    expect(await remindAboutConsoleSecurity(t.env, day("2027-04-30"))).toBe(false);
+  });
+
+  it("reminds sooner when the fifth staff member is added", async () => {
+    const add = t.sqlite.prepare("INSERT INTO staff_users (id, first_name, last_name, email, roles) VALUES (?, 'S', 'T', ?, 'support')");
+    for (let i = 1; i <= 3; i++) add.run(`stf_${i}`, `s${i}@qrono.co.uk`);
+    expect(await remindAboutConsoleSecurity(t.env, Date.parse("2026-12-20T09:00:00Z"))).toBe(false);
+    add.run("stf_4", "s4@qrono.co.uk");
+    expect(await remindAboutConsoleSecurity(t.env, Date.parse("2026-12-20T09:00:00Z"))).toBe(true);
+    expect(t.emails.at(-1)!.text).toContain("5 staff can now sign in to the Console");
   });
 });

@@ -24,7 +24,7 @@ function useSubmit() {
 
 /** Step 1: email and password. */
 export function SignIn() {
-  const { refresh } = useAuth();
+  const { refresh, setMe } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const { busy, error, run } = useSubmit();
@@ -35,7 +35,14 @@ export function SignIn() {
   function submit(e: FormEvent) {
     e.preventDefault();
     void run(async () => {
-      const res = await api<{ next: "code" | "setup" }>("/auth/login", { body: { email, password } });
+      const res = await api<{ next: "code" | "setup" | "done"; staff?: Staff; sessionEndsAt?: string }>("/auth/login", { body: { email, password } });
+      if (res.next === "done") {
+        // Two-step sign-in is off for now: the password was enough.
+        setMe({ staff: res.staff!, stage: "full", sessionEndsAt: res.sessionEndsAt });
+        await refresh();
+        navigate("/", { replace: true });
+        return;
+      }
       await refresh();
       navigate(res.next === "setup" ? "/sign-in/setup" : "/sign-in/code", { replace: true });
     });

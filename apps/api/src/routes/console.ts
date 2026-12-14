@@ -16,6 +16,7 @@ import {
   type ConsoleEnv,
   type StaffRow,
 } from "../console/session";
+import { consoleSecurity, twoStepOn } from "../console/security";
 import { matchTotp, newRecoveryCodes, newTotpSecret, normaliseRecoveryCode, otpauthUri } from "../console/totp";
 import type { AppEnv } from "../env";
 import { fail } from "../errors";
@@ -71,6 +72,13 @@ export const consoleApi = new Hono<ConsoleEnv>()
         fail(401, "That email and password don't match.");
       }
       await clearAttempts(c.env.DB, emailKey);
+      // Two-step sign-in is off for now: the password is enough (PRD §13.3, to be turned back on).
+      if (!twoStepOn(c.env)) {
+        await c.env.DB.prepare("UPDATE staff_users SET last_sign_in_at = ? WHERE id = ?").bind(nowIso(), row.id).run();
+        const sessionEndsAt = await startStaffSession(c, row.id, "full");
+        await staffAudit(c, { staffUserId: row.id, action: "auth.signed_in", after: { with: "password" } });
+        return c.json({ next: "done", staff: toStaff(row), sessionEndsAt });
+      }
       const next = row.totp_confirmed_at ? "code" : "setup";
       await startStaffSession(c, row.id, next === "code" ? "password" : "setup");
       return c.json({ next });
@@ -235,7 +243,9 @@ export const consoleApi = new Hono<ConsoleEnv>()
       staff,
       stage: s.stage,
       sessionEndsAt: s.expiresAt,
-      recoveryCodesLeft: row ? (JSON.parse(row.recovery_codes ?? "[]") as string[]).length : undefined,
+      recoveryCodesLeft: row?.totp_confirmed_at ? (JSON.parse(row.recovery_codes ?? "[]") as string[]).length : undefined,
+      // Owners see whether the extra protection is on, and when to turn it back on.
+      security: s.stage === "full" && staff.roles.includes("owner") ? await consoleSecurity(c.env) : undefined,
     });
   })
 
