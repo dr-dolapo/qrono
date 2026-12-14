@@ -68,3 +68,80 @@ export interface AuditEntry {
 export function when(iso: string): string {
   return new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Africa/Lagos" }).replace(" am", " AM").replace(" pm", " PM");
 }
+
+export interface TeamSummary {
+  id: string;
+  name: string;
+  city: string | null;
+  createdAt: string;
+  members: number;
+  plan: string | null;
+  status: string | null;
+}
+
+export interface TeamDetail {
+  team: { id: string; name: string; type: string | null; city: string | null; state: string | null; heardAbout: string | null; createdVia: string | null; createdAt: string; timezone: string; enterprise: boolean };
+  billing: {
+    plan: { id: string; name: string; userLimit: number };
+    cycle: string;
+    status: string;
+    readOnlyReason: string | null;
+    until: string | null;
+    trialEndsAt: string;
+    periodEnd: string | null;
+    paymentMethod: string | null;
+    payerEmail: string | null;
+    firstPaidAt: string | null;
+    cancelAtPeriodEnd: boolean;
+    pendingPlanId: string | null;
+  } | null;
+  peopleUsed: number;
+  members: { id: string; name: string; email: string; role: string; status: string; joinedAt: string; lastSeenAt: string | null }[];
+  invites: { id: string; email: string; role: string; sentAt: string; expiresAt: string }[];
+  eventCounts: Record<string, number>;
+  events: { id: string; name: string; status: string; startAt: string; endAt: string }[];
+  payments: { id: string; amountKobo: number; feeKobo: number; kind: string | null; cycle: string; plan: string; paidAt: string; reference: string | null; refundedAt: string | null }[];
+  billingEmails: { kind: string; sentAt: string }[];
+  salesAgent: { name: string; agentCode: string; method: string; since: string; cityLead: string | null } | null;
+  history: { action: string; reason: string | null; after: Record<string, unknown> | null; at: string; staff: string | null }[];
+}
+
+export interface UserDetail {
+  user: { id: string; name: string; firstName: string; email: string; phone: string | null; verified: boolean; createdAt: string; deleted: boolean };
+  teams: { id: string; name: string; role: string; status: string }[];
+  sessions: { startedAt: string; lastSeenAt: string | null; expiresAt: string; device: string }[];
+  devices: { platform: string; lastSeenAt: string; addedAt: string }[];
+  history: { action: string; reason: string | null; at: string; staff: string | null }[];
+}
+
+/** Customer roles, by the names customers see. */
+export const MEMBER_ROLE: Record<string, string> = { approver: "Admin", admin: "Planner", member: "Member" };
+
+/** What staff did, in words (the audit log and the history on Team and Person pages). */
+export const ACTION_LABEL: Record<string, string> = {
+  "auth.signed_in": "Signed in",
+  "auth.signed_out": "Signed out",
+  "auth.password_failed": "Wrong password",
+  "auth.code_failed": "Wrong sign-in code",
+  "auth.two_step_set_up": "Set up two-step sign-in",
+  "auth.password_set": "Chose a password",
+  "auth.password_link_sent": "Password link emailed",
+  search: "Searched",
+  "team.view": "Viewed team",
+  "user.view": "Viewed person",
+  "team.trial_extended": "Extended trial",
+  "team.period_extended": "Extended paid period",
+  "team.free_plan": "Gave a free plan",
+  "team.invite_resent": "Resent invite",
+  "event.ended": "Ended a stuck event",
+  "user.password_reset_sent": "Sent password reset",
+  "user.verification_sent": "Resent verification email",
+  "user.sessions_revoked": "Signed out everywhere",
+  "payment.rechecked": "Re-checked a payment",
+  "staff.added": "Added staff",
+  "staff.removed": "Removed staff",
+  "staff.restored": "Restored staff",
+  "staff.roles_changed": "Changed staff roles",
+  "staff.invite_resent": "Resent staff invite",
+  "system.security_reminder": "Sent protection reminder",
+};

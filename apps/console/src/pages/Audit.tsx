@@ -1,22 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, api, when, type AuditEntry } from "../api";
+import { ACTION_LABEL, ApiError, api, when, type AuditEntry } from "../api";
 import { Alert, Shell } from "../components";
-
-const ACTION_LABEL: Record<string, string> = {
-  "auth.signed_in": "Signed in",
-  "auth.signed_out": "Signed out",
-  "auth.password_failed": "Wrong password",
-  "auth.code_failed": "Wrong sign-in code",
-  "auth.two_step_set_up": "Set up two-step sign-in",
-  "auth.password_set": "Chose a password",
-  "auth.password_link_sent": "Password link emailed",
-};
 
 function details(e: AuditEntry): string {
   const after = e.after as Record<string, unknown> | null;
   if (e.action === "auth.signed_in" && after) {
-    return after.with === "recovery_code" ? `With a recovery code (${after.recoveryCodesLeft} left)` : "With the authenticator app";
+    if (after.with === "recovery_code") return `With a recovery code (${after.recoveryCodesLeft} left)`;
+    return after.with === "password" ? "With a password" : "With the authenticator app";
   }
+  if (e.action === "search" && after) return `“${after.q}”`;
+  if (e.action === "staff.added" && after) return String(after.email);
+  if (e.action === "event.ended" && after) return `${after.event}${e.reason ? ` · ${e.reason}` : ""}`;
   return e.reason ?? "";
 }
 

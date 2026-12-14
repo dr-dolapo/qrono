@@ -1,6 +1,7 @@
 import { app } from "./app";
 import { remindAboutConsoleSecurity } from "./console/security";
 import type { Env } from "./env";
+import { tracked } from "./jobRuns";
 import { sendDueReminders } from "./reminders";
 import { sendEveNotes } from "./eveNotes";
 import { pruneArchive } from "./inboxArchive";
@@ -13,18 +14,20 @@ export default {
   fetch: app.fetch,
   /** Cron trigger (every 5 minutes): reminder emails before events, and billing notices. */
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext) {
-    ctx.waitUntil(sendDueReminders(env).then((n) => n && console.log(`Sent ${n} reminder emails`)));
+    // Each job records when it ran and how it went, for the Console's Operations page.
+    const run = (name: string, work: () => Promise<unknown>) => ctx.waitUntil(tracked(env, name, work));
+    run("Event reminder emails", () => sendDueReminders(env));
     // "Tomorrow is ready": the evening before an approved event.
-    ctx.waitUntil(sendEveNotes(env).then((n) => n && console.log(`Sent ${n} evening-before notes`)).catch((err) => console.error("Evening notes failed", err)));
+    run("Evening-before notes", () => sendEveNotes(env));
     // The Inbox's Archived list keeps 60 days.
-    ctx.waitUntil(pruneArchive(env.DB).catch((err) => console.error("Archive cleanup failed", err)));
-    // Trial reminders, renewal notices, and read-only once access ends (PRD §11).
+    run("Inbox archive cleanup", () => pruneArchive(env.DB));
     // Reminders to church contacts who haven't set up the team their sales agent started (PRD §12.4).
-    ctx.waitUntil(runCrmJobs(env).catch((err) => console.error("CRM jobs failed", err)));
+    run("CRM reminders", () => runCrmJobs(env));
     // Once a day: pipeline figures for the CRM's reports (PRD §12.7).
-    ctx.waitUntil(runSnapshots(env).catch((err) => console.error("CRM snapshots failed", err)));
+    run("CRM snapshots", () => runSnapshots(env));
     // Reminds the product owner to turn the Console's extra sign-in protection back on (PRD §13.3).
-    ctx.waitUntil(remindAboutConsoleSecurity(env).catch((err) => console.error("Console reminder failed", err)));
-    ctx.waitUntil(runBillingJobs(env).then((n) => n && console.log(`Sent ${n} billing emails`)).catch((err) => console.error("Billing jobs failed", err)));
+    run("Console protection reminder", () => remindAboutConsoleSecurity(env));
+    // Trial reminders, renewal notices, and read-only once access ends (PRD §11).
+    run("Billing emails", () => runBillingJobs(env));
   },
 } satisfies ExportedHandler<Env>;

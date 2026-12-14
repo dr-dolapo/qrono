@@ -969,7 +969,7 @@ SalesUser (Head of Sales)
 
 ## 13. Internal Console (Qrono staff)
 
-*Planned 14 December 2026. Phase 0 (sign-in, two-step codes, Cloudflare Access, the audit log) is built; the screens come next.*
+*Planned 14 December 2026. Phases 0 to 2 are built: sign-in, the audit log, search, the Team, Person, Payments, Operations and Staff pages, and the safe actions. Phase 3 comes next.*
 
 The Console is Qrono's back office: the place where Qrono's own staff find a customer, see where their account stands, and fix things for them. It runs at **console.qrono.co.uk**, separate from the customer app and from the sales CRM.
 
@@ -1086,8 +1086,8 @@ At launch only the Owner account exists (the product owner, dolapo@qrono.co.uk).
 ### 13.8 Build order
 
 0. **Foundations:** StaffUser with the Owner account, two-step sign-in, sessions, Cloudflare Access on console.qrono.co.uk, the staff audit log, and the empty Console app deploying from GitHub Actions. *Built 14 December 2026 (`apps/console`, `/api/console`). The Console stays shut until Cloudflare Access is set up (docs/DEPLOYMENT.md).*
-1. **Seeing:** search, the Team and User pages, Payments, and Operations (read only).
-2. **Safe actions:** resend emails, revoke sign-ins, re-check a payment, extend a trial or period, give a free plan, end a stuck event. Each asks for a reason and is recorded.
+1. **Seeing:** search, the Team and User pages, Payments, and Operations (read only). *Built 14 December 2026, with the Staff page. Each page shows only to the roles that use it (Payments: Billing; Operations: Ops; Staff and the audit log: Owners). Every search and every Team or Person page opened is recorded. Background jobs now record each run in `job_runs` for Operations.*
+2. **Safe actions:** resend emails, revoke sign-ins, re-check a payment, extend a trial or period, give a free plan, end a stuck event. Each asks for a reason and is recorded. *Built 14 December 2026: resend an invite (with a fresh link), resend verification, send a password-reset link, sign someone out everywhere (Support); extend a trial or paid period, give Starter or Standard free for up to a year, re-check a Paystack reference (Billing); end an event still live an hour after its end (Ops). Not yet: re-running a job, failed-email and push logs (Qrono doesn't keep a send log yet), and recording refunds (still done from the CRM).*
 3. **Deeper access:** view as customer, support access (13.4), the Numbers page, and NDPA data export and deletion requests.
 
 ---

@@ -6,6 +6,12 @@ import { AuthProvider, RequireStaff, useAuth } from "./auth";
 import { AuthCard, Alert } from "./components";
 import { Audit } from "./pages/Audit";
 import { Home } from "./pages/Home";
+import { Operations } from "./pages/Operations";
+import { Payments } from "./pages/Payments";
+import { Search } from "./pages/Search";
+import { Staff } from "./pages/Staff";
+import { Team, Teams } from "./pages/Teams";
+import { User, Users } from "./pages/Users";
 import { ForgotPassword, SetPassword, SignIn, SignInCode, SignInSetup } from "./pages/SignIn";
 import "./styles.css";
 
@@ -45,6 +51,14 @@ const router = createBrowserRouter([
       { path: "/forgot-password", element: <ForgotPassword /> },
       { path: "/set-password", element: <SetPassword /> },
       { path: "/", element: staffOnly(<Home />) },
+      { path: "/search", element: staffOnly(<Search />) },
+      { path: "/teams", element: staffOnly(<Teams />) },
+      { path: "/teams/:id", element: staffOnly(<Team />) },
+      { path: "/users", element: staffOnly(<Users />) },
+      { path: "/users/:id", element: staffOnly(<User />) },
+      { path: "/payments", element: staffOnly(<Payments />) },
+      { path: "/operations", element: staffOnly(<Operations />) },
+      { path: "/staff", element: staffOnly(<Staff />) },
       { path: "/audit", element: staffOnly(<Audit />) },
       { path: "*", element: <Navigate to="/" replace /> },
     ],

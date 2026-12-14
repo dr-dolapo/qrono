@@ -69,6 +69,7 @@ describe("schema", () => {
       "inbox_archive",
       "inbox_notes",
       "inbox_seen",
+      "job_runs",
       "live_activity_tokens",
       "live_cards",
       "message_reports",

@@ -26,7 +26,7 @@ interface UserRow {
 }
 
 /** Issue a one-time token, replacing any unused one for the same purpose. Returns the raw token. */
-async function issueToken(c: Context<AppEnv>, userId: string, purpose: Purpose): Promise<string> {
+export async function issueToken(c: Context<AppEnv>, userId: string, purpose: Purpose): Promise<string> {
   const token = newSecretToken();
   const expiresAt = new Date(Date.now() + TOKEN_TTL_MS[purpose]).toISOString();
   await c.env.DB.batch([
@@ -55,10 +55,17 @@ async function consumeToken(c: Context<AppEnv>, token: string, purpose: Purpose)
   return row?.user_id ?? null;
 }
 
-async function sendVerification(c: Context<AppEnv>, user: { id: string; firstName: string; email: string }) {
+export async function sendVerification(c: Context<AppEnv>, user: { id: string; firstName: string; email: string }) {
   const token = await issueToken(c, user.id, "email_verification");
   const link = `${c.env.APP_ORIGIN}/verify-email?token=${encodeURIComponent(token)}`;
   inBackground(c, sendEmail(c.env, { to: user.email, ...verificationEmail(user.firstName, link) }));
+}
+
+/** Emails a password-reset link (also used by staff in the Console, for a customer who asks). */
+export async function sendPasswordReset(c: Context<AppEnv>, user: { id: string; firstName: string; email: string }) {
+  const token = await issueToken(c, user.id, "password_reset");
+  const link = `${c.env.APP_ORIGIN}/reset-password?token=${encodeURIComponent(token)}`;
+  inBackground(c, sendEmail(c.env, { to: user.email, ...passwordResetEmail(user.firstName, link) }));
 }
 
 export const auth = new Hono<AppEnv>()
@@ -243,11 +250,7 @@ export const auth = new Hono<AppEnv>()
       : await c.env.DB.prepare("SELECT id, first_name, email FROM users WHERE email = ?")
           .bind(email)
           .first<{ id: string; first_name: string; email: string }>();
-    if (user) {
-      const token = await issueToken(c, user.id, "password_reset");
-      const link = `${c.env.APP_ORIGIN}/reset-password?token=${encodeURIComponent(token)}`;
-      inBackground(c, sendEmail(c.env, { to: user.email, ...passwordResetEmail(user.first_name, link) }));
-    }
+    if (user) await sendPasswordReset(c, { id: user.id, firstName: user.first_name, email: user.email });
     return c.json({ sent: true });
   })
 

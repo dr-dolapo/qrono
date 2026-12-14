@@ -1,23 +1,25 @@
 import { Link } from "react-router";
-import type { Me } from "../api";
+import type { Me, StaffRole } from "../api";
 import { useAuth } from "../auth";
-import { Alert, Shell } from "../components";
+import { Alert, Shell, can } from "../components";
 
-const NEXT = [
-  ["Search", "Find a team, a person, an event or a payment from one box."],
-  ["Team and User pages", "A team's plan, usage, members, payments and emails; a person's teams, sign-ins and devices."],
-  ["Payments", "Pending, failed and unmatched payments, and every Paystack webhook."],
-  ["Operations", "Live events that look stuck, background jobs, and failed emails."],
+const PAGES: { to: string; title: string; what: string; roles?: StaffRole[] }[] = [
+  { to: "/search", title: "Search", what: "A team, a person, an event or a Paystack reference, from one box. Press / anywhere." },
+  { to: "/teams", title: "Teams", what: "Plan, standing, people, payments and history. Extend a trial or give a plan free." },
+  { to: "/users", title: "People", what: "Their teams and sign-ins. Resend emails, or sign them out everywhere." },
+  { to: "/payments", title: "Payments", what: "Money in, and payments that didn't go through cleanly. Re-check with Paystack.", roles: ["billing"] },
+  { to: "/operations", title: "Operations", what: "Events left live, and how the background jobs are doing.", roles: ["ops"] },
+  { to: "/staff", title: "Staff", what: "Who can sign in here, and their roles.", roles: ["owner"] },
+  { to: "/audit", title: "Audit log", what: "Every sign-in, view and action, with who, when and why.", roles: ["owner"] },
 ];
 
 export function Home() {
   const { me } = useAuth();
   const staff = me!.staff!;
-  const owner = staff.roles.includes("owner");
   return (
     <Shell crumbs="Home">
       <h1>Hello, {staff.firstName}</h1>
-      <p className="muted lede">The Console is set up, and everything you do here is recorded.</p>
+      <p className="muted lede">Look after customers' accounts here. Everything you open or change is recorded.</p>
       {me?.security && (!me.security.twoStep || !me.security.access) && <ProtectionNote security={me.security} />}
       {me?.recoveryCodesLeft !== undefined && me.recoveryCodesLeft <= 3 && (
         <Alert kind="info">
@@ -25,26 +27,12 @@ export function Home() {
         </Alert>
       )}
       <div className="cards">
-        <section className="card">
-          <h2>Coming next</h2>
-          <ul className="next">
-            {NEXT.map(([t, d]) => (
-              <li key={t}>
-                <b>{t}</b>
-                <span className="muted">{d}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-        {owner && (
-          <section className="card">
-            <h2>Audit log</h2>
-            <p className="muted">Every sign-in, and later every view and action, with who, when, from where and why.</p>
-            <Link className="button" to="/audit">
-              Open the audit log
-            </Link>
-          </section>
-        )}
+        {PAGES.filter((p) => !p.roles || can(staff.roles, ...p.roles)).map((p) => (
+          <Link key={p.to} to={p.to} className="card home-link">
+            <h2>{p.title}</h2>
+            <p className="muted">{p.what}</p>
+          </Link>
+        ))}
       </div>
     </Shell>
   );
