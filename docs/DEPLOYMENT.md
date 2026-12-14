@@ -125,46 +125,45 @@ The Console (PRD §13) is Qrono's internal back office. It deploys with everythi
 `qrono-console` Worker, and attaches itself to **console.qrono.co.uk** (no other DNS record may be
 on `console`). It has no workers.dev address.
 
-**It stays shut until Cloudflare Access is in front of it.** Access checks who you are before the
-Console's own sign-in page even loads, and the API checks Access's signed token on every call.
-Set it up once, in a browser:
+**For now, staff sign in with email and password only** (decided 14 December 2026). Cloudflare
+Access and two-step sign-in are built but switched off. Wrong passwords still pause sign-in,
+sessions end after 12 hours or 30 minutes without use, and everything is in the **Audit log**.
 
-1. In the Cloudflare dashboard, open **Zero Trust**. The first time, choose a **team name** (for
-   example `qrono`, giving `qrono.cloudflareaccess.com`) and the **Free** plan (up to 50 people).
-2. **Access → Applications → Add an application → Self-hosted**:
-   - **Application name**: Qrono Console
-   - **Session duration**: 12 hours
-   - **Public hostname**: subdomain `console`, domain `qrono.co.uk`
-   - Add a **policy**: name it "Qrono staff", action **Allow**, rule **Emails** → `dolapo@qrono.co.uk`
-     (add each staff member's email here later). Leave the login method as **One-time PIN**, which
-     emails a code.
-   - Save. On the application's **Overview** (or **Basic information**) tab, copy the
-     **Application Audience (AUD) Tag**, a long string of letters and numbers.
-3. In GitHub: **Settings → Secrets and variables → Actions → Variables → New repository variable**:
+**Reminder:** turn both back on by **14 March 2027**, or as soon as **5 staff** can sign in,
+whichever comes first. The Console's Home shows this to Owners, and from then the product owner
+(`PRODUCT_OWNER_EMAIL`) gets a reminder email once a week until both are on.
 
-   | Name | Value |
-   |---|---|
-   | `CONSOLE_ACCESS_TEAM` | The team name from step 1, e.g. `qrono` (not the whole address) |
-   | `CONSOLE_ACCESS_AUD` | The AUD tag from step 2 |
+**First sign-in (the Owner, dolapo@qrono.co.uk):** open https://console.qrono.co.uk, choose
+**Forgot password, or first time here?**, use the emailed link to choose a password (at least 12
+characters), then sign in.
 
-4. Run the **Deploy** workflow again (or merge to `main`).
+### Turning two-step sign-in back on
 
-**First sign-in (the Owner, dolapo@qrono.co.uk):**
-1. Open https://console.qrono.co.uk. Access emails a one-time code to dolapo@qrono.co.uk; enter it.
-2. On the Console's sign-in page, choose **Forgot password, or first time here?**, enter the same
-   email, and use the emailed link to choose a password (at least 12 characters).
-3. Sign in. The first time, scan the QR code with an authenticator app (Google Authenticator,
-   Microsoft Authenticator or 1Password) and enter its 6-digit code.
-4. **Save the 10 recovery codes** somewhere safe, away from your phone. Each lets you sign in once
-   if the phone is lost. They aren't shown again.
-
-From then on, signing in is: Access code (once every 12 hours) → password → authenticator code.
-Sessions end after 12 hours, or 30 minutes without use. Every sign-in, failure and action is in
-the **Audit log**, which can't be changed or deleted.
+In GitHub, **Settings → Secrets and variables → Actions → Variables**, add `CONSOLE_TWO_STEP` =
+`on`, then run **Deploy**. At their next sign-in, each person scans a QR code with an authenticator
+app (Google Authenticator, Microsoft Authenticator or 1Password), enters its code, and saves 10
+recovery codes. From then on: password, then a 6-digit code.
 
 The deploy workflow gives the API a random **CONSOLE_KEY** the first time (it seals authenticator
-secrets) and keeps it from then on. Never delete it: everyone would have to set up two-step
-sign-in again.
+secrets) and keeps it from then on. Never delete it.
+
+### Turning Cloudflare Access back on
+
+Access checks who someone is before the Console's sign-in page even loads. Staff don't need a
+Cloudflare account: with **One-time PIN**, Cloudflare emails them a code. The email they use there
+must be the same as their Console account's.
+
+1. In the Cloudflare dashboard, open **Zero Trust** and choose a team name (e.g. `qrono`) on the
+   **Free** plan (up to 50 people).
+2. **Access controls → Applications → Add an application → Self-hosted**: hostname `console` on
+   `qrono.co.uk`, session duration 12 hours, and a policy **Allow → Emails** listing each staff
+   member's Console email. Save, then open the application's **Configure** page and copy the
+   **Application Audience (AUD) Tag** (under **Basic information** or **Additional settings**).
+3. In GitHub, on the **Variables** tab (not Secrets), add `CONSOLE_ACCESS_TEAM` (the team name
+   only) and `CONSOLE_ACCESS_AUD` (the tag), then run **Deploy**.
+
+The API then checks Access's signed token on every Console call, and only lets someone sign in as
+the person Access let through.
 
 ## The sales CRM (crm.qrono.co.uk)
 

@@ -17,7 +17,7 @@ function set(text, path, value) {
  */
 export function productionApiConfig(
   text,
-  { databaseId, appOrigin, emailMode, mailFrom, crmOrigin = "https://crm.qrono.co.uk", consoleOrigin = "https://console.qrono.co.uk", consoleAccessTeam, consoleAccessAud },
+  { databaseId, appOrigin, emailMode, mailFrom, crmOrigin = "https://crm.qrono.co.uk", consoleOrigin = "https://console.qrono.co.uk", consoleAccessTeam, consoleAccessAud, consoleTwoStep },
 ) {
   if (!/^[0-9a-f-]{32,36}$/i.test(databaseId)) throw new Error(`Unexpected D1 database ID: ${databaseId}`);
   if (!/^https:\/\/[^/]+$/.test(appOrigin)) throw new Error(`APP_ORIGIN must be https://host with no path, got: ${appOrigin}`);
@@ -38,7 +38,9 @@ export function productionApiConfig(
   out = set(out, ["vars", "APP_ORIGIN"], appOrigin);
   out = set(out, ["vars", "CRM_ORIGIN"], crmOrigin);
   out = set(out, ["vars", "CONSOLE_ORIGIN"], consoleOrigin);
-  // Cloudflare Access in front of the Console (PRD §13.3). Until both are set, the Console stays shut.
+  // Two-step sign-in for the Console: off unless CONSOLE_TWO_STEP is "on" (PRD §13.3).
+  if (consoleTwoStep === "on") out = set(out, ["vars", "CONSOLE_TWO_STEP"], "on");
+  // Cloudflare Access in front of the Console (PRD §13.3): only when both are set.
   if (consoleAccessTeam && consoleAccessAud) {
     out = set(out, ["vars", "CONSOLE_ACCESS_TEAM"], consoleAccessTeam);
     out = set(out, ["vars", "CONSOLE_ACCESS_AUD"], consoleAccessAud);

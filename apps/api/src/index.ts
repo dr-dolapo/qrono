@@ -1,4 +1,5 @@
 import { app } from "./app";
+import { remindAboutConsoleSecurity } from "./console/security";
 import type { Env } from "./env";
 import { sendDueReminders } from "./reminders";
 import { sendEveNotes } from "./eveNotes";
@@ -22,6 +23,8 @@ export default {
     ctx.waitUntil(runCrmJobs(env).catch((err) => console.error("CRM jobs failed", err)));
     // Once a day: pipeline figures for the CRM's reports (PRD §12.7).
     ctx.waitUntil(runSnapshots(env).catch((err) => console.error("CRM snapshots failed", err)));
+    // Reminds the product owner to turn the Console's extra sign-in protection back on (PRD §13.3).
+    ctx.waitUntil(remindAboutConsoleSecurity(env).catch((err) => console.error("Console reminder failed", err)));
     ctx.waitUntil(runBillingJobs(env).then((n) => n && console.log(`Sent ${n} billing emails`)).catch((err) => console.error("Billing jobs failed", err)));
   },
 } satisfies ExportedHandler<Env>;

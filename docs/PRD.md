@@ -995,6 +995,8 @@ At launch only the Owner account exists (the product owner, dolapo@qrono.co.uk).
 
 ### 13.3 Security
 
+> **For now (decided 14 December 2026):** while the Owner is the only user, Cloudflare Access and two-step sign-in are **switched off**; staff sign in with email and password. Both are built and come back with a setting. **Turn them back on by 14 March 2027, or as soon as 5 staff can sign in, whichever comes first.** The Owner sees this on the Console's Home, and the product owner gets a weekly reminder email from then until both are on.
+
 - **A door before the door.** Cloudflare Access (Zero Trust, free for up to 50 people) sits in front of console.qrono.co.uk, so only listed staff emails ever reach the login page.
 - **Two-step sign-in is required:** email and password, then a code from an authenticator app (TOTP). Recovery codes are shown once when it's set up.
 - **Short sessions:** sign-ins last 12 hours, and end after 30 minutes without use. Removing a staff account ends its sessions straight away.

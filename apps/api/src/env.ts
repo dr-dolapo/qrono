@@ -27,6 +27,8 @@ export interface Env {
   /** Cloudflare Access in front of the Console: the team name (<team>.cloudflareaccess.com) and the application's audience tag. */
   CONSOLE_ACCESS_TEAM?: string;
   CONSOLE_ACCESS_AUD?: string;
+  /** "on" makes staff use an authenticator code after their password. Off for now (PRD §13.3). */
+  CONSOLE_TWO_STEP?: string;
   /** Who gets product reminders, e.g. when the first Enterprise customer is activated (PRD §11.6). */
   PRODUCT_OWNER_EMAIL?: string;
   /** "log" prints emails to the console (local dev); "send" uses the EMAIL binding. */

@@ -66,9 +66,9 @@ const consoleOrigin = (c: Context<ConsoleEnv>) => c.env.CONSOLE_ORIGIN ?? c.env.
 const secure = (c: Context<ConsoleEnv>) => consoleOrigin(c).startsWith("https://");
 
 /**
- * The door before the door: every Console API call must come through Cloudflare Access (in
- * production, the Console stays shut until Access is set up). Local development and tests
- * skip it unless it's configured.
+ * The door before the door: when Cloudflare Access is set up (CONSOLE_ACCESS_TEAM and
+ * CONSOLE_ACCESS_AUD), every Console API call must come through it. It's switched off for now
+ * (decided 14 December 2026); see console/security.ts for the reminder to turn it back on.
  */
 export const requireAccess: MiddlewareHandler<ConsoleEnv> = async (c, next) => {
   c.set("accessEmail", null);
@@ -84,10 +84,8 @@ export const requireAccess: MiddlewareHandler<ConsoleEnv> = async (c, next) => {
     }
     if (!email) return c.json({ error: "Open the Console at its own address, through Cloudflare Access.", code: "access_required" }, 403);
     c.set("accessEmail", email);
-  } else if (c.env.APP_ENV === "production") {
-    return c.json({ error: "The Console isn't switched on yet: Cloudflare Access needs setting up first (see docs/DEPLOYMENT.md).", code: "access_not_configured" }, 503);
   }
-  if (!c.env.CONSOLE_KEY && c.env.APP_ENV === "production") {
+  if (!c.env.CONSOLE_KEY && c.env.APP_ENV === "production" && c.env.CONSOLE_TWO_STEP === "on") {
     return c.json({ error: "The Console isn't switched on yet: its key is missing. Run the Deploy workflow again.", code: "console_key_missing" }, 503);
   }
   await next();

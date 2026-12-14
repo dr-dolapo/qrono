@@ -82,6 +82,7 @@ try {
     consoleOrigin: (process.env.CONSOLE_ORIGIN || "https://console.qrono.co.uk").replace(/\/$/, ""),
     consoleAccessTeam: process.env.CONSOLE_ACCESS_TEAM?.trim().replace(/\.cloudflareaccess\.com$/, "") || undefined,
     consoleAccessAud: process.env.CONSOLE_ACCESS_AUD?.trim() || undefined,
+    consoleTwoStep: process.env.CONSOLE_TWO_STEP?.trim().toLowerCase() || undefined,
   });
   writeFileSync(apiConfigPath, config);
   console.log(`Production config written. Web app: ${origin} · emails: ${emailMode}`);

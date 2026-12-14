@@ -39,6 +39,11 @@ test("adds Cloudflare Access for the Console only when both values are set", () 
   assert.throws(() => productionApiConfig(dev, { ...ok, consoleAccessTeam: "qrono", consoleAccessAud: "not a tag" }), /CONSOLE_ACCESS_AUD/);
 });
 
+test("turns on two-step sign-in for the Console only when asked", () => {
+  assert.equal(readJsonc(productionApiConfig(dev, ok)).vars.CONSOLE_TWO_STEP, undefined);
+  assert.equal(readJsonc(productionApiConfig(dev, { ...ok, consoleTwoStep: "on" })).vars.CONSOLE_TWO_STEP, "on");
+});
+
 test("keeps the API off the public internet (only reachable through the web app)", () => {
   const out = readJsonc(productionApiConfig(dev, ok));
   assert.equal(out.workers_dev, false);

@@ -58,6 +58,7 @@ jobs:
           CONSOLE_ORIGIN: ${{ vars.CONSOLE_ORIGIN }}
           CONSOLE_ACCESS_TEAM: ${{ vars.CONSOLE_ACCESS_TEAM }}
           CONSOLE_ACCESS_AUD: ${{ vars.CONSOLE_ACCESS_AUD }}
+          CONSOLE_TWO_STEP: ${{ vars.CONSOLE_TWO_STEP }}
         run: node scripts/deploy/prepare.mjs
 
       - name: Apply database migrations
@@ -146,18 +147,22 @@ jobs:
           npm run build -w apps/console
           cd apps/console && npx wrangler deploy
 
-      - name: Warn if the Console didn't deploy, or isn't behind Cloudflare Access yet
+      - name: Warn if the Console didn't deploy, and say which extra protection is off
         if: always()
         env:
           CONSOLE_ACCESS_TEAM: ${{ vars.CONSOLE_ACCESS_TEAM }}
           CONSOLE_ACCESS_AUD: ${{ vars.CONSOLE_ACCESS_AUD }}
+          CONSOLE_TWO_STEP: ${{ vars.CONSOLE_TWO_STEP }}
           CONSOLE_OUTCOME: ${{ steps.console.outcome }}
         run: |
           if [ "$CONSOLE_OUTCOME" = "failure" ]; then
             echo "::warning title=console.qrono.co.uk not deployed::The app deployed, but the Console didn't. Check that qrono.co.uk is a zone on this Cloudflare account with no other DNS record on console (see the log above)."
           fi
           if [ -z "$CONSOLE_ACCESS_TEAM" ] || [ -z "$CONSOLE_ACCESS_AUD" ]; then
-            echo "::notice title=Console is shut::The Console stays shut until Cloudflare Access is set up and CONSOLE_ACCESS_TEAM and CONSOLE_ACCESS_AUD are added (docs/DEPLOYMENT.md, 'The staff Console')."
+            echo "::notice title=Console without Cloudflare Access::Staff sign in at console.qrono.co.uk without Cloudflare Access in front. Turn it back on by 14 March 2027 or at 5 staff (docs/DEPLOYMENT.md, 'The staff Console')."
+          fi
+          if [ "$CONSOLE_TWO_STEP" != "on" ]; then
+            echo "::notice title=Console without two-step sign-in::Staff sign in with email and password only. Turn it back on with the CONSOLE_TWO_STEP = on variable by 14 March 2027 or at 5 staff."
           fi
 
       # qrono.co.uk: landing page, Terms, Privacy Policy, Support. Static files only.
