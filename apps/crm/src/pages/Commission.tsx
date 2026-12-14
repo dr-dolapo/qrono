@@ -69,7 +69,7 @@ export function Commission() {
       }
     >
       <p className="muted small">
-        Worked out on each payment from January to December 2027, on what Qrono keeps after Flutterwave's fee and VAT. Payouts are made once a month for the month before.
+        Worked out on each payment from January to December 2027, on what Qrono keeps after the payment fee (Paystack's) and VAT. Payouts are made once a month for the month before.
       </p>
       <Alert>{error}</Alert>
       {data && (
@@ -258,7 +258,7 @@ function Line({ line: l, canRefund, onRefunded }: { line: CommissionLine; canRef
               </>
             ) : (
               <button type="button" className="link-button small" onClick={() => setConfirming(true)}>
-                Record a refund made in Flutterwave
+                Record a refund made in Paystack
               </button>
             )}
           </span>

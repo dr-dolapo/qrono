@@ -35,7 +35,7 @@ export const lagosMonth = (ms: number) => new Date(ms + LAGOS).toISOString().sli
 
 export const inScheme = (paidAtIso: string) => paidAtIso >= SCHEME_2027.from && paidAtIso < SCHEME_2027.to;
 
-/** What the commission is a percentage of: the payment less Flutterwave's fee, less VAT. */
+/** What the commission is a percentage of: the payment less the payment provider's fee, less VAT. */
 export const netOf = (amountKobo: number, feeKobo: number) => Math.max(0, Math.round((amountKobo - feeKobo) / (1 + SCHEME_2027.vatRate)));
 
 export interface PaymentFacts {
@@ -201,7 +201,7 @@ export async function recomputeTeam(db: D1Database, teamId: string) {
 }
 
 /**
- * A refund made in Flutterwave, recorded by the Head of Sales. The payment stops counting, and
+ * A refund made in Paystack (or Flutterwave, for older payments), recorded by the Head of Sales. The payment stops counting, and
  * each share earned on it is taken back on this month's statement.
  */
 export async function recordRefund(db: D1Database, paymentId: string, byId: string, now = Date.now()) {

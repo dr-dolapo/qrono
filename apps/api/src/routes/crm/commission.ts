@@ -186,7 +186,7 @@ export const crmCommission = new Hono<CrmEnv>()
     return c.json({ ok: true });
   })
 
-  /** CRM024 (Head of Sales): a refund made in Flutterwave. Commission on it is taken back this month. */
+  /** CRM024 (Head of Sales): a refund made in Paystack (or, for older payments, Flutterwave). Commission on it is taken back this month. */
   .post("/payments/:id/refund", async (c) => {
     const s = me(c);
     if (s.role !== "head_of_sales") fail(403, "Only the Head of Sales records refunds.");
@@ -206,7 +206,7 @@ export const crmCommission = new Hono<CrmEnv>()
     const sc = scope(s);
     const { results } = await c.env.DB.prepare(`${LINE_SQL} WHERE cl.month = ? AND ${sc.sql} ORDER BY u.first_name, u.last_name, p.paid_at, cl.share`).bind(month, ...sc.params).all<LineRow>();
     const body = csv([
-      ["Month", "Person", "Share", "Church", "Paid on", "Plan", "Amount paid (NGN)", "Flutterwave fee (NGN)", "Net after fee and VAT (NGN)", "Basis", "Rate (%)", "Commission (NGN)", "Clawback", "Refunded on"],
+      ["Month", "Person", "Share", "Church", "Paid on", "Plan", "Amount paid (NGN)", "Payment fee (NGN)", "Net after fee and VAT (NGN)", "Basis", "Rate (%)", "Commission (NGN)", "Clawback", "Refunded on"],
       ...results.map((l) => [
         l.month,
         `${l.first_name} ${l.last_name}`.trim(),

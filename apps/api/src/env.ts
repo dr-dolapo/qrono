@@ -35,12 +35,12 @@ export interface Env {
   APNS_TEAM_ID?: string;
   /** Defaults to production (api.push.apple.com); "api.sandbox.push.apple.com" for development builds. */
   APNS_HOST?: string;
-  /** Flutterwave secret key (v3), for taking payments (PRD §11). Worker secret. Without it, paying is switched off. */
-  FLW_SECRET_KEY?: string;
-  /** The secret hash set in Flutterwave's webhook settings; Flutterwave sends it in the verif-hash header. Worker secret. */
-  FLW_WEBHOOK_HASH?: string;
-  /** Defaults to https://api.flutterwave.com/v3. */
-  FLW_BASE_URL?: string;
+  /** Paystack live secret key (sk_live_…), for taking payments (PRD §11). Worker secret. Without it, paying is switched off. */
+  PAYSTACK_SECRET_KEY?: string;
+  /** Paystack's webhook signing secret (whsec_…), for the Paystack-Signature header. Worker secret. */
+  PAYSTACK_WEBHOOK_SECRET?: string;
+  /** Defaults to https://api.paystack.co. */
+  PAYSTACK_BASE_URL?: string;
 }
 
 /** Variables set on the request context by middleware. */

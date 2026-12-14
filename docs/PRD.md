@@ -39,7 +39,7 @@ Qrono ships on these surfaces in the first version:
 | **Database** | Cloudflare D1 | The main data store (sections 10, 11.7 and 12.11). One database, so a payment in Qrono shows up in the CRM straight away. |
 | **Live events** | Cloudflare Durable Objects (WebSockets + alarms) | One live "room" per event: current task, auto-progression timers, broadcast delivery, 3-minute snooze re-alerts. Keeps every phone and the command centre in sync. |
 | **Background jobs** | Cloudflare Queues + Cron Triggers | Sending notifications without slowing down the app; daily trial-expiry checks; nightly CRM metric snapshots |
-| **Payments** | **Flutterwave** (v3 API) | Hosted checkout in naira (card, bank transfer, USSD), payment plans for card subscriptions that renew automatically, payment links for Enterprise invoices and for renewals by transfer or USSD, and webhooks that tell Qrono when a payment succeeds or fails. Every payment is checked with Flutterwave's verify-transaction endpoint before Qrono acts on it. |
+| **Payments** | **Paystack** (Qrono's own business on the Paystack login; moved from Flutterwave in December 2026) | Hosted checkout in naira (card, bank transfer, USSD, bank), plans for card subscriptions that renew automatically, payment links for Enterprise invoices and for renewals by transfer or USSD, and signed webhooks that tell Qrono when a payment succeeds or a card subscription stops. Every payment is checked with Paystack's verify-transaction endpoint before Qrono acts on it. |
 | **Email** | Cloudflare Email Service | Invites, review requests, guest links, approval emails, trial reminders, receipts, and CRM emails. *Currently in public beta, and needs the Workers paid plan.* |
 | **Push notifications** | Expo push notifications (`expo-notifications` in the app, the Expo Push API called from Workers) | One API for both Android and iPhone; Expo passes messages on to Apple and Google. Not a Cloudflare service; Cloudflare has no push offering. Also used for CRM follow-up reminders. |
 | **Logins** | Built in the Workers API (with an auth library) | Email and password, email verification, password reset and sessions. Cloudflare has no user-login service for customer apps. |
@@ -559,16 +559,16 @@ Prices are set in the database, not in code, so they can change without a releas
 
 ### 11.3 Paying, renewals and changes
 
-- Payment is through **Flutterwave** hosted checkout, on Flutterwave's v3 API (QR051). The Approver chooses how to pay:
-  - **Card, renewing automatically:** the team is put on a Flutterwave payment plan, which charges the card on each renewal date. Flutterwave payment plans only work with cards. Card details are held by Flutterwave, never by Qrono.
+- Payment is through **Paystack** hosted checkout (QR051). The Approver chooses how to pay:
+  - **Card, renewing automatically:** the team is put on a Paystack plan, which charges the card on each renewal date. Only cards can renew by themselves. Card details are held by Paystack, never by Qrono.
   - **Bank transfer, USSD or card, each time:** a payment link is emailed 7 days before each renewal.
-- Qrono never trusts the browser coming back from checkout, or a webhook, on its own: every payment is checked with Flutterwave's verify endpoint (status, amount and currency) before anything is given, and each Flutterwave transaction is only ever counted once.
+- Qrono never trusts the browser coming back from checkout, or a webhook, on its own: every payment is checked with Paystack's verify endpoint (status, amount and currency) before anything is given, and each transaction is only ever counted once.
 - **Renewing early** (pay-by-link): the new period carries on from the end of the current one.
 - **Failed renewal:** the team has a **3-day grace period** with full access (`past_due`). The Approvers get an email with a pay link (QR057): straight away for pay-by-link teams, or 6 hours after the renewal date for card teams (to give the card charge time to come through). After 3 days without payment the team becomes read-only. Paying late carries on from the missed renewal date.
 - **Upgrade** (Starter → Standard, or monthly → yearly): takes effect straight away. The new plan is paid in full now, and the value of the unused time on the old plan is added to the new period as extra time.
 - **Downgrade** (Standard → Starter, or yearly → monthly): takes effect at the next renewal, and can be undone until then. A card subscription is stopped straight away (so the old price isn't charged again), and the renewal is paid by emailed link.
 - **Cancel:** the team keeps access until the end of the paid period, then becomes read-only (QR054). A card subscription is stopped straight away. A cancellation can be undone until the period ends.
-- If Flutterwave stops a card subscription itself (for example after three failed charges), the team is switched to renewing by emailed link.
+- If Paystack stops a card subscription itself (for example after the card keeps failing), the team is switched to renewing by emailed link.
 - Every successful payment creates a **Payment** record and an emailed receipt. These records drive FSA revenue attribution (section 12.3).
 
 ### 11.4 User limits
@@ -585,7 +585,7 @@ At **/admin/billing**: current plan, renewal or trial end date, people used out 
 
 - Enterprise is not offered at self sign-up. The **Head of Sales** sets it up in the CRM: organisation name, contact, number of campuses (at least 20) and the campus names.
 - Qrono creates an **EnterpriseAccount**, one Qrono team per campus (each on the Enterprise plan with 20 users), and invites each campus's named contact as its Approver.
-- One yearly invoice for all campuses is sent as a Flutterwave payment link. Campuses get access once it is paid. Before then they are on a 7-day trial like any new team.
+- One yearly invoice for all campuses is sent as a Paystack payment link. Campuses get access once it is paid. Before then they are on a 7-day trial like any new team.
 - Campuses added mid-year are billed pro rata to the renewal date.
 - An Enterprise deal is credited to the FSA chosen by the Head of Sales, if any.
 - **Reminder trigger:** the first time any EnterpriseAccount becomes `active`, Qrono emails the product owner (dolapo@qrono.co.uk) a reminder to plan the Enterprise head-office overview (section 14). The recipient address is a setting (`PRODUCT_OWNER_EMAIL`), not hard-coded.
@@ -600,7 +600,7 @@ At **/admin/billing**: current plan, renewal or trial end date, people used out 
 | `name` | text | |
 | `user_limit` | int | 12 for trial, 4, 12, 20 (per campus) |
 | `monthly_price_kobo`, `annual_price_kobo` | int, nullable | Monthly is empty for Enterprise |
-| `flw_plan_id_monthly`, `flw_plan_id_annual` | text, nullable | The matching payment plans in Flutterwave |
+| `provider_plan_monthly`, `provider_plan_annual` | text, nullable | The matching Paystack plan codes |
 | `active` | boolean | |
 
 **Subscription**: one per team.
@@ -617,7 +617,7 @@ At **/admin/billing**: current plan, renewal or trial end date, people used out 
 | `current_period_start`, `current_period_end` | timestamp, nullable | |
 | `pending_plan_id`, `pending_billing_cycle` | nullable | A downgrade waiting for the next renewal |
 | `payment_method` | enum: `card_auto`, `pay_link`, nullable | Card on a payment plan, or a link emailed before each renewal |
-| `flw_customer_email`, `flw_subscription_id` | text, nullable | The payer's email on Flutterwave, used to match card renewals |
+| `payer_email`, `provider_subscription_id` | text, nullable | The payer's email, used to match card renewals |
 | `first_paid_at` | timestamp, nullable | Starts the 12-month attribution window (12.3) |
 
 **Payment**
@@ -629,8 +629,8 @@ At **/admin/billing**: current plan, renewal or trial end date, people used out 
 | `plan_id`, `billing_cycle` | | What was paid for |
 | `amount_kobo` | int | |
 | `currency` | text | `NGN` |
-| `tx_ref` | text, unique | Qrono's own reference, sent to Flutterwave at checkout |
-| `flw_transaction_id` | text, unique | Flutterwave's ID; stops a payment being counted twice |
+| `tx_ref` | text, unique | Qrono's own reference, sent to Paystack at checkout |
+| `provider_transaction_id` | text, unique | The provider's ID (`paystack:<id>`; older payments have Flutterwave's); stops a payment being counted twice |
 | `credited_to` | → SalesUser, nullable | The sales agent this payment counts for, if it fell inside their 12-month window (12.3) |
 | `status` | enum: `succeeded`, `failed`, `refunded` | |
 | `paid_at` | timestamp | |
@@ -647,11 +647,11 @@ At **/admin/billing**: current plan, renewal or trial end date, people used out 
 | `renews_at` | timestamp, nullable | |
 | `created_by` | → SalesUser | Head of Sales |
 
-**BillingCheckout**: a checkout started on the Billing page: `tx_ref` (Qrono's reference, sent to Flutterwave), team, plan, cycle, payment method, kind (`new`, `renewal`, `upgrade`), amount and status (`pending`, `paid`, `failed`).
+**BillingCheckout**: a checkout started on the Billing page: `tx_ref` (Qrono's reference, sent to Paystack), team, plan, cycle, payment method, kind (`new`, `renewal`, `upgrade`), amount and status (`pending`, `paid`, `failed`).
 
 **BillingNotice**: each billing email already sent (trial reminders, renewal and overdue notices), so none goes twice.
 
-**FlutterwaveEvent**: every webhook received (checked against the secret hash in the `verif-hash` header), kept for audit and so none is processed twice.
+**PaymentEvent** (`payment_events`): every webhook received (checked against Paystack's signature), kept for audit, with the provider and what Qrono did about it.
 | Field | Type | Notes |
 |---|---|---|
 | `id` | ID | |
@@ -719,7 +719,7 @@ The CRM is the tool Qrono's own sales team uses to find, convert and keep custom
 | Enterprise | Set per deal by the Head of Sales | | | |
 
 **Rules**
-- **Net amount:** what the church paid, less Flutterwave's fee, less VAT (7.5%, treated as included in the price).
+- **Net amount:** what the church paid, less the payment provider's fee, less VAT (7.5%, treated as included in the price).
 - **Counting months:** a monthly church's first payment in 2027 is its 1st month, even if it first paid in 2026. Each later monthly payment is the next month. Commission on monthly churches continues for as long as they pay, until 31 December 2027.
 - **Yearly plans:** the 30/10/15 split is paid on the first year only. A yearly renewal earns no commission.
 - **Switching plans:** the new plan's rates apply, with no fresh 1st month. Monthly → yearly: the yearly payment gets the yearly split. Yearly → monthly: monthly payments are paid at the 3rd-month rates.
@@ -835,7 +835,7 @@ Every dashboard can be filtered by date range, and lists can be exported to CSV 
 | CRM021 | Anyone in the sales team | see my commission statement for each month, payment by payment | I know what I've earned and why |
 | CRM022 | City Lead | see my agents' commission statements | I can answer their questions |
 | CRM023 | Head of Sales | see everyone's monthly commission, export it and mark each person's month as paid | payouts are easy and recorded |
-| CRM024 | Head of Sales | record a refund made in Flutterwave | the commission on it is taken back on the next statement |
+| CRM024 | Head of Sales | record a refund made in Paystack | the commission on it is taken back on the next statement |
 | CRM025 | Head of Sales | set commission percentages on an Enterprise deal | each deal is paid as agreed |
 
 ### 12.11 CRM data model
@@ -934,14 +934,14 @@ Every dashboard can be filtered by date range, and lists can be exported to CSV 
 | `share` | enum: `agent`, `city_lead`, `head_of_sales` | Someone who holds two shares on one payment gets two lines |
 | `kind` | enum: `earned`, `clawback` | A clawback is negative and falls in the month the refund was recorded |
 | `basis` | enum: `month_1`, `month_2`, `month_3_plus`, `annual`, `enterprise` | Which row of the table was used |
-| `net_kobo` | int | The payment's net amount (after the Flutterwave fee and VAT) |
+| `net_kobo` | int | The payment's net amount (after the payment fee and VAT) |
 | `rate_bp` | int | Percentage in basis points (85% = 8500) |
 | `amount_kobo` | int | |
 | `month` | text | Statement month, `YYYY-MM`, Lagos time |
 
 **CommissionPayout**: a person's month marked as paid by the Head of Sales (`month`, `sales_user_id`, `amount_kobo`, `marked_by`, `marked_at`).
 
-Payment also records `kind` (`new`, `renewal`, `upgrade`), `fee_kobo` (Flutterwave's fee), and `refunded_at` / `refunded_by`. EnterpriseAccount records the deal's three commission percentages.
+Payment also records `kind` (`new`, `renewal`, `upgrade`), `fee_kobo` (the payment provider's fee), and `refunded_at` / `refunded_by`. EnterpriseAccount records the deal's three commission percentages.
 
 **RetiredAgentCode**: codes that were replaced, so they're never issued again (12.2).
 
@@ -958,7 +958,7 @@ SalesUser (Head of Sales)
 
 ### 12.12 Build order
 
-1. **Pricing and billing:** *(Built 7 December 2026.)* plans, Flutterwave, trials, read-only, user limits, billing page, and the "How did you hear about us?" question with code entry. Lets Qrono charge whether or not the sales team is ready.
+1. **Pricing and billing:** *(Built 7 December 2026.)* plans, payments (Flutterwave, moved to Paystack on 11 December 2026), trials, read-only, user limits, billing page, and the "How did you hear about us?" question with code entry. Lets Qrono charge whether or not the sales team is ready.
 2. **CRM web, part 1:** sales accounts, agent codes, leads and activities, FSA-started trials, attribution, and the FSA dashboard. *Built 7 December 2026. The first Head of Sales (aniete@qrono.co.uk) is created by the database migration and sets a password with “Forgot password?”. Self sign-ups already appear in the CRM: in the agent's pipeline when they used a code, otherwise unassigned.*
 3. **CRM web, part 2:** claims, the unassigned pool, City Lead and Head of Sales dashboards, Enterprise set-up, nightly snapshots, CSV export. *Built 7 December 2026, with trial extensions (up to 7 days at a time, decided 7 Dec 2026), credit changes by the Head of Sales, and the first-Enterprise reminder going to dolapo@qrono.co.uk. Enterprise renewals (the second year's invoice) and adding campuses mid-year are still to do.*
 4. **Qrono Sales Android app**, with offline lead and activity logging. *Built 7 December 2026 (`apps/sales`). Handed out as an APK download link first (decided 7 Dec 2026), Google Play closed testing later. Push notifications for follow-ups (CRM006) are still to do.*
@@ -981,7 +981,7 @@ SalesUser (Head of Sales)
 11. ~~**Command centre screen**~~: *Resolved.* It is for people on stage and backstage, not the audience, though the audience may glimpse it (see 1.1).
 12. ~~**SMS provider**~~: *Resolved.* Not needed in v1. Invites are by email and shareable link; text invites (QR008) move to Later.
 13. ~~**Email in beta**~~: *Resolved.* Keep Cloudflare Email Service for launch, beta and all.
-14. **Defaults assumed, to confirm:** monthly and yearly cycles for Starter and Standard; no card for the trial and read-only after it; trial on Standard limits; guests not counted toward user limits; 3-day grace period after a failed renewal. *(Payment provider resolved: **Flutterwave**, v3 API.)*
+14. **Defaults assumed, to confirm:** monthly and yearly cycles for Starter and Standard; no card for the trial and read-only after it; trial on Standard limits; guests not counted toward user limits; 3-day grace period after a failed renewal. *(Payment provider resolved: **Paystack**, in its own business on the Paystack login; Flutterwave was used until 11 December 2026.)*
 15. ~~**Commission**~~: *Resolved (10 December 2026).* The structure for January to December 2027 is in 12.3, and the CRM works it out with monthly statements.
 16. ~~**City Lead coverage**~~: *Resolved.* A City Lead can cover several cities; a city has at most one City Lead. City Leads and the Head of Sales can also sell (12.1).
 17. ~~**Enterprise campus overview**~~: *Resolved for v1.* No head-office overview yet; it moves to Later, and Qrono sends a reminder when the first Enterprise account is activated (11.6).

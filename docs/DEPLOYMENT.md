@@ -82,36 +82,42 @@ Then, in GitHub: **Settings → Secrets and variables → Actions → Variables 
 
 Run the **Deploy** workflow again.
 
-## Turning on payments (Flutterwave)
+## Turning on payments (Paystack)
 
-Qrono takes payments through **Flutterwave** (PRD §11). Until the two secrets below are added, the
-Billing page shows plans and trials but says payments are being switched on. Everything is done in
-a browser.
+Qrono takes payments through **Paystack** (PRD §11), in its own **Qrono** business on your Paystack
+login (the business switcher at the top left of the dashboard keeps it apart from any other
+product). Until the secret key below is added, the Billing page shows plans and trials but says
+payments are being switched on. Everything is done in a browser.
 
-1. In the [Flutterwave dashboard](https://app.flutterwave.com), make sure you're in **Live** mode.
-2. **Settings → API Keys**: copy the **Secret Key**. Qrono uses Flutterwave's **v3** API, so if the
-   dashboard offers to switch you to v4 keys, stay on v3.
-3. **Settings → Webhooks**:
-   - **URL**: `https://app.qrono.co.uk/api/billing/flutterwave/webhook`
-   - **Secret hash**: make up a long random phrase (30+ characters, letters and numbers) and paste it
-     here. Keep a copy for step 4.
-   - Tick **Receive webhook for failed payments** and **Enable webhook retries**, then **Save**.
-4. In GitHub: **Settings → Secrets and variables → Actions → New repository secret**, add:
+1. In the [Paystack dashboard](https://dashboard.paystack.com), switch to the **Qrono** business and
+   make sure you're in **Live** mode (the business must be activated for live payments).
+2. **Settings → API Keys & Webhooks** (also shown as **Developers → API configuration**):
+   - Copy the **Live Secret Key** (`sk_live_…`).
+   - **Live Webhook URL**: `https://app.qrono.co.uk/api/billing/paystack/webhook`, then **Save**.
+   - **Webhook signing secret**: generate one for Live and copy it (`whsec_…`).
+3. In GitHub: **Settings → Secrets and variables → Actions → New repository secret**, add:
 
    | Name | Value |
    |---|---|
-   | `FLW_SECRET_KEY` | The Secret Key from step 2 |
-   | `FLW_WEBHOOK_HASH` | The secret hash from step 3 |
+   | `PAYSTACK_SECRET_KEY` | The live secret key from step 2 |
+   | `PAYSTACK_WEBHOOK_SECRET` | The live webhook signing secret from step 2 |
 
-5. Run the **Deploy** workflow again (or merge to `main`).
+4. Run the **Deploy** workflow again (or merge to `main`). It also removes the old Flutterwave keys
+   from the API; you can then delete `FLW_SECRET_KEY` and `FLW_WEBHOOK_HASH` from GitHub.
 
 To check it works, open **Billing** in Qrono as a team Admin: the "being switched on" note is gone
-and the plan buttons are active. Every webhook Flutterwave sends is kept in the `flutterwave_events`
-table, with what Qrono did about it.
+and the plan buttons are active. Every webhook Paystack sends is kept in the `payment_events`
+table (with `provider = 'paystack'`), with what Qrono did about it.
 
-Qrono creates its Flutterwave **payment plans** (Starter and Standard, monthly and yearly) itself the
-first time someone pays by card, so there's nothing to set up for those. Prices live in the `plans`
-table in the database.
+Webhooks are accepted when they carry a good `Paystack-Signature` (made with the signing secret) or
+the older `X-Paystack-Signature` (made with the secret key), which Paystack still sends while
+accounts move over. Every payment is checked with Paystack's verify endpoint before anything is
+given, whatever the webhook says.
+
+Qrono creates its Paystack **plans** (Starter and Standard, monthly and yearly) itself the first
+time someone pays by card, so there's nothing to set up for those. Prices live in the `plans` table
+in the database. Card renewals arrive as `charge.success` webhooks with Paystack's own reference;
+Qrono matches them to the team by the payer's email and the amount.
 
 ## The sales CRM (crm.qrono.co.uk)
 

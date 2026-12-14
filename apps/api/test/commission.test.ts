@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { basisFor, netOf, recordCommission, whoEarns } from "../src/crm/commission";
 import { Browser, createTestEnv, tokenFromEmail } from "./helpers/client";
-import { fakeFlutterwave } from "./helpers/flutterwave";
+import { PAYSTACK_SECRET, fakePaystack } from "./helpers/paystack";
 
 let t: ReturnType<typeof createTestEnv>;
 let boss: Browser;
@@ -46,7 +46,7 @@ let seq = 0;
 async function pay(teamId: string, at: string, o: { cycle?: "monthly" | "annual"; kind?: "new" | "renewal" | "upgrade"; kobo?: number; fee?: number } = {}) {
   const id = `pay_${++seq}`;
   t.sqlite
-    .prepare("INSERT INTO payments (id, team_id, plan_id, billing_cycle, amount_kobo, fee_kobo, kind, flw_transaction_id, paid_at) VALUES (?, ?, 'standard', ?, ?, ?, ?, ?, ?)")
+    .prepare("INSERT INTO payments (id, team_id, plan_id, billing_cycle, amount_kobo, fee_kobo, kind, provider_transaction_id, paid_at) VALUES (?, ?, 'standard', ?, ?, ?, ?, ?, ?)")
     .run(id, teamId, o.cycle ?? "monthly", o.kobo ?? 1_000_000, o.fee ?? 0, o.kind ?? "renewal", `tx_${seq}`, at);
   await recordCommission(t.env.DB, id);
   return id;
@@ -70,7 +70,7 @@ beforeEach(async () => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("the rules", () => {
-  it("works commission out on the amount after Flutterwave's fee and VAT", () => {
+  it("works commission out on the amount after the payment fee and VAT", () => {
     expect(netOf(1_000_000, 0)).toBe(930_233);
     expect(netOf(1_000_000, 14_000)).toBe(917_209);
     expect(netOf(100, 500)).toBe(0);
@@ -154,15 +154,14 @@ describe("commission on payments", () => {
     ]);
   });
 
-  it("works it out end to end from a Flutterwave payment, fee included", async () => {
-    t.env.FLW_SECRET_KEY = "FLWSECK_TEST-123";
-    t.env.FLW_WEBHOOK_HASH = "test-webhook-hash-1234567890";
-    const fw = fakeFlutterwave();
+  it("works it out end to end from a Paystack payment, fee included", async () => {
+    t.env.PAYSTACK_SECRET_KEY = PAYSTACK_SECRET;
+    const fw = fakePaystack();
     const { teamId, owner } = await signup("pastor@grace.ng", "Grace Chapel", fsa.code);
     const res = await owner.post(`/api/teams/${teamId}/billing/checkout`, { plan: "standard", cycle: "monthly", method: "pay_link" });
     expect(res.json).toMatchObject({ txRef: expect.any(String) });
-    const transactionId = fw.pay(res.json.txRef, 10_000, { at: Date.parse("2027-01-03T09:00:00.000Z"), fee: 140, email: "pastor@grace.ng" });
-    expect((await owner.post(`/api/teams/${teamId}/billing/confirm`, { txRef: res.json.txRef, transactionId })).status).toBe(200);
+    fw.pay(res.json.txRef, 10_000, { at: Date.parse("2027-01-03T09:00:00.000Z"), fee: 140, email: "pastor@grace.ng" });
+    expect((await owner.post(`/api/teams/${teamId}/billing/confirm`, { txRef: res.json.txRef })).status).toBe(200);
     expect(t.sqlite.prepare("SELECT kind, fee_kobo FROM payments WHERE team_id = ?").get(teamId)).toEqual({ kind: "new", fee_kobo: 14_000 });
     expect(lines().find((l) => l.share === "agent")).toMatchObject({ sales_user_id: fsa.id, basis: "month_1", amount_kobo: 779_628 });
   });
@@ -251,7 +250,7 @@ describe("statements (CRM021–CRM024)", () => {
     expect(res.json.account.commission).toEqual({ agentPct: 7.5, cityLeadPct: 2.5, headPct: 5 });
 
     t.sqlite
-      .prepare("INSERT INTO payments (id, enterprise_account_id, plan_id, billing_cycle, amount_kobo, kind, flw_transaction_id, paid_at) VALUES ('pay_ent', 'ent_1', 'enterprise', 'annual', 215000000, 'new', 'tx_ent', '2027-03-01T10:00:00.000Z')")
+      .prepare("INSERT INTO payments (id, enterprise_account_id, plan_id, billing_cycle, amount_kobo, kind, provider_transaction_id, paid_at) VALUES ('pay_ent', 'ent_1', 'enterprise', 'annual', 215000000, 'new', 'tx_ent', '2027-03-01T10:00:00.000Z')")
       .run();
     await recordCommission(t.env.DB, "pay_ent");
     expect(lines("pay_ent").map((l) => [l.sales_user_id, l.share, l.basis, l.rate_bp, l.amount_kobo])).toEqual([

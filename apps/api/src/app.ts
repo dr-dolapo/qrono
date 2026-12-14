@@ -53,8 +53,8 @@ app.get("/teams/:teamId/logo", async (c) => {
   });
 });
 
-// Flutterwave calls this from its own servers, so it sits before the same-origin check;
-// the secret hash in its header protects it instead.
+// Paystack calls this from its own servers, so it sits before the same-origin check;
+// its signature header protects it instead.
 app.route("/billing", billingWebhooks);
 
 app.use(sameOriginOnly);
