@@ -4,7 +4,7 @@ import { ApiError, api, type EventDetail } from "../../api";
 import { Countdown } from "../../components/Countdown";
 import { Icon } from "../../components/Icon";
 import { formatTime } from "../../time";
-import { formatStartsIn, liveView, type LiveState } from "../../useLiveEvent";
+import { formatStartsIn, liveView, timerTone, type LiveState } from "../../useLiveEvent";
 
 /** How long a run of +1 / +5 / +10 taps waits after the latest tap before it goes out. */
 export const APPLY_AFTER_MS = 5_000;
@@ -186,8 +186,10 @@ export function LiveConsole({
     : null;
   const next = live ? (view?.next ?? null) : (state ? (state.tasks.find((t) => t.status === "upcoming") ?? null) : firstFromAgenda);
   const remaining = view?.remainingMs ?? null;
-  const overrun = remaining !== null && remaining < 0;
-  const soon = remaining !== null && !overrun && remaining < detail.team.liveWarningMinutes * 60_000;
+  // The agenda's row for this item changes colour with it (EventEditor uses the same timerTone).
+  const tone = timerTone(remaining, detail.team.liveWarningMinutes);
+  const overrun = tone === "over";
+  const soon = tone === "soon";
   const startsIn = Date.parse(startAt) - now;
   const showUndo = live && undoUntil > now;
 

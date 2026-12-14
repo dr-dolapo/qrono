@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { formatLongDate, formatTime } from "../../time";
+import { formatTime } from "../../time";
 
 /**
  * The moment a program is approved: a rubber stamp lands on the page with a small thud (and a
@@ -42,12 +42,17 @@ export function ApprovalStamp({ name, at, timeZone, onDone }: { name: string; at
   );
 }
 
-/** The stamp, small, beside the status once a program has been approved. */
-export function ApprovedMark({ name, at, timeZone }: { name: string; at: string; timeZone: string }) {
-  return (
-    <span className="stamp stamp-small" title={`Approved by ${name}, ${formatLongDate(at, timeZone)} at ${formatTime(at, timeZone)}`}>
-      <span className="stamp-word">Approved</span>
-      <span className="stamp-by">{name}</span>
-    </span>
-  );
+/**
+ * Records that this browser has shown the stamp for an event. Returns true the first time
+ * (show it), false after (don't). Without storage, it's not shown rather than shown every time.
+ */
+export function markStampSeen(eventId: string): boolean {
+  const key = `qrono:stamp-seen:${eventId}`;
+  try {
+    if (window.localStorage.getItem(key)) return false;
+    window.localStorage.setItem(key, "1");
+    return true;
+  } catch {
+    return false;
+  }
 }
