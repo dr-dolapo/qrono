@@ -969,7 +969,7 @@ SalesUser (Head of Sales)
 
 ## 13. Internal Console (Qrono staff)
 
-*Planned 14 December 2026. Not built yet.*
+*Planned 14 December 2026. Phase 0 (sign-in, two-step codes, Cloudflare Access, the audit log) is built; the screens come next.*
 
 The Console is Qrono's back office: the place where Qrono's own staff find a customer, see where their account stands, and fix things for them. It runs at **console.qrono.co.uk**, separate from the customer app and from the sales CRM.
 
@@ -1083,7 +1083,7 @@ At launch only the Owner account exists (the product owner, dolapo@qrono.co.uk).
 
 ### 13.8 Build order
 
-0. **Foundations:** StaffUser with the Owner account, two-step sign-in, sessions, Cloudflare Access on console.qrono.co.uk, the staff audit log, and the empty Console app deploying from GitHub Actions.
+0. **Foundations:** StaffUser with the Owner account, two-step sign-in, sessions, Cloudflare Access on console.qrono.co.uk, the staff audit log, and the empty Console app deploying from GitHub Actions. *Built 14 December 2026 (`apps/console`, `/api/console`). The Console stays shut until Cloudflare Access is set up (docs/DEPLOYMENT.md).*
 1. **Seeing:** search, the Team and User pages, Payments, and Operations (read only).
 2. **Safe actions:** resend emails, revoke sign-ins, re-check a payment, extend a trial or period, give a free plan, end a stuck event. Each asks for a reason and is recorded.
 3. **Deeper access:** view as customer, support access (13.4), the Numbers page, and NDPA data export and deletion requests.
