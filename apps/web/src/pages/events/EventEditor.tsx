@@ -10,8 +10,8 @@ import { Logo } from "../../components/Logo";
 import { formatLongDate, formatWhenWithZone } from "../../time";
 import { LiveProgress, liveMeta } from "./LiveProgress";
 import { openLiveScreenWindow } from "../../liveScreenWindow";
-import { useLiveEvent, type LiveState } from "../../useLiveEvent";
-import { ApprovalStamp, ApprovedMark } from "./ApprovalStamp";
+import { liveSchedule, liveView, timerTone, useLiveEvent, type LiveState } from "../../useLiveEvent";
+import { ApprovalStamp, markStampSeen } from "./ApprovalStamp";
 import { WrapCard, wrapSummary } from "./WrapCard";
 import { AgendaSection } from "./AgendaSection";
 import { GuestKey, guestNames } from "../../components/Who";
@@ -94,8 +94,16 @@ export function EventEditor() {
     return () => window.clearTimeout(timer);
   }, [wrap?.phase]);
 
-  // The approval stamp lands when you approve it here.
+  // The approval stamp lands when you approve it here, or the first time you open it after
+  // someone else approved it. It isn't kept on the page after that: the status says it.
   const [stamping, setStamping] = useState<{ name: string; at: string } | null>(null);
+  const firstApproval = detail?.approvers.filter((a) => a.approvedAt).sort((a, b) => a.approvedAt!.localeCompare(b.approvedAt!))[0];
+  useEffect(() => {
+    if (detail?.event.status !== "approved" || !firstApproval?.approvedAt) return;
+    if (!markStampSeen(detail.event.id)) return;
+    setStamping({ name: firstApproval.name, at: firstApproval.approvedAt });
+    // Once per event, when it first shows as approved.
+  }, [detail?.event.id, detail?.event.status, firstApproval?.approvedAt]);
 
   const mutate: Mutate = useCallback(
     async (path, method, body) => {
@@ -139,11 +147,19 @@ export function EventEditor() {
   const isLive = status === "live" && permissions.canManage;
   // Item statuses as they happen (done items are crossed out on the agenda).
   const liveStatus = new Map((live.state?.tasks ?? []).map((t) => [t.id, t.status]));
+  // Once it's live the plan's times are history: each item's time comes from what's actually
+  // happening, and the item on now changes colour with the timer.
+  const liveNow = status === "live" && live.state && live.state.event.status === "live" ? live.state : null;
+  const schedule = liveNow ? liveSchedule(liveNow, now) : null;
+  const tone = liveNow ? timerTone(liveView(liveNow, now).remainingMs, detail.team.liveWarningMinutes) : null;
 
   const rail = chatInRail ? (
     <EventChat eventId={event.id} timeZone={event.timezone} version={broadcastSignal.version} />
   ) : (
-    <StatusRail detail={detail} mutate={mutate} onApproved={(name, at) => setStamping({ name, at })} />
+    <StatusRail detail={detail} mutate={mutate} onApproved={(name, at) => {
+          markStampSeen(event.id);
+          setStamping({ name, at });
+        }} />
   );
   // Once approved, the name, description and start time are locked (everyone has been told them);
   // only a delay, from the live controls, can move the start.
@@ -170,7 +186,6 @@ export function EventEditor() {
         </div>
       </header>
     ) : undefined;
-  const approvedBy = detail.approvers.filter((a) => a.approvedAt).sort((a, b) => a.approvedAt!.localeCompare(b.approvedAt!))[0];
 
   return (
     <AppShell rail={rail} railLined liveBar={liveBar}>
@@ -238,9 +253,6 @@ export function EventEditor() {
             <span>
               {formatLongDate(event.startAt, tz)} · {formatWhenWithZone(event.startAt, event.endAt, tz, detail.tasks.length > 0)}
             </span>
-            {approvedBy && event.status !== "draft" && event.status !== "review" && !stamping && (
-              <ApprovedMark name={approvedBy.name} at={approvedBy.approvedAt!} timeZone={tz} />
-            )}
             {detailsEditable && (
               <button type="button" className="edit-link" onClick={() => setEditingDetails(true)}>
                 <Icon name="pencil" size={13} /> Edit details
@@ -280,6 +292,9 @@ export function EventEditor() {
           others={draftTogether ? others : []}
           onEditing={draftTogether ? live.sendEditing : undefined}
           liveStatus={liveStatus}
+          liveTimes={schedule?.times}
+          liveEndsAt={schedule?.endsAt ?? undefined}
+          liveTone={tone}
           live={isLive}
           renderEnds={running ? (text) => <HoldToEnd endsText={text} eventId={event.id} onEnded={(s) => (live.setState(s), load())} /> : undefined}
         />

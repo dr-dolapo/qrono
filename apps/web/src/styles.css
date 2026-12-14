@@ -1651,7 +1651,12 @@ a.pd-row-main:hover strong { text-decoration: underline; }
 .agenda-card.task-done .agenda-card-main, .agenda-card.task-skipped .agenda-card-main, .agenda-card.task-done .agenda-time, .agenda-card.task-skipped .agenda-time {
   text-decoration: line-through; text-decoration-thickness: 1.5px; color: var(--ink-3);
 }
-.agenda-card.task-in_progress { box-shadow: inset 3px 0 0 #22c55e; background: rgba(34, 197, 94, 0.07); }
+.agenda-card.task-in_progress { box-shadow: inset 3px 0 0 #22c55e; background: rgba(34, 197, 94, 0.07); transition: box-shadow 0.4s ease, background-color 0.4s ease; }
+/* In step with the timer's plate: amber inside the warning time, red once over. */
+.agenda-card.task-in_progress.is-soon { box-shadow: inset 3px 0 0 #f59e0b; background: rgba(245, 158, 11, 0.1); }
+.agenda-card.task-in_progress.is-over { box-shadow: inset 3px 0 0 #ef4444; background: rgba(239, 68, 68, 0.1); }
+/* Two 30px arrows and the gap between them, kept on every row so the columns line up. */
+.agenda-card-actions.is-reserved { min-width: calc(60px + 0.15rem); justify-content: flex-end; }
 
 /* After approval: hover between two items to put one in between. */
 .agenda-gap { position: relative; height: 0; list-style: none; z-index: 2; }
@@ -1710,13 +1715,8 @@ a.pd-row-main:hover strong { text-decoration: underline; }
   18%, 78% { opacity: 1; transform: rotate(-10deg) scale(1); }
   100% { opacity: 0; transform: rotate(-10deg) scale(0.4) translateY(-60vh); }
 }
-.stamp-small { flex-direction: row; gap: 6px; padding: 2px 8px; border-width: 1.5px; border-radius: 6px; font-size: 11px; transform: rotate(-3deg); animation: stamp-settle 400ms ease-out both; }
-.stamp-small .stamp-word { letter-spacing: 0.06em; text-transform: uppercase; }
-.stamp-small .stamp-by { font-weight: 500; color: #b79bd6; }
-@keyframes stamp-settle { from { opacity: 0; transform: rotate(-3deg) scale(1.4); } }
 @media (prefers-reduced-motion: reduce) {
   .stamp-big { animation: stamp-fade 2200ms ease both; transform: rotate(-10deg); }
-  .stamp-small { animation: none; }
 }
 @keyframes stamp-fade { 0%, 100% { opacity: 0; } 10%, 85% { opacity: 1; } }
 

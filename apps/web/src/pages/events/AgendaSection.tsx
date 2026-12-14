@@ -96,6 +96,9 @@ export function AgendaSection({
   onEditing,
   liveStatus,
   live = false,
+  liveTimes,
+  liveEndsAt,
+  liveTone,
   renderEnds,
 }: {
   detail: EventDetail;
@@ -110,6 +113,12 @@ export function AgendaSection({
   liveStatus?: Map<string, string>;
   /** Running the event: quieter (no hints), and "Ends …" becomes the hold-to-end button. */
   live?: boolean;
+  /** While live: when each item started, or is now expected to (replaces the planned times). */
+  liveTimes?: Map<string, { startAt: string; endAt: string }>;
+  /** While live: when the event is now expected to end. */
+  liveEndsAt?: string;
+  /** The timer's colour, so the item on now turns amber or red with it. */
+  liveTone?: "soon" | "over" | null;
   renderEnds?: (text: string) => ReactNode;
 }) {
   const { participants, permissions, event, schedule } = detail;
@@ -121,8 +130,11 @@ export function AgendaSection({
     let ordered = pendingOrder ? retime(pendingOrder.map((id) => detail.tasks.find((t) => t.id === id)).filter((t): t is Task => !!t), detail.tasks) : detail.tasks;
     if (savingEdits.size) ordered = withEdits(ordered, savingEdits);
     // The live room knows first when an item starts or finishes.
-    return liveStatus?.size ? ordered.map((t) => ({ ...t, status: (liveStatus.get(t.id) as Task["status"] | undefined) ?? t.status })) : ordered;
-  }, [pendingOrder, detail.tasks, liveStatus, savingEdits]);
+    if (liveStatus?.size) ordered = ordered.map((t) => ({ ...t, status: (liveStatus.get(t.id) as Task["status"] | undefined) ?? t.status }));
+    // While live, times come from what's actually happening, not the plan.
+    if (liveTimes?.size) ordered = ordered.map((t) => ({ ...t, ...(liveTimes.get(t.id) ?? {}) }));
+    return ordered;
+  }, [pendingOrder, detail.tasks, liveStatus, liveTimes, savingEdits]);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, {
@@ -209,7 +221,7 @@ export function AgendaSection({
 
   const published = event.status === "approved" || event.status === "live";
   // While an edit is saving, the end moves with it.
-  const endsAt = savingEdits.size && tasks.length ? tasks.at(-1)!.endAt : schedule.endsAt;
+  const endsAt = liveEndsAt ?? (savingEdits.size && tasks.length ? tasks.at(-1)!.endAt : schedule.endsAt);
   const createPerson = async (name: string, email: string | null): Promise<PickerPerson> => {
     const { person } = await api<{ person: Person }>(`/teams/${event.teamId}/people`, { method: "POST", body: email ? { name, email } : { name } });
     reloadPeople();
@@ -453,7 +465,7 @@ export function AgendaSection({
                     id={task.id}
                     label={task.title}
                     movable={movable(task, index)}
-                    className={clsx("agenda-card", `task-${task.status}`)}
+                    className={clsx("agenda-card", `task-${task.status}`, task.status === "in_progress" && liveTone && `is-${liveTone}`)}
                   >
                     {(grip) => (
                       <>
@@ -479,7 +491,8 @@ export function AgendaSection({
                               <CardCells task={task} who={task.assigneeIds.map(whoOf)} tag={STATUS_TAG[task.status]} editor={editorOf(task.id)} />
                             </div>
                           )}
-                          <div className="agenda-card-actions">
+                          {/* Keeps the columns lined up on rows that can't move (done, on now). */}
+                          <div className={clsx("agenda-card-actions", permissions.canEdit && "is-reserved")}>
                             {editable(task) && (
                               <>
                                 <button
@@ -517,7 +530,7 @@ export function AgendaSection({
                     <div className="agenda-card-main">
                       <CardCells task={task} who={who} />
                     </div>
-                    <div className="agenda-card-actions">
+                    <div className={clsx("agenda-card-actions", permissions.canEdit && "is-reserved")}>
                       <span className="agenda-saving">Saving…</span>
                     </div>
                   </div>

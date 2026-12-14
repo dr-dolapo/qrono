@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import type { LiveState } from "../../useLiveEvent";
+import { liveSchedule, type LiveState } from "../../useLiveEvent";
 import { formatTime } from "../../time";
 
 /**
@@ -66,7 +66,7 @@ export function LiveProgress({ state, now, timeZone, wrap = false }: { state: Li
           <span className="visually-hidden">{wrap ? "Ended " : "Ends "}</span>
           {formatTime(endedAt ?? new Date(expectedEnd).toISOString(), timeZone)}
         </span>
-        <span className="lp-sub">{wrap ? "ended" : minutesLate > 0 ? `${minutesLate} min later than planned` : "ends around"}</span>
+        <span className="lp-sub">{wrap ? "ended" : minutesLate > 0 ? `${minutesLate} min later than planned` : minutesLate < 0 ? `${-minutesLate} min earlier than planned` : "ends around"}</span>
       </li>
     </ol>
   );
@@ -84,17 +84,10 @@ export function liveMeta(state: LiveState, now: number): string {
   return parts.join(" · ");
 }
 
-/** When the event should end now: the later of the planned end and what's left of the program from here. */
+/** When the event should end now, from what's actually happening (earlier or later than planned). */
 function expectedEndMs(state: LiveState, now: number): number {
-  let left = 0;
-  for (const t of state.tasks) {
-    if (t.id === state.currentTaskId && t.actualStartAt) {
-      left += Math.max(0, Date.parse(t.actualStartAt) + t.durationMinutes * 60_000 - now);
-    } else if (t.status === "upcoming") {
-      left += t.durationMinutes * 60_000;
-    }
-  }
-  return Math.max(Date.parse(state.event.endAt), now + left);
+  const { endsAt } = liveSchedule(state, now);
+  return endsAt ? Date.parse(endsAt) : Date.parse(state.event.endAt);
 }
 
 function Tick({ size }: { size: number }) {
