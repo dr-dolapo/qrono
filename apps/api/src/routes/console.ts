@@ -17,6 +17,7 @@ import {
   type StaffRow,
 } from "../console/session";
 import { consoleSecurity, twoStepOn } from "../console/security";
+import { consoleData } from "./consoleData";
 import { matchTotp, newRecoveryCodes, newTotpSecret, normaliseRecoveryCode, otpauthUri } from "../console/totp";
 import type { AppEnv } from "../env";
 import { fail } from "../errors";
@@ -278,4 +279,6 @@ export const consoleApi = new Hono<ConsoleEnv>()
       })),
       next: results.length > limit ? page.at(-1)!.created_at : null,
     });
-  });
+  })
+  // Search, Team, User, Payments, Operations and Staff (PRD §13.5).
+  .route("/", consoleData);

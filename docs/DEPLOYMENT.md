@@ -137,6 +137,15 @@ whichever comes first. The Console's Home shows this to Owners, and from then th
 **Forgot password, or first time here?**, use the emailed link to choose a password (at least 12
 characters), then sign in.
 
+**Adding staff:** an Owner opens **Staff → Add staff**, enters their name, @qrono.co.uk email and
+roles. They get an email with a link to choose a password (it works for 7 days). Roles decide which
+pages they see: **Support** (teams, people, resending emails), **Billing** (payments, trials, free
+plans), **Ops** (stuck events, background jobs), **Owner** (everything, plus Staff and the audit log).
+Removing someone signs them out at once.
+
+**Background jobs** record each run (when, and whether it worked) in the `job_runs` table, shown on
+**Operations**. The list fills in after the first 5-minute run following a deploy.
+
 ### Turning two-step sign-in back on
 
 In GitHub, **Settings → Secrets and variables → Actions → Variables**, add `CONSOLE_TWO_STEP` =
