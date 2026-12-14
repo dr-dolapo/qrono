@@ -1,6 +1,6 @@
 # Qrono — Product Requirements Document
 
-*Cleaned-up version of the original Qrono PRD spreadsheet, updated with the decisions made since: platforms, tech stack, permissions matrix, QR031–QR058, broadcast rules, data model, single-stage v1, React Native for mobile, and (December 2026) **pricing and billing** (section 11) and the **field sales CRM** (section 12). Open questions are tracked in section 13, and post-v1 items in section 14.*
+*Cleaned-up version of the original Qrono PRD spreadsheet, updated with the decisions made since: platforms, tech stack, permissions matrix, QR031–QR058, broadcast rules, data model, single-stage v1, React Native for mobile, and (December 2026) **pricing and billing** (section 11) and the **field sales CRM** (section 12), and the **internal Console** for Qrono staff (section 13, planned 14 December 2026). Open questions are tracked in section 14, and post-v1 items in section 15.*
 
 ---
 
@@ -21,6 +21,7 @@ Qrono ships on these surfaces in the first version:
 | **Mobile web (guest view)** | The web app in a phone browser, opened from a link | Unregistered participants, e.g. guest speakers | Guests don't have to download the app. They're told about the event by **email**, and the link opens their program and tasks in the phone browser, where they can acknowledge or decline. Each link is personal and expires after the event. No live broadcasts. |
 | **CRM web** | React + Vite, at **crm.qrono.co.uk**. Mobile-first, works on phones and laptops. | Field Sales Agents, City Leads, Head of Sales (Qrono's own sales team) | The field sales CRM (section 12): leads, visits, follow-ups, starting trials, claims, dashboards and sales-team management. |
 | **CRM Android app ("Qrono Sales")** | React Native (Expo), Android only. Installed from a download link for now; later through the existing Google Play Console to the sales team only (closed testing track) | Field Sales Agents | The same CRM as the web, built for agents in the field. Logging leads, visits and notes works offline and syncs when back online. |
+| **Console** *(planned)* | React + Vite, at **console.qrono.co.uk**. Desktop browser. | Qrono's own staff (the product owner at launch) | The internal back office (section 13): find any team, user, event or payment, see a team's account at a glance, and take support, billing and operations actions, every one recorded. |
 
 **Why:** during a live event most people have their phones on them, so the participant experience has to be native on mobile. The command centre needs a big screen and a stable setup, and running it in a browser avoids building separate desktop apps. Most Field Sales Agents work from Android phones, often with patchy signal, so they get a dedicated offline-capable app as well as the mobile web.
 
@@ -33,7 +34,7 @@ Qrono ships on these surfaces in the first version:
 | Layer | Choice | Used for |
 |---|---|---|
 | **Mobile apps** | **React Native + Expo** (TypeScript, iOS and Android) | The participant app on the App Store and Play Store, and the separate Android CRM app ("Qrono Sales"). Built in the cloud with EAS Build, so iOS builds don't need a Mac. Small JavaScript fixes can go out the same day with EAS Update, without waiting for store review. |
-| **Web frontend** | **React + Vite** | Two web apps in the same repo: (1) the Qrono app: command centre, Admin screens (events, team, sign-up, billing) and the guest mobile web view; (2) the CRM at crm.qrono.co.uk. |
+| **Web frontend** | **React + Vite** | Web apps in the same repo: (1) the Qrono app: command centre, Admin screens (events, team, sign-up, billing) and the guest mobile web view; (2) the CRM at crm.qrono.co.uk; (3) the internal Console at console.qrono.co.uk (planned, section 13). |
 | **Web hosting** | Cloudflare Workers (static assets) | Serves both React apps |
 | **API** | Cloudflare Workers (TypeScript) | One API for the mobile apps, the web app and the CRM. Qrono customers and sales staff use separate logins and separate permissions. |
 | **Database** | Cloudflare D1 | The main data store (sections 10, 11.7 and 12.11). One database, so a payment in Qrono shows up in the CRM straight away. |
@@ -170,7 +171,7 @@ Draft → Review → Approved → Live → Past
 
 ## 8. Event formats
 
-**v1 supports single-stage events only.** Multi-stage events (mixed and parallel, below) are moved to Later (section 14).
+**v1 supports single-stage events only.** Multi-stage events (mixed and parallel, below) are moved to Later (section 15).
 
 **Single-stage:** one stage (e.g. Radisson Blu, Adire Hall) with a linear agenda.
 > Opening (5m) → Introductions (15m) → Presentation (7m) → Keynote (35m) → Q&A (10m) → Award (7m) → Close (3m)
@@ -588,7 +589,7 @@ At **/admin/billing**: current plan, renewal or trial end date, people used out 
 - One yearly invoice for all campuses is sent as a Paystack payment link. Campuses get access once it is paid. Before then they are on a 7-day trial like any new team.
 - Campuses added mid-year are billed pro rata to the renewal date.
 - An Enterprise deal is credited to the FSA chosen by the Head of Sales, if any.
-- **Reminder trigger:** the first time any EnterpriseAccount becomes `active`, Qrono emails the product owner (dolapo@qrono.co.uk) a reminder to plan the Enterprise head-office overview (section 14). The recipient address is a setting (`PRODUCT_OWNER_EMAIL`), not hard-coded.
+- **Reminder trigger:** the first time any EnterpriseAccount becomes `active`, Qrono emails the product owner (dolapo@qrono.co.uk) a reminder to plan the Enterprise head-office overview (section 15). The recipient address is a setting (`PRODUCT_OWNER_EMAIL`), not hard-coded.
 
 ### 11.7 Billing data model
 
@@ -966,7 +967,130 @@ SalesUser (Head of Sales)
 
 ---
 
-## 13. Open questions & gaps
+## 13. Internal Console (Qrono staff)
+
+*Planned 14 December 2026. Not built yet.*
+
+The Console is Qrono's back office: the place where Qrono's own staff find a customer, see where their account stands, and fix things for them. It runs at **console.qrono.co.uk**, separate from the customer app and from the sales CRM.
+
+### 13.1 Decisions
+
+- **A separate app** at console.qrono.co.uk, not part of the CRM. The CRM is for the sales team, and sales staff never see inside a church's team (12.9). The Console reaches much further, so it gets its own logins and a stricter door.
+- **Built in-house** on the existing stack: a React + Vite app, routes under `/api/console` on the same API Worker, and the same D1 database. Off-the-shelf admin tools were ruled out: D1 can't be connected to directly, they're paid per seat, and customer data would leave Cloudflare.
+- **The product owner is the only user at launch.** Staff roles are built in from the start, so adding a person later means creating their account, not building anything.
+- **Customer content is closed by default.** Staff see account data (plan, members, usage, payments, what was sent). Agendas, chat, comments and broadcasts can only be seen with time-limited support access (13.4).
+
+### 13.2 Staff and roles
+
+Staff have **Console accounts** (StaffUser), separate from customer accounts and from CRM accounts. A person can hold several roles.
+
+| Role | Can |
+|---|---|
+| **Owner** | Everything below, plus creating and removing staff accounts and changing their roles |
+| **Support** | Search and view teams and users; resend emails (verification, invites, set-password links); revoke a user's sign-ins; open support access (13.4) |
+| **Billing** | Everything Support can view, plus payments and webhooks; re-check a payment with Paystack; extend a trial or a paid period; give a free plan for a set time; record a refund |
+| **Ops** | Webhook, job, email and push health; end a live event that's stuck; re-run a background job |
+
+At launch only the Owner account exists (the product owner, dolapo@qrono.co.uk).
+
+### 13.3 Security
+
+- **A door before the door.** Cloudflare Access (Zero Trust, free for up to 50 people) sits in front of console.qrono.co.uk, so only listed staff emails ever reach the login page.
+- **Two-step sign-in is required:** email and password, then a code from an authenticator app (TOTP). Recovery codes are shown once when it's set up.
+- **Short sessions:** sign-ins last 12 hours, and end after 30 minutes without use. Removing a staff account ends its sessions straight away.
+- **Every action is recorded** in a staff audit log that can't be edited or deleted from the Console: who, what, on which team or user, the reason they typed, before and after, and when. Viewing a team or user is recorded too.
+- **Actions use Qrono's own code paths**, the same functions a customer's click runs (for example, applying a payment or extending a trial), never hand edits to the database. Every action asks for a reason.
+- **"View as customer" is read-only.** It shows what a team's Approver would see, with a banner, nothing can be changed, and it's recorded. Staff never sign in as a customer.
+- The Console's API routes check the staff session and role on every call; nothing is trusted from the browser.
+
+### 13.4 Support access to customer content
+
+- Seeing inside a team (event agendas, chat, task comments, broadcasts) needs **support access**: the staff member chooses the team, types a reason (for example a support request) and picks how long, **up to 24 hours**.
+- It's recorded in the audit log, and the team's **Approvers get an Inbox note** saying Qrono support looked at their team, when and why (see 14, open question 18).
+- Access ends by itself when the time is up, and can be ended early.
+- Payment card details are never visible: Paystack holds them, not Qrono.
+- This follows the **Nigeria Data Protection Act (NDPA)**: access to personal data is limited to what the task needs, has a purpose, and leaves a record.
+
+### 13.5 Screens
+
+| Screen | Shows | Actions |
+|---|---|---|
+| **Search** | One box for a team name, a person's email or name, an event, a Paystack reference or a payment ID; recent searches | |
+| **Team** | Name, type, city, sign-up date and how they heard about Qrono; plan, status (trial, active, past due, read-only), renewal or trial end, payment method; people used out of the limit; members and pending invites; events by status (counts, names and dates only); payments; billing emails sent; the credited sales agent; the audit history for this team | Extend trial or period, give a free plan, resend an invite, view as customer, open support access |
+| **User** | Name, email (verified or not), teams and roles, recent sign-ins, devices for push, emails sent to them | Resend verification, send a password-reset link, revoke sign-ins |
+| **Payments** | Payments by day; checkouts still pending; payments that didn't match a team; every webhook from Paystack with what Qrono did about it | Re-check a payment with Paystack (and apply it if it went through), record a refund |
+| **Operations** | Live events that look stuck (live past their end time, or no activity); when each background job last ran; emails and push notifications that failed | End a stuck event, re-run a job |
+| **Numbers** | Sign-ups, trials started and converted, paying teams by plan, monthly recurring revenue, cancellations, from the nightly snapshots | |
+| **Staff** *(Owner)* | Staff accounts, roles and last sign-in; the full audit log | Add, change or remove staff |
+
+### 13.6 User stories (Console)
+
+| Code | As a… | I want to… | So that… |
+|---|---|---|---|
+| CON001 | Staff member | find a team, person, event or payment from one search box | I can help a customer quickly |
+| CON002 | Staff member | see a team's plan, status, usage, members, payments and emails on one page | I understand their situation without asking them |
+| CON003 | Staff member | see what a team's Approver sees, without changing anything | I can follow what the customer describes |
+| CON004 | Support | resend a verification, invite or set-password email, or a password-reset link | a customer who lost an email can get in |
+| CON005 | Support | revoke a user's sign-ins | a lost or shared device stops having access |
+| CON006 | Support | open time-limited support access to a team's events and chat, with a reason | I can fix a problem inside their program, and they know I looked |
+| CON007 | Billing | re-check a payment with Paystack and apply it if it went through | a customer who paid but wasn't upgraded gets access |
+| CON008 | Billing | extend a trial or a paid period, or give a free plan for a set time, with a reason | goodwill and special deals are possible and recorded |
+| CON009 | Billing | see pending, failed and unmatched payments and every Paystack webhook | nothing gets stuck unnoticed |
+| CON010 | Ops | see live events that look stuck and end them | a forgotten event doesn't stay live for days |
+| CON011 | Ops | see when each background job last ran and what failed to send | I notice problems before customers do |
+| CON012 | Owner | see sign-ups, trial conversion, revenue and cancellations | I know how Qrono is doing |
+| CON013 | Owner | add staff, give them roles, and remove them | the right people have the right access |
+| CON014 | Owner | see every staff action in an audit log | the team is accountable and customers are protected |
+| CON015 | Owner | handle a customer's request to export or delete their data | Qrono meets the NDPA |
+
+### 13.7 Data model (Console)
+
+**StaffUser**: a member of Qrono's own staff.
+| Field | Type | Notes |
+|---|---|---|
+| `id` | ID | |
+| `first_name`, `last_name` | text | |
+| `email` | text, unique | Login; must also be on the Cloudflare Access list |
+| `password_hash` | text | |
+| `totp_secret` | text, encrypted | For two-step sign-in |
+| `recovery_codes_hash` | text | One-time codes, stored as hashes |
+| `roles` | set: `owner`, `support`, `billing`, `ops` | |
+| `status` | enum: `active`, `removed` | |
+| `last_sign_in_at` | timestamp, nullable | |
+
+**StaffSession**: a signed-in Console session (`staff_user_id`, `expires_at`, `last_used_at`, `ip`, `user_agent`).
+
+**StaffAuditLog**: every staff action and view. Never edited or deleted from the Console.
+| Field | Type | Notes |
+|---|---|---|
+| `id` | ID | |
+| `staff_user_id` | → StaffUser | |
+| `action` | text | e.g. `team.view`, `trial.extend`, `payment.recheck`, `support_access.open` |
+| `subject_type`, `subject_id` | text | The team, user, event or payment |
+| `reason` | text, nullable | Required for every action that changes something |
+| `before`, `after` | JSON, nullable | What changed |
+| `created_at` | timestamp | |
+
+**SupportAccess**: a time-limited window into one team's content.
+| Field | Type | Notes |
+|---|---|---|
+| `id` | ID | |
+| `staff_user_id` | → StaffUser | |
+| `team_id` | → Team | |
+| `reason` | text | |
+| `starts_at`, `ends_at` | timestamp | At most 24 hours apart |
+| `ended_early_at` | timestamp, nullable | |
+
+### 13.8 Build order
+
+0. **Foundations:** StaffUser with the Owner account, two-step sign-in, sessions, Cloudflare Access on console.qrono.co.uk, the staff audit log, and the empty Console app deploying from GitHub Actions.
+1. **Seeing:** search, the Team and User pages, Payments, and Operations (read only).
+2. **Safe actions:** resend emails, revoke sign-ins, re-check a payment, extend a trial or period, give a free plan, end a stuck event. Each asks for a reason and is recorded.
+3. **Deeper access:** view as customer, support access (13.4), the Numbers page, and NDPA data export and deletion requests.
+
+---
+
+## 14. Open questions & gaps
 
 1. ~~**Admin split**~~: *Resolved.* There is no super admin; the Approver fills that role (see 6.1).
 2. ~~**Permissions matrix**~~: *Resolved* (see 6.1).
@@ -976,7 +1100,7 @@ SalesUser (Head of Sales)
 6. ~~**Pricing tiers**~~: *Resolved.* Trial, Starter, Standard and Enterprise (section 11.1).
 7. ~~**Broadcasts**~~: *Resolved.* Stories QR038–QR042; Snooze lasts 3 minutes; broadcasts are sent by push; QR039 is in v1.
 8. ~~**Unregistered participants**~~: *Resolved.* Notified by email, with access through a personal link to the mobile web view that expires after the event. They can acknowledge or decline there but get no broadcasts (QR044–QR046).
-9. ~~**Ideas not yet specified**~~: *Moved to Later* (see section 14).
+9. ~~**Ideas not yet specified**~~: *Moved to Later* (see section 15).
 10. ~~**Platform split**~~: *Resolved.* Creating and editing events, signing up, team management and billing are web only. Approving events works on both web and mobile (see 1.1).
 11. ~~**Command centre screen**~~: *Resolved.* It is for people on stage and backstage, not the audience, though the audience may glimpse it (see 1.1).
 12. ~~**SMS provider**~~: *Resolved.* Not needed in v1. Invites are by email and shareable link; text invites (QR008) move to Later.
@@ -985,10 +1109,12 @@ SalesUser (Head of Sales)
 15. ~~**Commission**~~: *Resolved (10 December 2026).* The structure for January to December 2027 is in 12.3, and the CRM works it out with monthly statements.
 16. ~~**City Lead coverage**~~: *Resolved.* A City Lead can cover several cities; a city has at most one City Lead. City Leads and the Head of Sales can also sell (12.1).
 17. ~~**Enterprise campus overview**~~: *Resolved for v1.* No head-office overview yet; it moves to Later, and Qrono sends a reminder when the first Enterprise account is activated (11.6).
+18. **Telling a church about support access** *(proposed, to confirm)*: when staff open support access (13.4), the team's Approvers get an Inbox note saying who looked, when and why. Alternative: record it only.
+19. **Console domain and access list:** console.qrono.co.uk, with Cloudflare Access allowing only listed staff emails. *(Proposed 14 December 2026.)*
 
 ---
 
-## 14. Later (not in v1)
+## 15. Later (not in v1)
 
 - Screen-only event mode
 - Custom countdown video for an event
@@ -1001,6 +1127,8 @@ SalesUser (Head of Sales)
 - An Enterprise head-office view across all campuses (to be planned when the first Enterprise account is activated)
 - Self-service Enterprise sign-up
 - An iPhone version of the Qrono Sales app
+- Console: a second staff member's approval for the riskiest actions (deleting a team, refunds over a set amount)
+- Console: customer support inbox (tickets) linked to teams
 
 ---
 
