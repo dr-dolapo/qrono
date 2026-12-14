@@ -175,3 +175,18 @@ select:focus, textarea:focus { outline: none; border-color: var(--staff); box-sh
 .home-link:hover { border-color: #2f3a3a; }
 .home-link h2 { color: var(--staff); }
 .home-link p { margin: 0; }
+.viewing { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; padding: 10px 14px; margin: 0 0 18px; border-radius: 10px; background: #2a210b; border: 1px solid #6b4f12; color: #fde68a; font-size: 13px; }
+.viewing a { margin-left: auto; color: #fde68a; }
+.program { list-style: none; margin: 0; padding: 0; display: grid; }
+.program li { display: flex; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.program li:last-child { border-bottom: 0; }
+.program-time { width: 72px; flex-shrink: 0; color: var(--ink-3); font-size: 13px; font-variant-numeric: tabular-nums; }
+.program b { color: var(--ink); }
+.comment { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--panel-2); }
+.split.even { grid-template-columns: 1fr 1fr; }
+.chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.chart { width: 100%; height: auto; display: block; margin: 4px 0 8px; }
+.card details summary { color: var(--ink-3); }
+.button.danger { color: #fecaca; border-color: #5b2424; }
+.button.danger:hover:not(:disabled) { border-color: var(--bad); }
+.dialog input[type="email"] { width: 100%; }

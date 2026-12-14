@@ -18,6 +18,7 @@ import {
 } from "../console/session";
 import { consoleSecurity, twoStepOn } from "../console/security";
 import { consoleData } from "./consoleData";
+import { consoleSupport } from "./consoleSupport";
 import { matchTotp, newRecoveryCodes, newTotpSecret, normaliseRecoveryCode, otpauthUri } from "../console/totp";
 import type { AppEnv } from "../env";
 import { fail } from "../errors";
@@ -281,4 +282,6 @@ export const consoleApi = new Hono<ConsoleEnv>()
     });
   })
   // Search, Team, User, Payments, Operations and Staff (PRD §13.5).
-  .route("/", consoleData);
+  .route("/", consoleData)
+  // Support access, view as customer, Numbers and data requests (PRD §13.4, §13.8).
+  .route("/", consoleSupport);

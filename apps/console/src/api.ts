@@ -104,6 +104,7 @@ export interface TeamDetail {
   billingEmails: { kind: string; sentAt: string }[];
   salesAgent: { name: string; agentCode: string; method: string; since: string; cityLead: string | null } | null;
   history: { action: string; reason: string | null; after: Record<string, unknown> | null; at: string; staff: string | null }[];
+  supportAccess: { open: SupportAccess[]; mine: SupportAccess | null };
 }
 
 export interface UserDetail {
@@ -145,3 +146,23 @@ export const ACTION_LABEL: Record<string, string> = {
   "staff.invite_resent": "Resent staff invite",
   "system.security_reminder": "Sent protection reminder",
 };
+
+export interface SupportAccess {
+  id: string;
+  staffUserId: string;
+  staff: string;
+  reason: string;
+  startsAt: string;
+  endsAt: string;
+}
+
+Object.assign(ACTION_LABEL, {
+  "support_access.opened": "Opened support access",
+  "support_access.ended": "Ended support access",
+  "team.viewed_as_customer": "Viewed as customer",
+  "event.viewed_as_customer": "Viewed an event as customer",
+  "user.data_exported": "Exported their data",
+  "user.deletion_waiting": "Deletion waiting for a handover",
+  "user.deleted": "Deleted their account",
+  "data_request.cancelled": "Cancelled a data request",
+});

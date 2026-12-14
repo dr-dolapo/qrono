@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router";
-import { ACTION_LABEL, MEMBER_ROLE, api, when, type UserDetail } from "../api";
+import { ACTION_LABEL, ApiError, MEMBER_ROLE, api, when, type UserDetail } from "../api";
 import { useAuth } from "../auth";
 import { ActionDialog, Alert, Loading, Pill, Shell, can, day, relative } from "../components";
 import { useLoad, useToast } from "../load";
@@ -50,16 +50,21 @@ export function Users() {
   );
 }
 
-type Action = null | "reset" | "verify" | "revoke";
+type Action = null | "reset" | "verify" | "revoke" | "export" | "delete";
 
 export function User() {
   const { id } = useParams();
   const { me } = useAuth();
   const support = can(me!.staff!.roles, "support");
+  const owner = me!.staff!.roles.includes("owner");
   const { data, error, reload } = useLoad<UserDetail>(`/users/${id}`);
   const [action, setAction] = useState<Action>(null);
   const [toast, setToast] = useToast();
+  const [askedVia, setAskedVia] = useState("");
+  const [confirmEmail, setConfirmEmail] = useState("");
   const done = (message: string) => () => {
+    setAskedVia("");
+    setConfirmEmail("");
     setAction(null);
     setToast(message);
     void reload();
@@ -156,6 +161,20 @@ export function User() {
                   </div>
                 )}
               </section>
+              {owner && !u.deleted && (
+                <section className="card">
+                  <h2>Their data</h2>
+                  <p className="small muted">If they ask for a copy of their data, or for their account to be deleted. Check it's really them first (reply to the email on their account).</p>
+                  <div className="row">
+                    <button type="button" className="button" onClick={() => setAction("export")}>
+                      Download their data
+                    </button>
+                    <button type="button" className="button danger" onClick={() => setAction("delete")}>
+                      Delete their account…
+                    </button>
+                  </div>
+                </section>
+              )}
               <section className="card">
                 <h2>History for this person</h2>
                 {data.history.length === 0 ? (
@@ -206,9 +225,71 @@ export function User() {
               onDone={done("Signed out everywhere")}
             />
           )}
+          {action === "export" && (
+            <ActionDialog
+              title={`Download ${u.firstName}'s data?`}
+              intro="A JSON file of everything Qrono holds about them: account, teams, parts in programs, comments, broadcasts, sign-ins. Send it to the email on their account only."
+              confirm="Download"
+              needsReason={false}
+              run={async () => {
+                const reason = askedVia.trim();
+                if (reason.length < 3) throw new Error("Say how they asked, and how you know it's them.");
+                const res = await api<{ data: unknown }>(`/users/${u.id}/export`, { body: { askedVia: reason } });
+                const blob = new Blob([JSON.stringify(res.data, null, 2)], { type: "application/json" });
+                const link = document.createElement("a");
+                link.href = URL.createObjectURL(blob);
+                link.download = `qrono-data-${u.email}.json`;
+                link.click();
+                URL.revokeObjectURL(link.href);
+              }}
+              onClose={() => setAction(null)}
+              onDone={done("Downloaded. The request is recorded.")}
+            >
+              <AskedVia value={askedVia} onChange={setAskedVia} />
+            </ActionDialog>
+          )}
+          {action === "delete" && (
+            <ActionDialog
+              title={`Delete ${u.firstName}'s account?`}
+              intro="This can't be undone. Their name, email, phone, sign-ins and Inbox go; their parts in past programs stay as “Deleted user”. Teams where they're the only person go too. If they're the last Admin of a team with other people, it waits until they hand over."
+              confirm="Delete account"
+              needsReason={false}
+              run={async () => {
+                if (askedVia.trim().length < 3) throw new Error("Say how they asked, and how you know it's them.");
+                try {
+                  return await api(`/users/${u.id}/delete`, { body: { askedVia: askedVia.trim(), confirmEmail } });
+                } catch (err) {
+                  if (err instanceof ApiError && err.code === "handover_needed") {
+                    setAction(null);
+                    setToast("Waiting for a handover. See Data requests.");
+                    void reload();
+                    return new Promise(() => undefined);
+                  }
+                  throw err;
+                }
+              }}
+              onClose={() => setAction(null)}
+              onDone={done("Account deleted")}
+            >
+              <AskedVia value={askedVia} onChange={setAskedVia} />
+              <label>
+                Type their email to confirm
+                <input type="email" value={confirmEmail} onChange={(e) => setConfirmEmail(e.target.value)} placeholder={u.email} />
+              </label>
+            </ActionDialog>
+          )}
         </>
       )}
       {toast && <div className="toast" role="status">{toast}</div>}
     </Shell>
+  );
+}
+
+function AskedVia({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <label>
+      How did they ask, and how do you know it's them?
+      <textarea value={value} onChange={(e) => onChange(e.target.value)} rows={2} placeholder="e.g. Emailed support from the address on their account" />
+    </label>
   );
 }

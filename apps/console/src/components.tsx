@@ -59,7 +59,8 @@ const NAV: { to: string; label: string; ready: boolean; roles?: StaffRole[] }[] 
   { to: "/users", label: "People", ready: true },
   { to: "/payments", label: "Payments", ready: true, roles: ["billing"] },
   { to: "/operations", label: "Operations", ready: true, roles: ["ops"] },
-  { to: "/numbers", label: "Numbers", ready: false },
+  { to: "/numbers", label: "Numbers", ready: true, roles: ["owner"] },
+  { to: "/data-requests", label: "Data requests", ready: true, roles: ["owner"] },
   { to: "/audit", label: "Audit log", ready: true, roles: ["owner"] },
   { to: "/staff", label: "Staff", ready: true, roles: ["owner"] },
 ];
