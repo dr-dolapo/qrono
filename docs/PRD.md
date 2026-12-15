@@ -580,7 +580,7 @@ Prices are set in the database, not in code, so they can change without a releas
 
 ### 11.5 Billing page (web, Approvers)
 
-At **/admin/billing**: current plan, renewal or trial end date, people used out of the limit, the plans with monthly and yearly prices, the choice of how to pay, cancel or undo, and past payments (QR050–QR054). Receipts are emailed to the Approvers. Admins (shown in the app as Planners) can see the plan and usage but not change them; Members don't see billing.
+At **/admin/billing**: current plan, renewal or trial end date, people used out of the limit, the plans with monthly and yearly prices, the choice of how to pay, cancel or undo, and past payments (QR050–QR054). *Since 15 December 2026 the plans are laid out like a pricing page: a headline, a "How many people plan and run your events?" counter (starting at the team's own count) that highlights the plan that fits, a Monthly/Yearly switch (yearly shown as a monthly figure), and Starter, Standard and Enterprise cards with what each includes. Enterprise's card says "Talk to us". Past 12 people the page says a single church that size needs to talk to us, as no plan fits between 12 people and 20 campuses. A row of customers' logos is planned once there are logos to show (reminder set for February 2027).* Receipts are emailed to the Approvers. Admins (shown in the app as Planners) can see the plan and usage but not change them; Members don't see billing.
 
 ### 11.6 Enterprise (sales-assisted)
 
