@@ -1764,7 +1764,7 @@ a.pd-row-main:hover strong { text-decoration: underline; }
 
 /* Billing: the plans, laid out like a pricing page (canvas design 6). */
 .pricing { display: grid; gap: 22px; margin: 8px 0 40px; }
-.pricing-hero { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; padding: 24px 0 4px; }
+.pricing-hero { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; padding: 8px 0 4px; }
 .pricing-hero h2 { margin: 0; font-size: clamp(30px, 4.4vw, 44px); line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
 .pricing-hero > p { margin: 0; max-width: 560px; font-size: 16px; line-height: 1.5; color: var(--ink-2); }
 .people-counter {

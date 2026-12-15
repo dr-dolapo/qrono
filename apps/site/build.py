@@ -29,6 +29,7 @@ def page(path,title,desc,body):
     <a class="brand" href="/">{LOGO}<span>Qrono</span></a>
     <nav class="nav" aria-label="Main">
       <a class="wide" href="/#how">How it works</a>
+      <a href="/pricing">Pricing</a>
       <a class="wide" href="/support">Support</a>
       <a href="{APP}/login">Log in</a>
       <a class="btn btn-primary" href="{APP}/signup">Get started</a>
@@ -57,5 +58,5 @@ def page(path,title,desc,body):
     out.parent.mkdir(parents=True,exist_ok=True)
     out.write_text(html)
 
-for name in ["home","terms","privacy","support","delete_account","not_found"]:
+for name in ["home","pricing","terms","privacy","support","delete_account","not_found"]:
     exec(open(f"content/{name}.py").read())
