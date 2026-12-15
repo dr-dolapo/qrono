@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { Menu } from "@base-ui/react/menu";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
-import { ApiError, ROLE_LABEL, api, type Member, type PendingInvite, type Person, type Role, type TeamSettings } from "../../api";
+import { ApiError, ROLE_LABEL, api, type Member, type PendingInvite, type Role, type TeamSettings } from "../../api";
 import { useAuth } from "../../auth/AuthContext";
 import { AppShell } from "../../components/AppShell";
 import { Avatar, NoPicture } from "../../components/Avatar";
@@ -27,14 +28,17 @@ const ROLE_HELP: Record<Role, string> = {
 
 const viewerZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-/** QR001, QR007, QR009: People — everyone on the team, join requests and invitations. */
+/**
+ * QR001, QR007, QR009: People — everyone on the team and pending email invitations first, then
+ * inviting by email, then what the roles mean. People added from an agenda without an account
+ * aren't listed here (they're on the events they're part of).
+ */
 export function TeamPage() {
   const { currentTeam, refresh: refreshAuth } = useAuth();
   const navigate = useNavigate();
   const teamId = currentTeam!.id;
   const [data, setData] = useState<MembersResponse | null>(null);
   const [invites, setInvites] = useState<PendingInvite[]>([]);
-  const [contacts, setContacts] = useState<Extract<Person, { kind: "contact" }>[]>([]);
   const [settings, setSettings] = useState<TeamSettings | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -47,17 +51,14 @@ export function TeamPage() {
       const members = await api<MembersResponse>(`/teams/${teamId}/members`);
       setData(members);
       if (members.me.role !== "member") {
-        const [inv, ppl, st] = await Promise.all([
+        const [inv, st] = await Promise.all([
           api<{ invites: PendingInvite[] }>(`/teams/${teamId}/invites`),
-          api<{ people: Person[] }>(`/teams/${teamId}/people`),
           api<{ settings: TeamSettings | null }>(`/teams/${teamId}/settings`),
         ]);
         setSettings(st.settings);
         setInvites(inv.invites);
-        setContacts(ppl.people.filter((p): p is Extract<Person, { kind: "contact" }> => p.kind === "contact"));
       } else {
         setInvites([]);
-        setContacts([]);
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Couldn't load the team.");
@@ -98,10 +99,6 @@ export function TeamPage() {
   const pending = data.members.filter((m) => m.status === "pending_vetting");
   const active = data.members.filter((m) => m.status === "active");
   const emailInvites = invites.filter((i) => i.channel === "email");
-  const invitedEmails = new Set(emailInvites.map((i) => i.email?.toLowerCase()));
-  // People added through an agenda who aren't members or already shown as invited.
-  const listedContacts = contacts.filter((c) => !c.email || !invitedEmails.has(c.email.toLowerCase()));
-  const needEmail = listedContacts.filter((c) => !c.email).length;
 
   /** Mirrors the API's rules so people only see choices that will work. */
   // Only Admins change roles, up or down. Planners can remove Members only.
@@ -168,48 +165,16 @@ export function TeamPage() {
       <h1>People</h1>
       <Alert>{error}</Alert>
 
-      <section className="settings-section" aria-labelledby="roles-heading">
-        <div className="section-head">
-          <h2 id="roles-heading">Roles</h2>
-          <HelpTip label="Roles">
-            Only Admins change roles, and a team always keeps at least one Admin. People who join through the invite link start as Members.
-          </HelpTip>
-        </div>
-        <ul className="role-list">
-          <li>
-            <strong>Admin</strong> {ROLE_HELP.approver}
-          </li>
-          <li>
-            <strong>Planner</strong> {ROLE_HELP.admin}
-          </li>
-          <li>
-            <strong>Member</strong> {ROLE_HELP.member}
-          </li>
-        </ul>
-      </section>
 
-      {canManage && (
-        <InviteByEmail
-          teamId={teamId}
-          myRole={me.role}
-          defaultRole={settings?.inviteDefaultRole ?? "member"}
-          expiryDays={settings?.inviteExpiryDays ?? 7}
-          onInvited={async (email) => {
-            toast.success(`Invitation sent to ${email}`);
-            await load();
-          }}
-        />
-      )}
 
       <section className="settings-section" aria-labelledby="members-heading">
         <div className="section-head">
           <h2 id="members-heading">Everyone</h2>
-          <span className="count">{active.length + emailInvites.length + listedContacts.length}</span>
+          <span className="count">{active.length + emailInvites.length}</span>
           <span className="section-head-grow" />
           <span className="section-head-meta">
             {active.length} joined
             {emailInvites.length > 0 && ` · ${emailInvites.length} invited`}
-            {needEmail > 0 && ` · ${needEmail} ${needEmail === 1 ? "needs" : "need"} an email`}
           </span>
         </div>
         <ul className="list list-ruled">
@@ -287,10 +252,13 @@ export function TeamPage() {
                         </button>
                       </>
                     ) : (
-                      <button type="button" className="button button-small button-secondary" onClick={() => setConfirmingRemove(m.id)}>
-                        {isMe ? "Leave" : "Remove"}
-                      </button>
+                      <RowMenu label={`Options for ${isMe ? "you" : m.user.firstName}`}>
+                        <Menu.Item className="menu-item menu-item-danger" onClick={() => setConfirmingRemove(m.id)}>
+                          {isMe ? "Leave team" : "Remove from team"}
+                        </Menu.Item>
+                      </RowMenu>
                     ))}
+                  {!canRemove(m) && canManage && <span className="row-menu-space" aria-hidden="true" />}
                 </span>
               </li>
             );
@@ -302,7 +270,7 @@ export function TeamPage() {
               <span className="list-main">
                 <span className="list-name off-app-name">{i.email}</span>
                 <span className="list-sub">
-                  {ROLE_LABEL[i.role]} · invited by {i.invitedBy}
+                  Invited by {i.invitedBy}
                 </span>
               </span>
               <span className="list-meta">
@@ -312,42 +280,67 @@ export function TeamPage() {
                 <span>expires {relativeDay(i.expiresAt, viewerZone)}</span>
               </span>
               <span className="list-actions">
-                <button
-                  type="button"
-                  className="button button-small button-secondary"
-                  disabled={busyId === i.id}
-                  onClick={() => act(i.id, () => api(`/teams/${teamId}/invites/${i.id}`, { method: "DELETE" }), `Cancelled the invitation to ${i.email}.`)}
-                >
-                  Cancel invite
-                </button>
+                <span className="role-text">{ROLE_LABEL[i.role]}</span>
+                <RowMenu label={`Options for the invitation to ${i.email}`} disabled={busyId === i.id}>
+                  <Menu.Item className="menu-item menu-item-danger" onClick={() => act(i.id, () => api(`/teams/${teamId}/invites/${i.id}`, { method: "DELETE" }), `Cancelled the invitation to ${i.email}.`)}>
+                    Cancel invitation
+                  </Menu.Item>
+                </RowMenu>
               </span>
             </li>
           ))}
 
-          {listedContacts.map((c) => (
-            <li key={c.contactId} className="list-row">
-              <NoPicture size={34} />
-              <span className="list-main">
-                <span className="list-name off-app-name">{c.name}</span>
-                <span className="list-sub">{c.email ?? "No email yet"}</span>
-              </span>
-              <span className="list-meta">
-                {c.email ? (
-                  <span className="list-status">
-                    <Icon name="clock" className="tone-muted-text" /> Invited when a program is approved
-                  </span>
-                ) : (
-                  <span className="list-status">
-                    <Icon name="warn" className="tone-bad-text" /> Needs an email
-                  </span>
-                )}
-                <span>added from an agenda</span>
-              </span>
-              <span className="list-actions" />
-            </li>
-          ))}
+        </ul>
+      </section>
+
+      {canManage && (
+        <InviteByEmail
+          teamId={teamId}
+          myRole={me.role}
+          defaultRole={settings?.inviteDefaultRole ?? "member"}
+          expiryDays={settings?.inviteExpiryDays ?? 7}
+          onInvited={async (email) => {
+            toast.success(`Invitation sent to ${email}`);
+            await load();
+          }}
+        />
+      )}
+
+      <section className="settings-section" aria-labelledby="roles-heading">
+        <div className="section-head">
+          <h2 id="roles-heading">Roles</h2>
+          <HelpTip label="Roles">
+            Only Admins change roles, and a team always keeps at least one Admin. People who join through the invite link start as Members.
+          </HelpTip>
+        </div>
+        <ul className="role-list">
+          <li>
+            <strong>Admin</strong> {ROLE_HELP.approver}
+          </li>
+          <li>
+            <strong>Planner</strong> {ROLE_HELP.admin}
+          </li>
+          <li>
+            <strong>Member</strong> {ROLE_HELP.member}
+          </li>
         </ul>
       </section>
     </AppShell>
+  );
+}
+
+/** The ⋯ button at the end of a row, with what you can do to that person. */
+function RowMenu({ label, disabled, children }: { label: string; disabled?: boolean; children: ReactNode }) {
+  return (
+    <Menu.Root>
+      <Menu.Trigger className="row-menu" aria-label={label} disabled={disabled}>
+        <Icon name="dots" />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Positioner sideOffset={4} align="end" className="popover-positioner">
+          <Menu.Popup className="menu">{children}</Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
   );
 }

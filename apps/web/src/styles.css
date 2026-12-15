@@ -1750,3 +1750,14 @@ a.pd-row-main:hover strong { text-decoration: underline; }
 @media (prefers-reduced-motion: reduce) { .wrap-card { animation: none; } }
 .agenda-ended { display: inline-flex; align-items: center; gap: 8px; }
 .agenda-ended .logo svg { border-radius: 5px; }
+
+/* People: the ⋯ menu at the end of a row (Leave, Remove, Cancel invitation). */
+.row-menu {
+  display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; border-radius: 8px; flex-shrink: 0;
+  border: 1px solid transparent; background: none; color: var(--ink-3); cursor: pointer;
+}
+.row-menu:hover, .row-menu[data-popup-open] { color: var(--ink); background: var(--nav-on); border-color: var(--line); }
+.row-menu:focus-visible { outline: 2px solid var(--accent, #a97bff); outline-offset: 1px; }
+.row-menu:disabled { opacity: 0.5; cursor: default; }
+.row-menu-space { width: 30px; flex-shrink: 0; }
+.menu-item-danger { color: #fca5a5; }
