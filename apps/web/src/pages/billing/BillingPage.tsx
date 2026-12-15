@@ -153,10 +153,8 @@ export function BillingPage() {
       )}
 
       {s.plan.id !== "enterprise" && (
-        <section className="pricing" aria-labelledby="pricing-heading">
+        <section className="pricing" aria-label="Plans">
           <div className="pricing-hero">
-            <h2 id="pricing-heading">Run every service on time.</h2>
-            <p>Every plan has programs, approvals, live controls, the live screen and the app. Plans differ by how many people are on your team.</p>
             <div className="people-counter">
               <span id="people-count-label">How many people plan and run your events?</span>
               <div className="people-counter-controls">

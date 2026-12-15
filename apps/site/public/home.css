@@ -144,3 +144,9 @@ h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0
   .card { transition: opacity 200ms linear; }
   .caption, .dot { transition: none; }
 }
+.bar-links { display: flex; align-items: center; gap: 6px; }
+.bar-link { padding: 0 10px; height: 40px; display: inline-flex; align-items: center; color: var(--ink-2); text-decoration: none; font-weight: 600; font-size: 14.5px; border-radius: 999px; }
+.bar-link:hover { color: var(--ink); }
+.bar-link:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
+/* Narrow phones: the name, its line and Get started fill the bar, so Pricing moves to the footer. */
+@media (max-width: 439px) { .bar-link { display: none; } }
