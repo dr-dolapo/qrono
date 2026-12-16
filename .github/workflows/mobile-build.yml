@@ -4,7 +4,8 @@
 #   preview     Android only: an APK you install from a link on expo.dev.
 #   production  Store builds. iOS ones are uploaded to App Store Connect and appear in
 #               TestFlight about 15 minutes after the build finishes. Android ones are
-#               uploaded to Google Play by hand for now.
+#               sent to Google Play's production track and released to customers once
+#               Google's review passes (eas.json → submit.production.android).
 #
 # The build continues on expo.dev after this job ends; the job prints the link.
 #
@@ -91,7 +92,12 @@ jobs:
 
       - name: Start the Android build on Expo
         if: inputs.platform != 'ios'
-        run: eas build --platform android --profile ${{ inputs.profile }} --non-interactive --no-wait
+        run: |
+          # Store builds go straight on to Google Play when they finish (needs the Google service
+          # account key on expo.dev: apps/mobile/README.md → "Google Play").
+          submit=""
+          if [ "${{ inputs.profile }}" = "production" ]; then submit="--auto-submit"; fi
+          eas build --platform android --profile ${{ inputs.profile }} --non-interactive --no-wait $submit
 
       - name: Start the iOS build on Expo
         if: inputs.platform != 'android'
