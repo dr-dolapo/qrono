@@ -10,7 +10,7 @@ import { colors, font, radius, space } from "../theme";
 import { dismissKeyboardOnSwipe } from "../lib/keyboard";
 
 /** What you did, in a few words; the ticks are for yes-type answers, the crosses for no. */
-const OUTCOME: Record<ArchiveOutcome, { label: string; yes: boolean }> = {
+const OUTCOME: Record<ArchiveOutcome, { label: string; yes: boolean; mark?: string }> = {
   approved: { label: "Approved", yes: true },
   confirmed: { label: "You'll be there", yes: true },
   declined_part: { label: "Can't make it", yes: false },
@@ -20,11 +20,13 @@ const OUTCOME: Record<ArchiveOutcome, { label: string; yes: boolean }> = {
   declined_invite: { label: "Declined", yes: false },
   opened: { label: "Opened", yes: true },
   dismissed: { label: "Dismissed", yes: false },
+  // Its moment passed (the event started or ended) before it was dealt with.
+  expired: { label: "Passed", yes: false, mark: "◷" },
 };
 
 /** Inbox items you've dealt with, newest first, grouped by day. Kept for 60 days. */
 export default function Archived() {
-  const { data, error, loading, refreshing, refresh } = useApi<{ items: ArchivedItem[]; keepDays: number }>("/me/inbox/archive");
+  const { data, error, loading, refreshing, refresh } = useApi<{ items: ArchivedItem[]; keepDays: number }>("/me/inbox/archive?expired=1");
   const keepDays = data?.keepDays ?? 60;
 
   const sections: { key: string; title: string; data: ArchivedItem[] }[] = [];
@@ -76,7 +78,7 @@ export default function Archived() {
 }
 
 function Row({ item }: { item: ArchivedItem }) {
-  const o = OUTCOME[item.outcome];
+  const o = OUTCOME[item.outcome] ?? OUTCOME.dismissed;
   const open = item.eventId ? () => router.push({ pathname: "/events/[id]", params: { id: item.eventId!, team: item.teamName ?? "" } }) : undefined;
   return (
     <Pressable
@@ -88,7 +90,7 @@ function Row({ item }: { item: ArchivedItem }) {
     >
       <View style={{ flex: 1, gap: 4 }}>
         <View style={styles.outcome}>
-          <Text style={[styles.mark, { color: o.yes ? "#b98af5" : colors.muted }]}>{o.yes ? "✓" : "✕"}</Text>
+          <Text style={[styles.mark, { color: o.yes ? "#b98af5" : colors.muted }]}>{o.mark ?? (o.yes ? "✓" : "✕")}</Text>
           <Text style={[styles.outcomeText, { color: o.yes ? "#b98af5" : colors.muted }]}>{o.label}</Text>
         </View>
         <Text style={styles.rowTitle} numberOfLines={1}>

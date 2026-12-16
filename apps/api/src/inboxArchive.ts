@@ -14,7 +14,9 @@ export type ArchiveOutcome =
   | "joined_team"
   | "declined_invite"
   | "opened"
-  | "dismissed";
+  | "dismissed"
+  /** Its moment passed before anyone acted on it (the event started or ended, the program was sent again). */
+  | "expired";
 
 export interface ArchiveEntry {
   userId: string;

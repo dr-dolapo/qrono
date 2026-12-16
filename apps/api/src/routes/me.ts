@@ -157,7 +157,11 @@ export const me = new Hono<AppEnv>()
   /** Archived: what I've done with Inbox items in the last 60 days. */
   .get("/inbox/archive", async (c) => {
     const user = currentUser(c);
-    return c.json({ items: await listArchive(c.env.DB, user.id), keepDays: ARCHIVE_DAYS });
+    const items = await listArchive(c.env.DB, user.id);
+    // App versions before 16 December 2026 don't know "expired" (and can't show an unknown outcome):
+    // they're sent it as "dismissed". Newer ones ask with ?expired=1.
+    const knowsExpired = c.req.query("expired") === "1";
+    return c.json({ items: knowsExpired ? items : items.map((i) => (i.outcome === "expired" ? { ...i, outcome: "dismissed" as const } : i)), keepDays: ARCHIVE_DAYS });
   })
 
   /** Join a team from an invitation sent to my email (the Inbox's Join button). */

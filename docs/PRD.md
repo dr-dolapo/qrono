@@ -513,6 +513,13 @@ The Admin's view of replies (QR042) comes from these receipts.
 | `sent_at`, `read_at` | timestamp, nullable | |
 | `status` | enum: `queued`, `sent`, `failed` | |
 
+**Inbox notes go out of date** *(built 16 December 2026)*. Each note about an event shows until when it matters, and moves to Archived as "Passed" once that time comes, so it stops counting towards the Inbox number:
+- "Due to start": until the event goes live, or its end time.
+- "You're on the program", part changed or removed, "Program approved", "Tomorrow is ready": until the event starts.
+- "Sent back to you": until the program is sent again, or the event starts.
+- An approval waiting for you: until the event starts.
+- Notes not about an event (a reported message, support access), join requests and invitations don't go out of date.
+
 ### 10.8 How the records connect
 
 ```

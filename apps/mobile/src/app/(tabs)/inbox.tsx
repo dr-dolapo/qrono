@@ -8,6 +8,7 @@ import type { InboxAction, InboxData, InboxItem } from "../../inbox/types";
 import { ApiError, api } from "../../lib/api";
 import { colors, font, radius, space } from "../../theme";
 import { dismissKeyboardOnSwipe } from "../../lib/keyboard";
+import { useNow } from "../../lib/useNow";
 
 const ago = (iso: string) => {
   const mins = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60_000));
@@ -42,7 +43,9 @@ export default function Inbox() {
   const { data, error, refreshing, refresh, setData } = useInbox();
   const { focus } = useLocalSearchParams<{ focus?: string }>();
   const list = useRef<FlatList<InboxItem>>(null);
-  const items = data?.items ?? [];
+  // A note whose moment passes while the Inbox is open goes at once; the next load archives it.
+  const now = useNow(30_000);
+  const items = (data?.items ?? []).filter((i) => !i.until || Date.parse(i.until.at) > now);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const showToast = (message: string) => {
@@ -250,6 +253,7 @@ function InboxCard({ item, highlighted }: { item: InboxItem; highlighted: boolea
       </View>
       <Text style={styles.cardTitle}>{item.title}</Text>
       <Text style={styles.cardBody}>{item.body}</Text>
+      {item.until ? <UntilChip until={item.until} /> : null}
 
       {declining ? (
         <View style={styles.declineBox}>
@@ -284,6 +288,32 @@ function InboxCard({ item, highlighted }: { item: InboxItem; highlighted: boolea
       )}
     </Pressable>
   );
+}
+
+/** "Until it starts · 6:00 PM today": when this stops mattering. Amber in the last hour. */
+function UntilChip({ until }: { until: NonNullable<InboxItem["until"]> }) {
+  const now = useNow(30_000);
+  const at = Date.parse(until.at);
+  const when = untilTime(at, now);
+  const text = until.reason === "resend" ? `Until you send it again, or ${when}` : until.reason === "end" ? `Until it ends · ${when}` : `Until it starts · ${when}`;
+  const soon = at - now < 60 * 60 * 1000;
+  return (
+    <View style={[styles.until, soon && styles.untilSoon]}>
+      <Text style={[styles.untilText, soon && styles.untilTextSoon]}>{text}</Text>
+    </View>
+  );
+}
+
+/** "6:00 PM today", "7:00 AM tomorrow", "Fri 5:00 PM", "20 Dec, 9:30 AM". */
+function untilTime(at: number, now: number): string {
+  const d = new Date(at);
+  const time = d.toLocaleTimeString("en-GB", { hour: "numeric", minute: "2-digit", hour12: true }).toUpperCase();
+  const dayStart = (ms: number) => new Date(new Date(ms).toDateString()).getTime();
+  const days = Math.round((dayStart(at) - dayStart(now)) / 86_400_000);
+  if (days === 0) return `${time} today`;
+  if (days === 1) return `${time} tomorrow`;
+  if (days > 1 && days < 7) return `${d.toLocaleDateString("en-GB", { weekday: "short" })} ${time}`;
+  return `${d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}, ${time}`;
 }
 
 function ActionButton({ label, primary, busy, disabled, onPress }: { label: string; primary?: boolean; busy?: boolean; disabled?: boolean; onPress: () => void }) {
@@ -338,6 +368,10 @@ const styles = StyleSheet.create({
   highlighted: { borderColor: colors.accent },
   pressed: { opacity: 0.85 },
   cardTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm },
+  until: { alignSelf: "flex-start", marginTop: 2, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, backgroundColor: "#1f2027" },
+  untilSoon: { backgroundColor: "#2a2008" },
+  untilText: { color: "#c9cad1", fontSize: 12, ...font("600") },
+  untilTextSoon: { color: "#fbd56b" },
   team: { flex: 1, color: colors.muted, fontSize: 12, ...font("600"), textTransform: "uppercase", letterSpacing: 0.5 },
   meta: { flexDirection: "row", alignItems: "center", gap: 6 },
   time: { color: colors.muted, fontSize: 12, ...font("400") },

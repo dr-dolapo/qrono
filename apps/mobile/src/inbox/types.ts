@@ -13,6 +13,8 @@ export interface InboxItem {
   unread: boolean;
   actions: InboxAction[];
   ref: { membershipId?: string; participantId?: string; inviteId?: string; noteId?: string; taskId?: string };
+  /** When it stops mattering ("start": the event starts; "end": it ends; "resend": the program is sent again, or the event starts). Then it moves to Archived. */
+  until: { at: string; reason: "start" | "end" | "resend" } | null;
 }
 
 export interface InboxData {
@@ -29,7 +31,8 @@ export type ArchiveOutcome =
   | "joined_team"
   | "declined_invite"
   | "opened"
-  | "dismissed";
+  | "dismissed"
+  | "expired";
 
 /** One row of GET /api/me/inbox/archive: something you dealt with in the last 60 days. */
 export interface ArchivedItem {
