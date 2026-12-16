@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.0](https://github.com/dr-dolapo/qrono/compare/v1.1.0...v1.2.0) (2026-12-16)
+
+
+### New
+
+* mobile Profile as grouped lists with a fix-it card ([39f67a4](https://github.com/dr-dolapo/qrono/commit/39f67a4a39bb8a7a975b0975e93b9ffeb5ba412e))
+* mobile Profile as grouped lists with a fix-it card ([5e69fbd](https://github.com/dr-dolapo/qrono/commit/5e69fbd14b8e4b47446cb375d017a1ca0da51968))
+
 ## [1.1.0](https://github.com/dr-dolapo/qrono/compare/v1.0.0...v1.1.0) (2026-12-16)
 
 
