@@ -147,8 +147,10 @@ new build. To check, compare the runtime version on an update and a build on exp
 - The first Android build creates the app's signing key on Expo's servers.
 
 **Google Play** (so production builds go to the store by themselves)
-1. In Google Cloud (the project linked to the Play Console), create a **service account** and
-   a **JSON key** for it, following Expo's guide: "Creating a Google Service Account key".
+1. In Google Cloud, open the Firebase project `qrono-fd89f` (a Firebase project is a Google
+   Cloud project; Play no longer needs a project linked to it). Turn on the **Google Play
+   Android Developer API**, then create a **service account** and a **JSON key** for it,
+   following Expo's guide: "Creating a Google Service Account key".
 2. In **Play Console → Users and permissions**, invite the service account's email and give
    it access to Qrono with permission to **release to production** (and manage testing tracks).
 3. On expo.dev: **project → Credentials → Android → uk.co.qrono.app → Service credentials →
