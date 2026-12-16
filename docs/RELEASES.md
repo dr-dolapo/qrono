@@ -37,7 +37,8 @@ commit", the commits inside are used, and those are written the same way.
 **Store builds are always your call.** Nothing builds for the stores on its own. When you're
 ready, run **Actions → Mobile build → Run workflow** with **all** phones and **production**:
 iPhone and Android together, so both stores carry the same version. iPhone goes on to
-TestFlight; submit both for review when they're ready. Preview (test) builds are run the same
+TestFlight (submit it for App Store review when ready); Android goes straight to Google Play's
+production track and out to customers once Google's review passes. Preview (test) builds are run the same
 way, with **preview**.
 
 To release sooner, merge the release pull request whenever you like. To hold a release, don't.

@@ -115,7 +115,7 @@ On GitHub, go to **Actions → Mobile build → Run workflow**, then choose:
 | Platform | Profile | What you get |
 |---|---|---|
 | `android` | `preview` | An APK to install straight onto Android phones. The download link and QR code are on expo.dev under **Builds**. |
-| `android` | `production` | An App Bundle for Google Play. |
+| `android` | `production` | An App Bundle, sent to Google Play's **production** track when it finishes and released to customers once Google's review passes. |
 | `ios` | `production` | An iPhone build, uploaded to App Store Connect automatically. It appears in **TestFlight** about 15 minutes after the build finishes. |
 
 The job starts the build and finishes. The build itself takes about 10–20 minutes on
@@ -145,6 +145,22 @@ new build. To check, compare the runtime version on an update and a build on exp
   accounts → Generate new private key) on expo.dev: **project → Credentials → Android →
   FCM V1 service account key**. It is a secret: never commit it.
 - The first Android build creates the app's signing key on Expo's servers.
+
+**Google Play** (so production builds go to the store by themselves)
+1. In Google Cloud (the project linked to the Play Console), create a **service account** and
+   a **JSON key** for it, following Expo's guide: "Creating a Google Service Account key".
+2. In **Play Console → Users and permissions**, invite the service account's email and give
+   it access to Qrono with permission to **release to production** (and manage testing tracks).
+3. On expo.dev: **project → Credentials → Android → uk.co.qrono.app → Service credentials →
+   Google service account key for Expo Submit**, upload the JSON key. It's a secret: never
+   commit it or paste it anywhere else.
+4. The app's store listing, content rating and other setup tasks in Play Console must be
+   complete, or Google holds the release as a draft.
+
+Builds started with the `production` profile are then submitted with `--auto-submit` to the
+production track as a completed release (`eas.json → submit.production.android`). Google
+reviews it, then it goes out to everyone. To slow that down later, set `releaseStatus` to
+`draft` (you press Release in Play Console) or `track` to `internal`.
 
 **iOS** (needs Admin access on the Apple Developer account)
 1. In App Store Connect, create the app: name **Qrono**, bundle ID `uk.co.qrono.app`. Done:
