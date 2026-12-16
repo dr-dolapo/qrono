@@ -52,7 +52,9 @@ describe("notes that go out of date", () => {
     const res = (await ada.get("/api/me/inbox")).json;
     expect(res.items.map((i: any) => i.key)).toEqual(["note:n_keep"]);
     expect(res.unread).toBe(1);
-    const archived = (await ada.get("/api/me/inbox/archive")).json.items;
+    // Older apps get "dismissed"; the new one asks for "expired".
+    expect((await ada.get("/api/me/inbox/archive")).json.items.every((a: any) => a.outcome === "dismissed")).toBe(true);
+    const archived = (await ada.get("/api/me/inbox/archive?expired=1")).json.items;
     expect(archived.map((a: any) => [a.key, a.outcome]).sort()).toEqual([
       ["note:n_back", "expired"],
       ["note:n_due", "expired"],

@@ -26,7 +26,7 @@ const OUTCOME: Record<ArchiveOutcome, { label: string; yes: boolean; mark?: stri
 
 /** Inbox items you've dealt with, newest first, grouped by day. Kept for 60 days. */
 export default function Archived() {
-  const { data, error, loading, refreshing, refresh } = useApi<{ items: ArchivedItem[]; keepDays: number }>("/me/inbox/archive");
+  const { data, error, loading, refreshing, refresh } = useApi<{ items: ArchivedItem[]; keepDays: number }>("/me/inbox/archive?expired=1");
   const keepDays = data?.keepDays ?? 60;
 
   const sections: { key: string; title: string; data: ArchivedItem[] }[] = [];
@@ -78,7 +78,7 @@ export default function Archived() {
 }
 
 function Row({ item }: { item: ArchivedItem }) {
-  const o = OUTCOME[item.outcome];
+  const o = OUTCOME[item.outcome] ?? OUTCOME.dismissed;
   const open = item.eventId ? () => router.push({ pathname: "/events/[id]", params: { id: item.eventId!, team: item.teamName ?? "" } }) : undefined;
   return (
     <Pressable
