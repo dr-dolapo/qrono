@@ -1,12 +1,12 @@
-# Deploys Qrono to Cloudflare whenever main changes (or when run by hand).
-# One-time setup is in docs/DEPLOYMENT.md.
+# Deploys Qrono to Cloudflare. Releases do this (release.yml, when a "Release Qrono x.y.z"
+# pull request is merged); you can also run it by hand: Actions → Deploy → Run workflow.
+# One-time setup is in docs/DEPLOYMENT.md; how releases work is in docs/RELEASES.md.
 #
 #   checks → database migrations → API Worker → web Worker → health check
 name: Deploy
 
 on:
-  push:
-    branches: [main]
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -207,7 +207,7 @@ jobs:
           EMAIL_MODE: ${{ steps.prepare.outputs.email_mode }}
         run: |
           {
-            echo "### Qrono is live"
+            echo "### Qrono $(node -p "require('./package.json').version") is live"
             echo ""
             echo "**$APP_ORIGIN**"
             echo ""

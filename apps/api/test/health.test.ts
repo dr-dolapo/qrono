@@ -1,3 +1,4 @@
+import { VERSION } from "../src/version";
 import { describe, expect, it } from "vitest";
 import { app } from "../src/app";
 import type { Env } from "../src/env";
@@ -29,7 +30,7 @@ describe("GET /api/health", () => {
   it("reports ok when the database answers", async () => {
     const res = await app.request("/api/health", {}, envWith(workingDb));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ service: "qrono-api", env: "test", database: "ok" });
+    expect(await res.json()).toEqual({ service: "qrono-api", version: VERSION, env: "test", database: "ok" });
   });
 
   it("returns 503 when the database is down", async () => {

@@ -16,6 +16,15 @@
 name: Mobile build
 
 on:
+  # Releases call this when the native code changed (release.yml), for both platforms at once.
+  workflow_call:
+    inputs:
+      platform:
+        type: string
+        default: all
+      profile:
+        type: string
+        default: production
   workflow_dispatch:
     inputs:
       platform:

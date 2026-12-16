@@ -1,3 +1,5 @@
+import { VERSION } from "./version";
+
 /** Error returned by the Qrono API: a message plus optional per-field messages. */
 export class ApiError extends Error {
   constructor(
@@ -10,6 +12,22 @@ export class ApiError extends Error {
   }
 }
 
+/** A tab left open across a release: tell the page once, so it can offer a reload. */
+let newerSeen = false;
+function noteServerVersion(server: string | null) {
+  if (!server || newerSeen || !isNewer(server, VERSION)) return;
+  newerSeen = true;
+  window.dispatchEvent(new CustomEvent("qrono:new-version", { detail: server }));
+}
+
+/** "1.2.0" is newer than "1.1.9". */
+export function isNewer(a: string, b: string): boolean {
+  const pa = a.split(".").map(Number);
+  const pb = b.split(".").map(Number);
+  for (let i = 0; i < 3; i++) if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) > (pb[i] ?? 0);
+  return false;
+}
+
 /** Calls the API on the same origin with the session cookie. Throws ApiError on failure. */
 export async function api<T>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {
   let res: Response;
@@ -17,12 +35,14 @@ export async function api<T>(path: string, options: { method?: string; body?: un
     res = await fetch(`/api${path}`, {
       method: options.method ?? (options.body !== undefined ? "POST" : "GET"),
       credentials: "same-origin",
-      headers: options.body !== undefined ? { "Content-Type": "application/json" } : undefined,
+      // Which app and release is asking, for support (docs/RELEASES.md).
+      headers: { "X-Qrono-Client": `web ${VERSION}`, ...(options.body !== undefined ? { "Content-Type": "application/json" } : {}) },
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     });
   } catch {
     throw new ApiError(0, "Can't reach Qrono. Check your connection and try again.");
   }
+  noteServerVersion(res.headers.get("X-Qrono-Version"));
 
   const data = res.headers.get("Content-Type")?.includes("application/json") ? await res.json() : null;
   if (!res.ok) {

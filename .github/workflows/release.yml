@@ -1,0 +1,139 @@
+# Releases (docs/RELEASES.md). One version number for the whole of Qrono: web, API, Console
+# and the iPhone and Android apps.
+#
+# Every merge to main updates a "Release Qrono x.y.z" pull request, with a changelog made from
+# the pull request titles since the last release (feat: → x.Y.0, fix: → x.y.Z). Merging that
+# pull request is the release:
+#
+#   1. tags it vx.y.z and publishes the changelog on GitHub
+#   2. deploys web, API, Console, CRM and the site (deploy.yml)
+#   3. sends the phone apps' update to customers, iPhone and Android in one go, labelled x.y.z
+#   4. if the native code changed since the last store build, starts iPhone and Android store
+#      builds together (mobile-build.yml), so both stores get the same version
+#
+# Needs: Settings → Actions → General → "Allow GitHub Actions to create and approve pull
+# requests" turned on, for the release pull request.
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    outputs:
+      released: ${{ steps.release.outputs.release_created }}
+      version: ${{ steps.release.outputs.version }}
+      tag: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@v4
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  deploy:
+    needs: release-please
+    if: needs.release-please.outputs.released == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/deploy.yml
+    secrets: inherit
+
+  phones:
+    needs: [release-please, deploy]
+    if: needs.release-please.outputs.released == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      needs_build: ${{ steps.native.outputs.needs_build }}
+    defaults:
+      run:
+        working-directory: apps/mobile
+    env:
+      VERSION: ${{ needs.release-please.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release-please.outputs.tag }}
+
+      - name: Check Expo is set up
+        id: setup
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::warning title=Phones not updated::Add the EXPO_TOKEN secret to send releases to phones (apps/mobile/README.md)."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.setup.outputs.ready == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+
+      - if: steps.setup.outputs.ready == 'true'
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          packager: npm
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - if: steps.setup.outputs.ready == 'true'
+        run: npm ci
+
+      # One update for both platforms, so iPhone x.y.z and Android x.y.z are the same app.
+      # It reaches every store build with matching native code; newer native code waits for
+      # the store builds below.
+      - name: Send ${{ env.VERSION }} to customers' phones
+        if: steps.setup.outputs.ready == 'true'
+        run: eas update --channel production --platform all --message "Qrono $VERSION" --non-interactive
+
+      # Is there a store build, for each platform, with this release's native code?
+      - name: Check whether the stores need new builds
+        id: native
+        if: steps.setup.outputs.ready == 'true'
+        run: |
+          needs_build=false
+          for platform in ios android; do
+            runtime=$(npx expo-updates runtimeversion:resolve --platform "$platform" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).runtimeVersion))')
+            found=$(eas build:list --platform "$platform" --runtime-version "$runtime" --build-profile production --json --non-interactive --limit 1 | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const b=JSON.parse(s||"[]");console.log(b.filter(x=>!["errored","canceled"].includes(String(x.status).toLowerCase())).length)})')
+            echo "$platform: native code $runtime, store builds: $found"
+            if [ "$found" = "0" ]; then needs_build=true; fi
+          done
+          echo "needs_build=$needs_build" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Qrono $VERSION on phones"
+            echo ""
+            if [ "$needs_build" = "true" ]; then
+              echo "The native code changed, so iPhone and Android store builds of $VERSION are starting. iPhone goes to TestFlight; submit both for review when they're ready."
+            else
+              echo "Sent to iPhone and Android as an update. No store build needed."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  store-builds:
+    needs: [release-please, phones]
+    if: needs.phones.outputs.needs_build == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/mobile-build.yml
+    with:
+      platform: all
+      profile: production
+    secrets: inherit

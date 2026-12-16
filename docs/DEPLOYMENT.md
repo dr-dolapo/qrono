@@ -1,8 +1,9 @@
 # Deploying Qrono to Cloudflare
 
-Qrono deploys itself from GitHub. **Every merge to `main`** runs the checks, applies database
-changes, and deploys the API and the web app to your Cloudflare account. You can also run it by
-hand from the **Actions** tab, under **Deploy → Run workflow**.
+Qrono deploys itself from GitHub. **Each release** (merging a "Release Qrono x.y.z" pull request,
+see [RELEASES.md](RELEASES.md)) runs the checks, applies database changes, and deploys the API and
+the web app to your Cloudflare account. You can also run it by hand from the **Actions** tab, under
+**Deploy → Run workflow**.
 
 ```
 checks → database migrations → API Worker (qrono-api) → web Worker (qrono-web) → health check

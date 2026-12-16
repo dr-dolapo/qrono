@@ -123,8 +123,10 @@ expo.dev. Store builds point at `https://app.qrono.co.uk` (set per profile in `e
 
 ### Updates without reinstalling
 
-Every merge to `main` that changes the app is published as an over-the-air update to
-installed builds. The app downloads it in the background (on launch and whenever it
+Every merge to `main` that changes the app is published as an over-the-air update to the
+**test** builds (the `preview` channel). **Customers' builds (`production`) only get releases**:
+merging a "Release Qrono x.y.z" pull request sends that version to iPhone and Android in one go,
+and starts store builds for both if the native code changed (see `docs/RELEASES.md`). The app downloads it in the background (on launch and whenever it
 comes back to the foreground) and shows **"A new version of Qrono is ready. Restart"**.
 
 An update only reaches builds made from the **same native code**. The runtime version
@@ -132,8 +134,6 @@ is a fingerprint of the native parts (see `app.config.js`). If a change adds or 
 a native module, older builds don't get it: run **Mobile build** again and install the
 new build. To check, compare the runtime version on an update and a build on expo.dev.
 
-> Before the public App Store / Play launch, consider releasing `production` updates by
-> hand instead of on every merge, so testers see changes before customers do.
 
 ### One-time setup
 

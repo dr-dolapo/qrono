@@ -130,12 +130,13 @@ export function User() {
                 ) : (
                   <table className="table">
                     <thead>
-                      <tr><th>Device</th><th>Signed in</th><th>Last seen</th></tr>
+                      <tr><th>Device</th><th>Qrono version</th><th>Signed in</th><th>Last seen</th></tr>
                     </thead>
                     <tbody>
                       {data.sessions.map((s, i) => (
                         <tr key={i}>
                           <td><b>{s.device}</b></td>
+                          <td>{s.version ?? <span className="muted">Before 1.1.0</span>}</td>
                           <td className="nowrap">{when(s.startedAt)}</td>
                           <td className="nowrap">{s.lastSeenAt ? relative(s.lastSeenAt) : "—"}</td>
                         </tr>
