@@ -30,10 +30,15 @@ commit", the commits inside are used, and those are written the same way.
    - tags it `vx.y.z` and publishes the release notes;
    - deploys the web app, API, Console, CRM and website (Deploy);
    - sends the phone apps' update to customers, **iPhone and Android in one go**, labelled x.y.z;
-   - if the release changes the app's native code, starts **iPhone and Android store builds
-     together**, so both stores get the same version. iPhone goes on to TestFlight; submit both
-     for review when they're ready. Until a phone installs the new store build it stays on the
-     last update its native code can run.
+   - checks whether the release changes the app's native code. If it does, the run's summary
+     (Actions → Release) says so: phones on the current store builds stay on the last update
+     they can run until new store builds are installed.
+
+**Store builds are always your call.** Nothing builds for the stores on its own. When you're
+ready, run **Actions → Mobile build → Run workflow** with **all** phones and **production**:
+iPhone and Android together, so both stores carry the same version. iPhone goes on to
+TestFlight; submit both for review when they're ready. Preview (test) builds are run the same
+way, with **preview**.
 
 To release sooner, merge the release pull request whenever you like. To hold a release, don't.
 

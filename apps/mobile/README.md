@@ -126,7 +126,8 @@ expo.dev. Store builds point at `https://app.qrono.co.uk` (set per profile in `e
 Every merge to `main` that changes the app is published as an over-the-air update to the
 **test** builds (the `preview` channel). **Customers' builds (`production`) only get releases**:
 merging a "Release Qrono x.y.z" pull request sends that version to iPhone and Android in one go,
-and starts store builds for both if the native code changed (see `docs/RELEASES.md`). The app downloads it in the background (on launch and whenever it
+and says in the run's summary if the native code changed, so new store builds are needed. Store
+builds are only ever started by hand (Mobile build), for both platforms together (see `docs/RELEASES.md`). The app downloads it in the background (on launch and whenever it
 comes back to the foreground) and shows **"A new version of Qrono is ready. Restart"**.
 
 An update only reaches builds made from the **same native code**. The runtime version
@@ -163,8 +164,10 @@ new build. To check, compare the runtime version on an update and a build on exp
 npm install -g eas-cli
 eas build --profile preview --platform android
 eas submit --platform all          # upload the latest store builds
-eas update --channel production    # a JavaScript-only fix to installed store builds
 ```
+
+Don't publish to the `production` channel by hand: customers' phones get updates from releases,
+so every update carries a version number (`docs/RELEASES.md`).
 
 ## App icon
 

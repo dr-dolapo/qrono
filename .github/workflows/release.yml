@@ -8,8 +8,8 @@
 #   1. tags it vx.y.z and publishes the changelog on GitHub
 #   2. deploys web, API, Console, CRM and the site (deploy.yml)
 #   3. sends the phone apps' update to customers, iPhone and Android in one go, labelled x.y.z
-#   4. if the native code changed since the last store build, starts iPhone and Android store
-#      builds together (mobile-build.yml), so both stores get the same version
+#   4. checks whether the native code changed since the last store builds. If it did, it says
+#      so in the run's summary; store builds stay your decision (Actions → Mobile build).
 #
 # Needs: Settings → Actions → General → "Allow GitHub Actions to create and approve pull
 # requests" turned on, for the release pull request.
@@ -56,8 +56,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-    outputs:
-      needs_build: ${{ steps.native.outputs.needs_build }}
     defaults:
       run:
         working-directory: apps/mobile
@@ -116,24 +114,17 @@ jobs:
             echo "$platform: native code $runtime, store builds: $found"
             if [ "$found" = "0" ]; then needs_build=true; fi
           done
-          echo "needs_build=$needs_build" >> "$GITHUB_OUTPUT"
+          if [ "$needs_build" = "true" ]; then
+            echo "::warning title=Store builds needed for $VERSION::The native code changed. Run Mobile build (all, production) when you're ready."
+          fi
           {
             echo "### Qrono $VERSION on phones"
             echo ""
             if [ "$needs_build" = "true" ]; then
-              echo "The native code changed, so iPhone and Android store builds of $VERSION are starting. iPhone goes to TestFlight; submit both for review when they're ready."
+              echo "**The native code changed.** Phones on the current store builds can't run $VERSION, so they stay on the last update they can run."
+              echo ""
+              echo "When you're ready: Actions → **Mobile build** → Run workflow, with **all** phones and **production**. Build both together so iPhone and Android stay on the same version."
             else
               echo "Sent to iPhone and Android as an update. No store build needed."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
-
-  store-builds:
-    needs: [release-please, phones]
-    if: needs.phones.outputs.needs_build == 'true'
-    permissions:
-      contents: read
-    uses: ./.github/workflows/mobile-build.yml
-    with:
-      platform: all
-      profile: production
-    secrets: inherit
