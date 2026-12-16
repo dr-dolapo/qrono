@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.1](https://github.com/dr-dolapo/qrono/compare/v1.2.0...v1.2.1) (2026-12-16)
+
+
+### Fixed
+
+* no billing call to action in the phone apps ([96018e1](https://github.com/dr-dolapo/qrono/commit/96018e1d9e2ebfd4f890bca41c9caf4cfb7e7d05))
+* no billing call to action in the phone apps ([f087dfb](https://github.com/dr-dolapo/qrono/commit/f087dfbf538e7077bb54698fd3a293e9bf974279))
+
 ## [1.2.0](https://github.com/dr-dolapo/qrono/compare/v1.1.0...v1.2.0) (2026-12-16)
 
 
