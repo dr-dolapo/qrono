@@ -108,6 +108,18 @@ describe("trial (QR048, PRD §11.2)", () => {
     expect(billing.json.subscription).toMatchObject({ state: "read_only", reason: "trial_ended" });
   });
 
+  it("tells the phone apps who to ask, never where to pay (App Store rules)", async () => {
+    const created = await owner.post(`/api/teams/${teamId}/events`, { name: "Carol service", startAt: startIn(10) });
+    setSub({ trial_ends_at: iso(Date.now() - 1000) });
+    for (const client of ["ios 1.1.0 (45)", "android 1.1.0 (12)", "mobile"]) {
+      const res = await owner.request("PATCH", `/api/events/${created.json.event.id}`, { name: "Carols" }, { "X-Qrono-Client": client });
+      expect(res.status).toBe(402);
+      expect(res.json.code).toBe("read_only");
+      expect(res.json.error).toBe("This team is view-only for now, so changes can't be made. Ask your team's Admin about it. Everything you've made is safe.");
+      expect(res.json.error).not.toMatch(/billing|plan|pay|upgrade|trial/i);
+    }
+  });
+
   it("still lets an event that's already live be run", async () => {
     const created = await owner.post(`/api/teams/${teamId}/events`, { name: "Sunday service", startAt: startIn(1) });
     const eventId = created.json.event.id;
@@ -135,6 +147,9 @@ describe("user limits (QR056, PRD §11.4)", () => {
     expect(fifth.status).toBe(409);
     expect(fifth.json.code).toBe("user_limit");
     expect(fifth.json.error).toBe("The Starter plan allows up to 4 people, and this team has 4. An Admin can upgrade on the Billing page.");
+    const fromPhone = await owner.request("POST", `/api/teams/${teamId}/invites`, { email: "e@example.com", role: "member" }, { "X-Qrono-Client": "ios 1.1.0 (45)" });
+    expect(fromPhone.json.code).toBe("user_limit");
+    expect(fromPhone.json.error).toBe("This team has room for 4 people and they're all taken. Ask your team's Admin about it.");
     // Re-inviting someone already invited doesn't take another place.
     expect((await owner.post(`/api/teams/${teamId}/invites`, { email: "d@example.com", role: "member" })).status).toBe(201);
   });
