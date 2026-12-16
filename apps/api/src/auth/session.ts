@@ -1,3 +1,4 @@
+import { clientOf } from "../clientVersion";
 import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { AppEnv, AuthedUser } from "../env";
@@ -15,6 +16,7 @@ interface SessionRow {
   session_id: string;
   expires_at: string;
   last_seen_at: string;
+  client: string | null;
   id: string;
   first_name: string;
   last_name: string;
@@ -36,9 +38,13 @@ function isSecure(c: Context<AppEnv>): boolean {
   return c.env.APP_ORIGIN.startsWith("https://");
 }
 
-/** True when the request comes from the mobile app, which keeps its session token itself. */
+/**
+ * True when the request comes from a phone app, which keeps its session token itself. Apps
+ * from 1.1.0 send "ios 1.1.0 (45)" or "android …"; older ones and the sales app send "mobile".
+ */
 export function isMobileClient(c: Context<AppEnv>): boolean {
-  return c.req.header(CLIENT_HEADER)?.toLowerCase() === "mobile";
+  const client = c.req.header(CLIENT_HEADER)?.toLowerCase() ?? "";
+  return client === "mobile" || client.startsWith("ios ") || client.startsWith("android ");
 }
 
 /** The token from an `Authorization: Bearer <token>` header, if any. */
@@ -61,9 +67,9 @@ export async function startSession(c: Context<AppEnv>, userId: string): Promise<
   const token = newSecretToken();
   const expires = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000);
   await c.env.DB.prepare(
-    "INSERT INTO sessions (id, user_id, token_hash, expires_at, user_agent) VALUES (?, ?, ?, ?, ?)",
+    "INSERT INTO sessions (id, user_id, token_hash, expires_at, user_agent, client) VALUES (?, ?, ?, ?, ?, ?)",
   )
-    .bind(newId(), userId, await sha256Hex(token), expires.toISOString(), c.req.header("User-Agent")?.slice(0, 300) ?? null)
+    .bind(newId(), userId, await sha256Hex(token), expires.toISOString(), c.req.header("User-Agent")?.slice(0, 300) ?? null, clientOf(c))
     .run();
 
   if (!isMobileClient(c)) {
@@ -99,7 +105,7 @@ export const loadSession: MiddlewareHandler<AppEnv> = async (c, next) => {
   const token = bearer ?? getCookie(c, SESSION_COOKIE);
   if (token) {
     const row = await c.env.DB.prepare(
-      `SELECT s.id AS session_id, s.expires_at, s.last_seen_at,
+      `SELECT s.id AS session_id, s.expires_at, s.last_seen_at, s.client,
               u.id, u.first_name, u.last_name, u.email, u.email_verified_at
          FROM sessions s JOIN users u ON u.id = s.user_id
         WHERE s.token_hash = ?`,
@@ -117,11 +123,13 @@ export const loadSession: MiddlewareHandler<AppEnv> = async (c, next) => {
         email: row.email,
         emailVerified: row.email_verified_at !== null,
       });
-      if (now - Date.parse(row.last_seen_at) > TOUCH_INTERVAL_MS) {
+      // Which app and release this session is on: written when it changes (an update), else hourly.
+      const client = clientOf(c) ?? row.client;
+      if (client !== row.client || now - Date.parse(row.last_seen_at) > TOUCH_INTERVAL_MS) {
         inBackground(
           c,
-          c.env.DB.prepare("UPDATE sessions SET last_seen_at = ? WHERE id = ?")
-            .bind(new Date(now).toISOString(), row.session_id)
+          c.env.DB.prepare("UPDATE sessions SET last_seen_at = ?, client = ? WHERE id = ?")
+            .bind(new Date(now).toISOString(), client, row.session_id)
             .run(),
         );
       }

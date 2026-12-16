@@ -1,3 +1,5 @@
+import { VERSION } from "./version";
+
 /** Error from the Console API: a message, optional per-field messages and a code. */
 export class ApiError extends Error {
   constructor(
@@ -17,7 +19,7 @@ export async function api<T>(path: string, options: { method?: string; body?: un
     res = await fetch(`/api/console${path}`, {
       method: options.method ?? (options.body !== undefined ? "POST" : "GET"),
       credentials: "same-origin",
-      headers: options.body !== undefined ? { "Content-Type": "application/json" } : undefined,
+      headers: { "X-Qrono-Client": `console ${VERSION}`, ...(options.body !== undefined ? { "Content-Type": "application/json" } : {}) },
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     });
   } catch {
@@ -110,7 +112,7 @@ export interface TeamDetail {
 export interface UserDetail {
   user: { id: string; name: string; firstName: string; email: string; phone: string | null; verified: boolean; createdAt: string; deleted: boolean };
   teams: { id: string; name: string; role: string; status: string }[];
-  sessions: { startedAt: string; lastSeenAt: string | null; expiresAt: string; device: string }[];
+  sessions: { startedAt: string; lastSeenAt: string | null; expiresAt: string; device: string; version: string | null }[];
   devices: { platform: string; lastSeenAt: string; addedAt: string }[];
   history: { action: string; reason: string | null; at: string; staff: string | null }[];
 }

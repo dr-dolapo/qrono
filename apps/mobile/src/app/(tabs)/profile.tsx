@@ -1,16 +1,15 @@
-import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
 import { router, useFocusEffect } from "expo-router";
 import * as Updates from "expo-updates";
 import * as WebBrowser from "expo-web-browser";
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Alert, AppState, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, AppState, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LiveUpdates } from "../../../modules/qrono-live-updates/src";
 import { useAuth } from "../../auth/AuthProvider";
 import { loadBlocked, unblockPerson } from "../../chat/api";
 import { Button } from "../../components/Button";
-import { ApiError, api } from "../../lib/api";
+import { ApiError, BUILD, RELEASE, api } from "../../lib/api";
 import { colors, font, radius, space } from "../../theme";
 import { dismissKeyboardOnSwipe } from "../../lib/keyboard";
 
@@ -282,8 +281,10 @@ function PushStatus() {
 
 function AppInfo() {
   const [checking, setChecking] = useState(false);
-  const version = Constants.expoConfig?.version ?? "—";
-  const updateId = Updates.updateId ? Updates.updateId.slice(0, 8) : "built-in";
+  const platform = Platform.OS === "ios" ? "iPhone" : "Android";
+  // What support needs to know: the release (the same number on iPhone, Android and web), then
+  // the store build and which over-the-air update is running.
+  const detail = [`${platform} build ${BUILD ?? "—"}`, Updates.updateId ? `update ${Updates.updateId.slice(0, 8)}` : "no updates yet"].join(" · ");
 
   async function checkForUpdate() {
     if (!Updates.isEnabled || __DEV__) return Alert.alert("Updates", "Updates aren't available in this build.");
@@ -307,11 +308,19 @@ function AppInfo() {
     <View style={styles.card}>
       <View style={styles.row}>
         <Text style={[styles.label, { flex: 1 }]}>Version</Text>
-        <Text style={styles.muted}>
-          {version} · {updateId}
-        </Text>
+        <Text style={styles.versionText}>Qrono {RELEASE}</Text>
       </View>
+      <Text style={styles.hint}>{detail}</Text>
       <Button label={checking ? "Checking…" : "Check for updates"} variant="secondary" onPress={checkForUpdate} disabled={checking} />
+      <Button
+        label="Contact support"
+        variant="secondary"
+        onPress={() =>
+          void Linking.openURL(
+            `mailto:support@qrono.co.uk?subject=${encodeURIComponent(`Help with Qrono ${RELEASE} (${platform})`)}&body=${encodeURIComponent(`\n\n—\nQrono ${RELEASE}, ${detail}`)}`,
+          )
+        }
+      />
     </View>
   );
 }
@@ -325,6 +334,7 @@ const styles = StyleSheet.create({
   avatarText: { color: "#e9dbff", fontSize: 22, ...font("700") },
   name: { color: colors.text, fontSize: 20, ...font("700") },
   muted: { color: colors.muted, fontSize: 14, ...font("400") },
+  versionText: { color: colors.text, fontSize: 14, ...font("600") },
   hint: { color: colors.muted, fontSize: 13, lineHeight: 18, ...font("400") },
   editLink: { alignSelf: "flex-start", paddingVertical: 2 },
   link: { color: "#c48cff", fontSize: 14, ...font("600") },

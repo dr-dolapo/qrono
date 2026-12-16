@@ -2,11 +2,10 @@
 # a QR code on the pull request. Scan it with Expo Go to try the change on your phone.
 #
 # Merges to main publish to:
-#   main                  Expo Go (the QR code in apps/mobile/README.md)
-#   preview, production   installed builds (Android APK, TestFlight / App Store), which
-#                         download it in the background and offer a restart. A build only
-#                         gets updates matching its native code (app.config.js), so a
-#                         change that needs a new build never reaches older ones.
+#   main      Expo Go (the QR code in apps/mobile/README.md)
+#   preview   the Android test APK, which downloads it in the background and offers a restart.
+# Customers' phones (the production channel) only get releases: see release.yml and
+# docs/RELEASES.md. A build only gets updates matching its native code (app.config.js).
 #
 # Needs: the EXPO_TOKEN repository secret, and the Expo project ID in apps/mobile/app.json.
 # Until both are there, this workflow skips itself. See apps/mobile/README.md → "Previews".
@@ -88,11 +87,8 @@ jobs:
           QRONO_EXPO_GO: "1"
         run: eas update --channel main --message "main @ ${GITHUB_SHA::7}" --non-interactive
 
-      # Installed builds. Their runtime version is a fingerprint of the native code, so this
+      # Test builds. Their runtime version is a fingerprint of the native code, so this
       # reaches only builds made from the same native code. Others wait for a new build.
-      - name: Update installed builds
+      - name: Update test builds
         if: steps.setup.outputs.ready == 'true' && github.event_name == 'push'
-        run: |
-          for channel in preview production; do
-            eas update --channel "$channel" --message "main @ ${GITHUB_SHA::7}" --non-interactive
-          done
+        run: eas update --channel preview --message "main @ ${GITHUB_SHA::7}" --non-interactive

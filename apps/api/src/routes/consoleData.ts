@@ -377,9 +377,9 @@ export const consoleData = new Hono<ConsoleEnv>()
         .bind(user.id)
         .all<{ id: string; name: string; role: string; status: string }>(),
       db
-        .prepare("SELECT created_at, last_seen_at, expires_at, user_agent FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY last_seen_at DESC LIMIT 10")
+        .prepare("SELECT created_at, last_seen_at, expires_at, user_agent, client FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY last_seen_at DESC LIMIT 10")
         .bind(user.id, nowIso())
-        .all<{ created_at: string; last_seen_at: string | null; expires_at: string; user_agent: string | null }>(),
+        .all<{ created_at: string; last_seen_at: string | null; expires_at: string; user_agent: string | null; client: string | null }>(),
       db.prepare("SELECT platform, last_seen_at, created_at FROM device_tokens WHERE user_id = ? ORDER BY last_seen_at DESC").bind(user.id).all<{ platform: string; last_seen_at: string; created_at: string }>(),
       db
         .prepare(
@@ -393,7 +393,13 @@ export const consoleData = new Hono<ConsoleEnv>()
     return c.json({
       user: { id: user.id, name: name(user), firstName: user.first_name, email: user.email, phone: user.phone, verified: Boolean(user.email_verified_at), createdAt: user.created_at, deleted: Boolean(user.deleted_at) },
       teams: teams.results,
-      sessions: sessions.results.map((s) => ({ startedAt: s.created_at, lastSeenAt: s.last_seen_at, expiresAt: s.expires_at, device: describeAgent(s.user_agent) })),
+      sessions: sessions.results.map((s) => ({
+        startedAt: s.created_at,
+        lastSeenAt: s.last_seen_at,
+        expiresAt: s.expires_at,
+        device: describeAgent(s.user_agent),
+        version: describeClient(s.client),
+      })),
       devices: devices.results.map((d) => ({ platform: d.platform, lastSeenAt: d.last_seen_at, addedAt: d.created_at })),
       history: history.results.map((h) => ({ action: h.action, reason: h.reason, at: h.created_at, staff: h.staff_name })),
     });
@@ -659,6 +665,14 @@ async function sendStaffWelcome(c: Context<ConsoleEnv>, to: { id: string; firstN
       html: layout(`Welcome, ${to.firstName}`, body, "Choose a password", link, "This link works for 7 days. If you weren't expecting it, you can ignore this email."),
     }),
   );
+}
+
+/** "ios 1.1.0 (45)" → "iPhone app 1.1.0 (build 45)"; "web 1.1.0" → "Web 1.1.0" (docs/RELEASES.md). */
+function describeClient(client: string | null): string | null {
+  const m = client?.match(/^(\w+) (\S+)(?: \((.+)\))?$/);
+  if (!m) return null;
+  const app = { ios: "iPhone app", android: "Android app", web: "Web", console: "Console", crm: "CRM" }[m[1]!] ?? m[1]!;
+  return `${app} ${m[2]}${m[3] ? ` (build ${m[3]})` : ""}`;
 }
 
 /** "iPhone · Qrono app", "Chrome on Windows"… from a user agent, for the sign-ins list. */

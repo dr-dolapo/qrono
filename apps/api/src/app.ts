@@ -1,3 +1,5 @@
+import { versionHeader } from "./clientVersion";
+import { VERSION } from "./version";
 import { Hono } from "hono";
 import { etag } from "hono/etag";
 import { HTTPException } from "hono/http-exception";
@@ -23,6 +25,7 @@ import { sameOriginOnly, securityHeaders } from "./security";
 export const app = new Hono<AppEnv>().basePath("/api");
 
 app.use(securityHeaders);
+app.use(versionHeader);
 
 /** Liveness + database check. */
 app.get("/health", async (c) => {
@@ -33,7 +36,7 @@ app.get("/health", async (c) => {
     database = "error";
   }
   const status = database === "ok" ? 200 : 503;
-  return c.json({ service: "qrono-api", env: c.env.APP_ENV, database }, status);
+  return c.json({ service: "qrono-api", version: VERSION, env: c.env.APP_ENV, database }, status);
 });
 
 /**
