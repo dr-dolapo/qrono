@@ -1,8 +1,8 @@
 {
   "name": "qrono",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "Qrono \u2014 live events timing manager",
+  "description": "Qrono — live events timing manager",
   "workspaces": [
     "apps/api",
     "apps/web",
