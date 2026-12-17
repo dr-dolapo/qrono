@@ -55,6 +55,8 @@ export default function Welcome() {
   const paneIn = lift.interpolate({ inputRange: [0, 1], outputRange: [16, 0] });
   const paneScale = lift.interpolate({ inputRange: [0, 1], outputRange: [0.97, 1] });
   const paneBlur = lift.interpolate({ inputRange: [0, 1], outputRange: [1, PANE_INTENSITY] });
+  // 10 points below the glass's top edge, where its rounded corners have mostly curved in.
+  const clipTop = lift.interpolate({ inputRange: [0, 1], outputRange: [0, paneTop + 10] });
 
   return (
     <View style={styles.screen}>
@@ -62,16 +64,20 @@ export default function Welcome() {
         {/* On Android the glass can only blur what's inside a BlurTargetView, so the cards (and
             the hero's own background, so the glass isn't see-through) live in one. */}
         <BlurTargetView ref={blurTarget} style={[StyleSheet.absoluteFill, styles.heroBackground]}>
-          <Animated.View
-            style={[styles.cards, { top: cardsTop, height: 470 * k }]}
-            accessible={false}
-            importantForAccessibility="no-hide-descendants"
-          >
-            {CARDS.map((c, i) => (
-              <Drift key={i} still={still} delay={c.delay} left={c.left * k} top={c.top * k} rotate={c.rotate} scale={c.scale * k}>
-                {c.body}
-              </Drift>
-            ))}
+          {/* Once the glass is up, the cards are cut off just under its top edge, so none of them
+              pokes out unblurred above it, behind the status bar. */}
+          <Animated.View style={[styles.cardsClip, { top: clipTop }]}>
+            <Animated.View
+              style={[styles.cards, { top: Animated.subtract(cardsTop, clipTop), height: 470 * k }]}
+              accessible={false}
+              importantForAccessibility="no-hide-descendants"
+            >
+              {CARDS.map((c, i) => (
+                <Drift key={i} still={still} delay={c.delay} left={c.left * k} top={c.top * k} rotate={c.rotate} scale={c.scale * k}>
+                  {c.body}
+                </Drift>
+              ))}
+            </Animated.View>
           </Animated.View>
         </BlurTargetView>
         {open ? (
@@ -299,6 +305,7 @@ const styles = StyleSheet.create({
   paneSheen: { experimental_backgroundImage: "linear-gradient(160deg, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0.03) 60%)" },
   paneGrain: { width: undefined, height: undefined, opacity: 0.08 },
   paneHighlight: { position: "absolute", top: 0, left: 24, right: 24, height: 1, backgroundColor: "rgba(255,255,255,0.28)" },
+  cardsClip: { position: "absolute", left: 0, right: 0, bottom: 0, overflow: "hidden" },
   cards: { position: "absolute", left: 0, right: 0 },
   card: {
     position: "absolute",
