@@ -31,6 +31,14 @@
 .plan-btn:hover { border-color: #5b5c66; color: var(--ink); }
 .plan.is-fit .plan-btn { background: var(--ink); border-color: var(--ink); color: #0a0a0d; }
 .plan.is-fit .plan-btn:hover { background: #fff; }
+.counts { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.counts > div { padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
+.counts b { display: flex; align-items: center; gap: 6px; font-size: 20px; font-weight: 700; color: var(--ink); }
+.counts span { font-size: 12px; color: var(--ink-3); }
+.counts .counts-guests { border-left: 1px solid var(--line); background: rgba(179, 108, 240, 0.08); }
+.counts .counts-guests b { color: #dcbcfa; }
+.counts .counts-guests span { color: #c9a9ef; }
+.guests-note { max-width: 620px; margin: 24px auto 0; text-align: center; font-size: 14px; line-height: 1.5; color: var(--ink-3); }
 .feats { list-style: none; margin: 0; padding: 18px 0 0; border-top: 1px solid #1d1e24; display: grid; gap: 10px; }
 .feats li { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; line-height: 1.45; color: var(--ink-2); }
 .feats li svg { flex-shrink: 0; margin-top: 3px; }

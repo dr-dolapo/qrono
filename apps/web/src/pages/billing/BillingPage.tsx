@@ -24,10 +24,33 @@ const FEATURES: Record<Plan["id"], { text: string; hint?: string }[]> = {
     { text: "Live controls and the live screen" },
     { text: "Team chat and broadcasts" },
     { text: "iPhone and Android app" },
-    { text: "Guests on programs are free", hint: "People on your programs who aren't on the team don't count" },
   ],
-  standard: [{ text: "Room for 12 people: Admins, Planners and Members" }],
+  standard: [{ text: "Room for 12 team members: Admins, Planners and Members" }],
 };
+
+/** Who doesn't count toward a plan: shown under the plans. */
+const GUESTS = "Guests are the speakers, ministers, hosts and crew on your programs who aren't on your team. They get a personal link by email, with no app or account needed.";
+
+/** Team members the plan allows, beside the promise that guests are unlimited on every plan. */
+function Counts({ team, unit = "team members" }: { team: number; unit?: string }) {
+  return (
+    <div className="price-counts">
+      <div>
+        <b>{team}</b>
+        <span>{unit}</span>
+      </div>
+      <div className="price-counts-guests">
+        <b>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <path d="M7 8.5c-2 0-3.5 1.6-3.5 3.5S5 15.5 7 15.5c3.5 0 6.5-7 10-7 2 0 3.5 1.6 3.5 3.5S19 15.5 17 15.5c-3.5 0-6.5-7-10-7z" />
+          </svg>
+          Unlimited
+        </b>
+        <span>guests, free</span>
+      </div>
+    </div>
+  );
+}
 
 /** What choosing this plan would mean for the team now (mirrors the API's rules). */
 function relation(b: BillingSummary, plan: Plan, cycle: BillingCycle): "pay" | "current" | "renew" | "upgrade" | "downgrade" {
@@ -209,6 +232,7 @@ export function BillingPage() {
                     </p>
                     <p className="price-billed">{shownCycle === "monthly" ? "Billed monthly" : `${naira(plan.annualKobo)} billed yearly`}</p>
                   </div>
+                  <Counts team={plan.userLimit} />
                   <div className="price-cta">
                     {b.canManageBilling && (
                       <button
@@ -221,7 +245,6 @@ export function BillingPage() {
                         {busy === plan.id ? "Please wait…" : label}
                       </button>
                     )}
-                    <span>Up to {plan.userLimit} people</span>
                     {rel === "upgrade" && <span>Starts straight away. Unused time on your current plan is added on.</span>}
                     {rel === "downgrade" && <span>Takes effect on {billingDate(s.periodEnd!)}.</span>}
                     {tooSmall && <span className="tone-warn-text">This team has {b.usage.used} people, more than this plan allows.</span>}
@@ -249,6 +272,7 @@ export function BillingPage() {
                 <p className="price-amount">Custom</p>
                 <p className="price-billed">Yearly, per campus</p>
               </div>
+              <Counts team={20} unit="team members per campus" />
               <div className="price-cta">
                 <a className="price-button" href="mailto:support@qrono.co.uk?subject=Qrono%20Enterprise">
                   Talk to us
@@ -257,13 +281,15 @@ export function BillingPage() {
               </div>
               <ul className="price-features">
                 <li className="price-features-lead">Everything in Standard, plus</li>
-                <li><Icon name="check" /><span>A team for every campus, 20 people each</span></li>
+                <li><Icon name="check" /><span>A team for every campus</span></li>
                 <li><Icon name="check" /><span>Set up for you by our team</span></li>
                 <li><Icon name="check" /><span>One yearly invoice for every campus</span></li>
                 <li><Icon name="check" /><span>Head office overview <span className="soon-chip">Soon</span></span></li>
               </ul>
             </div>
           </div>
+
+          <p className="price-guests-note">{GUESTS}</p>
 
           {people > 12 && (
             <Alert kind="info">
