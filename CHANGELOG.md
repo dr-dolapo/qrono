@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.3.0](https://github.com/dr-dolapo/qrono/compare/v1.2.1...v1.3.0) (2026-12-17)
+
+
+### New
+
+* unlimited guests on every plan, shown on every pricing card ([1e5b30c](https://github.com/dr-dolapo/qrono/commit/1e5b30c1300772d91289128bde0c5092c2b917f8))
+* unlimited guests on every plan, shown on every pricing card ([af3f2bf](https://github.com/dr-dolapo/qrono/commit/af3f2bfc3b015f341a05eb043a83290aa055dfdf))
+
+
+### Fixed
+
+* welcome cards no longer show above the glass ([5fe6252](https://github.com/dr-dolapo/qrono/commit/5fe62523125d655ef64a4a4deabe48b69a80c0f1))
+
 ## [1.2.1](https://github.com/dr-dolapo/qrono/compare/v1.2.0...v1.2.1) (2026-12-16)
 
 
