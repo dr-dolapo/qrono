@@ -6,11 +6,14 @@ import { useAuth } from "../../auth/AuthContext";
 import { Alert, AuthLayout, SubmitButton, TextField } from "../../components/Form";
 import { useForm } from "../../useForm";
 import { browserTimeZone } from "../../time";
+import { ServiceRow, type ServiceDraft } from "../../components/RegularServicesFields";
+import { Icon } from "../../components/Icon";
 
+/** Church comes first and is chosen to start with: most teams are churches, and it shapes the words. */
 const ORG_TYPES = [
   { value: "church", label: "Church" },
-  { value: "company", label: "Company" },
-  { value: "other", label: "Other" },
+  { value: "company", label: "Company or organisation" },
+  { value: "other", label: "Something else" },
 ] as const;
 
 /** QR047: "How did you hear about us?" */
@@ -70,6 +73,8 @@ export function CreateTeam() {
   const [heard, setHeard] = useState("");
   const [heardDetail, setHeardDetail] = useState("");
   const [agentCode, setAgentCode] = useState("");
+  // Most churches meet on Sunday morning, so that's where the list starts.
+  const [services, setServices] = useState<ServiceDraft[]>([{ weekday: 0, frequency: "weekly", monthWeek: null, times: ["10:00"] }]);
   const form = useForm();
   const { user, refresh, setCurrentTeam } = useAuth();
   const navigate = useNavigate();
@@ -79,6 +84,11 @@ export function CreateTeam() {
   const submit = form.handle(async () => {
     if (!heard) {
       form.setFields({ heardAboutUs: "Tell us how you heard about Qrono." });
+      return;
+    }
+    const noTimes = services.findIndex((s) => s.times.length === 0);
+    if (noTimes >= 0) {
+      form.setFields({ [`regularServices.${noTimes}`]: "Add a time, or remove this day." });
       return;
     }
     const { team } = await api<{ team: { id: string } }>("/teams", {
@@ -91,6 +101,7 @@ export function CreateTeam() {
         heardAboutUs: heard,
         heardAboutUsDetail: heard === "other" ? heardDetail : "",
         agentCode: heard === "field_agent" ? agentCode : "",
+        regularServices: services,
       },
     });
     await refresh();
@@ -118,7 +129,7 @@ export function CreateTeam() {
         />
 
         <fieldset className="signup-question">
-          <legend>What kind of organisation is it?</legend>
+          <legend>What kind of organisation are you?</legend>
           <div className="chips">
             {ORG_TYPES.map((o) => (
               <label key={o.value} className={clsx("chip", orgType === o.value && "chip-on")}>
@@ -127,6 +138,33 @@ export function CreateTeam() {
               </label>
             ))}
           </div>
+        </fieldset>
+
+        <fieldset className="signup-question">
+          <legend>{orgType === "church" ? "When does your church hold services?" : "Does your team meet regularly?"}</legend>
+          <p className="field-hint">
+            {orgType === "church"
+              ? "Add a row for each day. Several services on one day share one program. When you plan an event, Qrono offers the next one first."
+              : "Add a row for each regular meeting, or leave this empty. When you plan an event, Qrono offers the next one first."}
+          </p>
+          <div className="rs-list">
+            {services.map((s, i) => (
+              <ServiceRow
+                key={i}
+                value={s}
+                onChange={(next) => setServices((list) => list.map((x, j) => (j === i ? next : x)))}
+                onRemove={() => setServices((list) => list.filter((_, j) => j !== i))}
+                error={form.fields[`regularServices.${i}`] ?? form.fields[`regularServices.${i}.times`]}
+              />
+            ))}
+          </div>
+          <button
+            type="button"
+            className="link-button rs-add"
+            onClick={() => setServices((list) => [...list, { weekday: 3, frequency: "weekly", monthWeek: null, times: ["18:00"] }])}
+          >
+            <Icon name="plus" /> Add another day
+          </button>
         </fieldset>
 
         <div className="field-row">

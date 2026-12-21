@@ -21,6 +21,8 @@ interface TaskRow {
   /** 0: no length yet (a draft item that's just a title). */
   duration_set: number;
   status: string;
+  link_key: string | null;
+  own_fields: string | null;
 }
 interface ParticipantRow {
   id: string;
@@ -55,7 +57,7 @@ async function loadAgenda(c: Context<AppEnv>, eventId: string) {
   const [stages, tasks] = await Promise.all([
     db.prepare("SELECT id, name, venue, sort_order FROM stages WHERE event_id = ? ORDER BY sort_order, created_at").bind(eventId).all<StageRow>(),
     db.prepare(
-      "SELECT id, stage_id, title, description, sort_order, duration_minutes, duration_set, status FROM tasks WHERE event_id = ? ORDER BY sort_order, created_at",
+      "SELECT id, stage_id, title, description, sort_order, duration_minutes, duration_set, status, link_key, own_fields FROM tasks WHERE event_id = ? ORDER BY sort_order, created_at",
     )
       .bind(eventId)
       .all<TaskRow>(),
@@ -165,6 +167,8 @@ export async function eventDetail(c: Context<AppEnv>, access: EventAccess) {
     assigneesByTask.set(a.task_id, [...(assigneesByTask.get(a.task_id) ?? []), a.participant_id]);
   }
 
+  const group = await serviceGroup(db, event);
+
   return {
     event: {
       id: event.id,
@@ -180,7 +184,13 @@ export async function eventDetail(c: Context<AppEnv>, access: EventAccess) {
       progressionMode: event.progression_mode,
       createdAt: event.created_at,
       updatedAt: event.updated_at,
+      regularServiceId: event.regular_service_id ?? null,
     },
+    /**
+     * Services on the same day planned as one program (7:00, 9:00, 11:00), earliest first.
+     * differs: this service has something the others don't. Null for a single event.
+     */
+    group,
     /** Team settings that shape how this event is shown and run. */
     team: {
       name: team.name,
@@ -225,6 +235,10 @@ export async function eventDetail(c: Context<AppEnv>, access: EventAccess) {
       startAt: times.get(t.id)!.startAt,
       endAt: times.get(t.id)!.endAt,
       assigneeIds: assigneesByTask.get(t.id) ?? [],
+      /** Shared by this part's copies in the other services of a group. */
+      linkKey: t.link_key,
+      /** What this service changed for itself: changes for all services leave these alone. */
+      ownFields: parseOwnFields(t.own_fields),
     })),
     participants: participants.results.map((p) => ({
       id: p.id,
@@ -239,5 +253,42 @@ export async function eventDetail(c: Context<AppEnv>, access: EventAccess) {
       respondedAt: p.responded_at,
     })),
     schedule: { endsAt: schedule.endsAt, overrunMinutes: schedule.overrunMinutes, endedAt },
+  };
+}
+
+function parseOwnFields(raw: string | null): string[] {
+  if (!raw) return [];
+  try {
+    const list = JSON.parse(raw);
+    return Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The services in an event's group and which of them differ from the shared program. */
+async function serviceGroup(db: D1Database, event: { id: string; service_group_id?: string | null }) {
+  if (!event.service_group_id) return null;
+  const { results } = await db
+    .prepare(
+      `SELECT e.id, e.start_at, e.status,
+              (SELECT COUNT(*) FROM tasks t WHERE t.event_id = e.id AND (t.link_key IS NULL OR (t.own_fields IS NOT NULL AND t.own_fields <> '[]'))) AS own,
+              (SELECT group_concat(t.link_key) FROM tasks t WHERE t.event_id = e.id AND t.link_key IS NOT NULL) AS keys
+         FROM events e WHERE e.service_group_id = ? ORDER BY e.start_at`,
+    )
+    .bind(event.service_group_id)
+    .all<{ id: string; start_at: string; status: string; own: number; keys: string | null }>();
+  if (results.length < 2) return null;
+  const sets = results.map((r) => new Set((r.keys ?? "").split(",").filter(Boolean)));
+  const all = new Set(sets.flatMap((s) => [...s]));
+  return {
+    id: event.service_group_id,
+    services: results.map((r, i) => ({
+      eventId: r.id,
+      startAt: r.start_at,
+      status: r.status,
+      // Its own parts or changes, or missing a part the others have.
+      differs: r.own > 0 || sets[i]!.size < all.size,
+    })),
   };
 }

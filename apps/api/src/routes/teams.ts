@@ -1,3 +1,4 @@
+import { insertRegularServices, regularServiceFields } from "./regularServices";
 import { Hono } from "hono";
 import { archive } from "../inboxArchive";
 import { z } from "zod";
@@ -58,6 +59,8 @@ export const teams = new Hono<AppEnv>()
         /** The creator's own time zone; events use it until it's changed in Settings. */
         timezone: timezoneField.optional(),
         ...signupAnswers,
+        /** When the team meets again and again; offered first on New event. */
+        regularServices: z.array(regularServiceFields).max(20).optional(),
       }),
     ),
     async (c) => {
@@ -97,6 +100,7 @@ export const teams = new Hono<AppEnv>()
         ).bind(newId(), teamId, user.id),
         // Every new team starts with a 7-day free trial (PRD §11.2).
         trialSubscription(c.env.DB, teamId),
+        ...insertRegularServices(c.env.DB, teamId, body.regularServices ?? [], body.organisationType ?? null, timezone ?? "UTC"),
         ...(agent
           ? [
               c.env.DB.prepare("INSERT INTO attributions (id, team_id, sales_user_id, method, agent_code_used) VALUES (?, ?, ?, 'code', ?)").bind(
@@ -121,7 +125,7 @@ export const teams = new Hono<AppEnv>()
   /** QR010: every team the user belongs to (including requests still waiting for approval). */
   .get("/", async (c) => {
     const { results } = await c.env.DB.prepare(
-      `SELECT t.id, t.name, t.timezone, t.clock_format AS clockFormat, t.week_start AS weekStart, m.role, m.status
+      `SELECT t.id, t.name, t.timezone, t.clock_format AS clockFormat, t.week_start AS weekStart, t.organisation_type AS organisationType, m.role, m.status
          FROM team_memberships m JOIN teams t ON t.id = m.team_id
         WHERE m.user_id = ? AND m.status <> 'removed'
         ORDER BY t.created_at`,

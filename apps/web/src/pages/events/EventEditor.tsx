@@ -1,13 +1,14 @@
 import { useAuth } from "../../auth/AuthContext";
 import { Menu } from "@base-ui/react/menu";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
+import { toast } from "sonner";
 import { ApiError, STATUS_LABEL, api, type EventDetail, type Person } from "../../api";
 import { AppShell, refreshComingUp } from "../../components/AppShell";
 import { Alert } from "../../components/Form";
 import { Icon } from "../../components/Icon";
 import { Logo } from "../../components/Logo";
-import { formatLongDate, formatWhenWithZone } from "../../time";
+import { formatLongDate, formatShortClock, formatWhenWithZone } from "../../time";
 import { LiveProgress, liveMeta } from "./LiveProgress";
 import { openLiveScreenWindow } from "../../liveScreenWindow";
 import { liveSchedule, liveView, timerTone, useLiveEvent, type LiveState } from "../../useLiveEvent";
@@ -105,13 +106,36 @@ export function EventEditor() {
     // Once per event, when it first shows as approved.
   }, [detail?.event.id, detail?.event.status, firstApproval?.approvedAt]);
 
+  // Several services on one day: "All" changes every service; a time's tab changes only that one.
+  const [params] = useSearchParams();
+  const scopeAll = !!detail?.group && params.get("for") !== "one";
+  const detailRef = useRef(detail);
+  detailRef.current = detail;
+
   const mutate: Mutate = useCallback(
     async (path, method, body) => {
-      const res = await api<EventDetail & Record<string, unknown>>(`/events/${eventId}${path}`, { method, body: body ?? (method === "DELETE" ? undefined : {}) });
+      const sep = path.includes("?") ? "&" : "?";
+      const before = detailRef.current;
+      const res = await api<EventDetail & Record<string, unknown>>(`/events/${eventId}${path}${scopeAll ? `${sep}for=all` : ""}`, {
+        method,
+        body: body ?? (method === "DELETE" ? undefined : {}),
+      });
+      // Sending for review, approving and publishing on All: the other services at the same stage follow.
+      if (scopeAll && method === "POST" && STATUS_PATHS.includes(path) && before?.group) {
+        const others = before.group.services.filter((s) => s.eventId !== eventId && s.status === before.event.status);
+        const failed: string[] = [];
+        for (const s of others) {
+          await api(`/events/${s.eventId}${path}`, { method: "POST", body: body ?? {} }).catch(() => failed.push(formatShortClock(s.startAt, before.event.timezone)));
+        }
+        if (failed.length) toast.error(`Couldn't do the same for ${failed.join(", ")}. Open ${failed.length === 1 ? "that service" : "those services"} to try again.`);
+        const fresh = await api<EventDetail & Record<string, unknown>>(`/events/${eventId}`);
+        setDetail(fresh);
+        return fresh;
+      }
       setDetail(res);
       return res;
     },
-    [eventId],
+    [eventId, scopeAll],
   );
 
   if (loadError) {
@@ -284,6 +308,7 @@ export function EventEditor() {
             {others.map((o) => o.name).join(", ")} {others.length === 1 ? "is" : "are"} also editing this program. Changes show up for everyone as they're made.
           </p>
         )}
+        {detail.group && <ServiceTabs group={detail.group} eventId={event.id} timeZone={tz} scopeAll={scopeAll} />}
         <AgendaSection
           detail={detail}
           mutate={mutate}
@@ -301,7 +326,13 @@ export function EventEditor() {
         {!isLive && <GuestKey names={guestNames(detail)} />}
       </section>
 
-      {permissions.canDelete && <DeleteEvent eventId={event.id} past={event.status === "past"} />}
+      {permissions.canDelete && (
+        <DeleteEvent
+          eventId={event.id}
+          past={event.status === "past"}
+          alsoIds={scopeAll && event.status === "draft" ? (detail.group?.services ?? []).filter((s) => s.eventId !== event.id && s.status === "draft").map((s) => s.eventId) : []}
+        />
+      )}
     </AppShell>
   );
 }
@@ -315,5 +346,41 @@ function EventChat({ eventId, timeZone, version }: { eventId: string; timeZone: 
       </div>
       <Chat eventId={eventId} chat={chat} timeZone={timeZone} onChanged={reload} />
     </section>
+  );
+}
+
+/** Status changes that, on All, are repeated for the other services. */
+const STATUS_PATHS = ["/submit", "/approve", "/withdraw", "/publish"];
+
+/**
+ * Tabs for a day with several services: All (changes go to every service), then one tab per
+ * start time (changes stay with that service). A dot marks a service that differs.
+ */
+function ServiceTabs({ group, eventId, timeZone, scopeAll }: { group: NonNullable<EventDetail["group"]>; eventId: string; timeZone: string; scopeAll: boolean }) {
+  const allTarget = group.services.some((s) => s.eventId === eventId) && scopeAll ? eventId : group.services[0]!.eventId;
+  const current = group.services.find((s) => s.eventId === eventId);
+  return (
+    <div className="service-tabs-wrap">
+      <nav className="service-tabs" aria-label="Services">
+        <Link to={`/admin/events/${allTarget}`} className={scopeAll ? "service-tab active" : "service-tab"} aria-current={scopeAll ? "page" : undefined}>
+          All {group.services.length}
+        </Link>
+        {group.services.map((s) => {
+          const on = !scopeAll && s.eventId === eventId;
+          return (
+            <Link key={s.eventId} to={`/admin/events/${s.eventId}?for=one`} className={on ? "service-tab active" : "service-tab"} aria-current={on ? "page" : undefined}>
+              {formatShortClock(s.startAt, timeZone)}
+              {s.status !== "draft" && <span className="service-tab-status">{STATUS_LABEL[s.status]}</span>}
+              {s.differs && <i className="service-tab-dot" aria-label="differs from the others" />}
+            </Link>
+          );
+        })}
+      </nav>
+      <p className="field-hint">
+        {scopeAll
+          ? "Changes here go to every service. Open a time to change just that one; a dot marks a service that differs."
+          : `Changes here are for the ${current ? formatShortClock(current.startAt, timeZone) : ""} service only. The others keep theirs.`}
+      </p>
+    </div>
   );
 }

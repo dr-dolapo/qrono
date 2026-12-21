@@ -1,3 +1,4 @@
+import { regularServices } from "./routes/regularServices";
 import { versionHeader } from "./clientVersion";
 import { VERSION } from "./version";
 import { Hono } from "hono";
@@ -81,6 +82,7 @@ app.route("/invites", invites);
 app.route("/teams", teamEvents);
 app.route("/teams", planning);
 app.route("/teams", settings);
+app.route("/teams", regularServices);
 app.route("/teams", teamBilling);
 app.route("/agent-codes", agentCodes);
 app.route("/events", events);

@@ -9,7 +9,8 @@ import { Alert } from "../../components/Form";
  * At the very bottom of a draft (or a past event): a pale red "Delete this draft" button.
  * It asks once before deleting. Nobody is emailed: a draft was never sent out.
  */
-export function DeleteEvent({ eventId, past }: { eventId: string; past: boolean }) {
+/** alsoIds: the other services in its group, deleted with it from the All tab (drafts only). */
+export function DeleteEvent({ eventId, past, alsoIds = [] }: { eventId: string; past: boolean; alsoIds?: string[] }) {
   const navigate = useNavigate();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -20,6 +21,7 @@ export function DeleteEvent({ eventId, past }: { eventId: string; past: boolean 
     setError(null);
     try {
       await api(`/events/${eventId}`, { method: "DELETE" });
+      for (const id of alsoIds) await api(`/events/${id}`, { method: "DELETE" }).catch(() => undefined);
       refreshComingUp();
       toast.success(past ? "Event deleted" : "Draft deleted");
       navigate("/admin", { replace: true });
@@ -37,7 +39,9 @@ export function DeleteEvent({ eventId, past }: { eventId: string; past: boolean 
           <p>
             {past
               ? "This takes the event off everyone's list, with its agenda and messages. Nobody is notified."
-              : "This removes the draft and its agenda. Nobody has been emailed about it yet."}
+              : alsoIds.length
+                ? `This removes all ${alsoIds.length + 1} services' drafts and their agendas. Nobody has been emailed about them yet.`
+                : "This removes the draft and its agenda. Nobody has been emailed about it yet."}
           </p>
           <div className="delete-event-actions">
             <button type="button" className="button button-danger button-small" disabled={busy} onClick={remove}>
