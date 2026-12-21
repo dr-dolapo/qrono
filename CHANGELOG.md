@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.4.0](https://github.com/dr-dolapo/qrono/compare/v1.3.0...v1.4.0) (2026-12-21)
+
+
+### New
+
+* regular services, planned one tap at a time ([7da4c3c](https://github.com/dr-dolapo/qrono/commit/7da4c3cb393086ab2e58b6a8c69a8d4757bcac6a))
+* regular services, planned one tap at a time ([dc11545](https://github.com/dr-dolapo/qrono/commit/dc1154580d8e203d64fae8c19e4294f7acb853aa))
+
 ## [1.3.0](https://github.com/dr-dolapo/qrono/compare/v1.2.1...v1.3.0) (2026-12-17)
 
 
