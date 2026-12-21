@@ -10,6 +10,7 @@ export const MAX_LOGO_BYTES = 150_000;
 
 export interface TeamSettings {
   name: string;
+  organisationType: "church" | "company" | "other" | null;
   logo: string | null;
   defaultVenue: string | null;
   timezone: string;
@@ -33,6 +34,7 @@ export interface TeamSettings {
 export interface TeamRow {
   id: string;
   name: string;
+  organisation_type: "church" | "company" | "other" | null;
   logo_data: string | null;
   default_venue: string | null;
   timezone: string;
@@ -80,6 +82,7 @@ export async function loadSettings(db: D1Database, teamId: string): Promise<Team
   if (!t) return null;
   return {
     name: t.name,
+    organisationType: t.organisation_type,
     logo: t.logo_data,
     defaultVenue: t.default_venue,
     timezone: t.timezone,
@@ -107,6 +110,7 @@ const oneOf = <T extends readonly number[]>(list: T, message: string) => z.numbe
 export const settingsPatch = z
   .object({
     name: z.string().trim().min(2, { error: "Use at least 2 characters." }).max(80, { error: "Use at most 80 characters." }),
+    organisationType: z.enum(["church", "company", "other"], { error: "Choose what kind of organisation this is." }),
     logo: z
       .string()
       .regex(/^data:image\/(png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$/, { error: "Use a PNG, JPG, WebP or SVG image." })
@@ -142,6 +146,7 @@ export function settingsColumns(p: SettingsPatch): [string, unknown][] {
   const b = (v: boolean | undefined) => (v === undefined ? undefined : v ? 1 : 0);
   const cols: [string, unknown][] = [
     ["name", p.name],
+    ["organisation_type", p.organisationType],
     ["logo_data", p.logo],
     ["default_venue", p.defaultVenue === undefined ? undefined : p.defaultVenue || null],
     ["timezone", p.timezone],

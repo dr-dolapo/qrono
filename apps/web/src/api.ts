@@ -68,8 +68,48 @@ export interface TeamSummary {
   timezone: string;
   clockFormat: "12h" | "24h";
   weekStart: "monday" | "sunday";
+  /** Shapes the words: a church holds services, others hold meetings. */
+  organisationType: OrganisationType | null;
   role: Role;
   status: "pending_vetting" | "active" | "removed";
+}
+
+export type OrganisationType = "church" | "company" | "other";
+
+/** "service" for a church (and teams that didn't say), "meeting" for everyone else. */
+export const serviceWord = (type: OrganisationType | null | undefined) => (type === "church" || !type ? "service" : "meeting");
+
+/** Something a team holds again and again (GET /teams/:teamId/regular-services). */
+export interface RegularService {
+  id: string;
+  name: string;
+  /** 0 = Sunday. */
+  weekday: number;
+  frequency: "weekly" | "fortnightly" | "monthly";
+  /** Monthly: which one in the month, 1–4, or -1 for the last. */
+  monthWeek: number | null;
+  /** Every other week: a date it falls on. */
+  anchorDate: string | null;
+  /** "HH:MM", earliest first. */
+  times: string[];
+}
+
+/** When a regular service next happens: one start per service that day. */
+export interface RegularOccurrence {
+  serviceId: string;
+  name: string;
+  date: string;
+  times: string[];
+  startAts: string[];
+  /** Already planned: the event to open. */
+  eventId: string | null;
+}
+
+export interface RegularServicesResponse {
+  canEdit: boolean;
+  organisationType: OrganisationType | null;
+  services: RegularService[];
+  upcoming: RegularOccurrence[];
 }
 
 export interface Member {
@@ -150,6 +190,10 @@ export interface Task {
   startAt: string;
   endAt: string;
   assigneeIds: string[];
+  /** Shared by this part's copies in the other services of a group. */
+  linkKey?: string | null;
+  /** What this service changed for itself ("title", "description", "duration", "who"). */
+  ownFields?: string[];
 }
 
 export interface Participant {
@@ -195,6 +239,8 @@ export interface EventDetail {
     participant: { id: string; response: Participant["response"]; declineReason: string | null } | null;
   };
   approvers: { userId: string; name: string; approvedAt: string | null }[];
+  /** Services on one day planned as one program, earliest first; null for a single event. */
+  group?: { id: string; services: { eventId: string; startAt: string; status: EventStatus; differs: boolean }[] } | null;
   team: EventTeamInfo;
   stages: Stage[];
   tasks: Task[];
@@ -260,6 +306,7 @@ export const AGENDA_DURATIONS: readonly number[] = [
 /** Team-wide settings (Settings page; Admins and Planners). */
 export interface TeamSettings {
   name: string;
+  organisationType: OrganisationType | null;
   logo: string | null;
   defaultVenue: string | null;
   timezone: string;

@@ -83,6 +83,7 @@ describe("schema", () => {
       "plans",
       "prospects",
       "rate_limits",
+      "regular_services",
       "reminders_sent",
       "retired_agent_codes",
       "sales_users",

@@ -5,7 +5,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { TextField } from "../../components/TextField";
 import { ApiError, api } from "../../lib/api";
 import { useKeyboardHeight, dismissKeyboardOnSwipe } from "../../lib/keyboard";
-import { deviceTimeZone, fromZoned, toZoned } from "../../lib/time";
+import { deviceTimeZone, formatTime, fromZoned, toZoned } from "../../lib/time";
 import { WhenPicker } from "../../program/WhenPicker";
 import { colors, font } from "../../theme";
 
@@ -30,6 +30,25 @@ function defaultStart(tz: string, picked: string | null): { day: string; minutes
   const z = toZoned(new Date(Date.now() + 60 * 60_000).toISOString(), tz);
   const soon = { day: z.day, minutes: Math.min(Math.ceil(z.minutes / 15) * 15, 23 * 60 + 45) };
   return picked && picked > soon.day ? { day: picked, minutes: 9 * 60 } : soon;
+}
+
+interface Occurrence {
+  serviceId: string;
+  name: string;
+  date: string;
+  times: string[];
+  startAts: string[];
+  eventId: string | null;
+}
+interface Regular {
+  organisationType: "church" | "company" | "other" | null;
+  upcoming: Occurrence[];
+}
+
+/** "7:00, 9:00 and 11:00 AM" from a day's start times. */
+function timesText(startAts: string[], tz: string) {
+  const list = startAts.map((s) => formatTime(s, tz));
+  return list.length <= 1 ? (list[0] ?? "") : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`;
 }
 
 export default function NewProgram() {
@@ -61,6 +80,34 @@ export default function NewProgram() {
       .catch(() => setError("Couldn't load your teams. Check your connection."));
   }, []);
   const team = teams.find((t) => t.id === teamId) ?? null;
+  // The team's regular services: the next of each comes first, one tap to plan it.
+  const [regular, setRegular] = useState<Regular | null>(null);
+  const [planning, setPlanning] = useState<string | null>(null);
+  useEffect(() => {
+    setRegular(null);
+    if (!teamId) return;
+    api<Regular>(`/teams/${encodeURIComponent(teamId)}/regular-services`)
+      .then(setRegular)
+      .catch(() => setRegular(null));
+  }, [teamId]);
+  const seen = new Set<string>();
+  const next = (regular?.upcoming ?? []).filter((o) => !seen.has(o.serviceId) && seen.add(o.serviceId)).slice(0, 4);
+  const word = regular?.organisationType === "church" || !regular?.organisationType ? "service" : "meeting";
+  async function planRegular(o: Occurrence) {
+    if (!team) return;
+    if (o.eventId) return router.replace({ pathname: "/events/[id]", params: { id: o.eventId, team: team.name } });
+    setPlanning(`${o.serviceId}|${o.date}`);
+    setError(null);
+    try {
+      const { event } = await api<{ event: { id: string } }>(`/teams/${encodeURIComponent(team.id)}/events`, {
+        body: { name: o.name, startAt: o.startAts[0], alsoAt: o.startAts.slice(1), regularServiceId: o.serviceId },
+      });
+      router.replace({ pathname: "/events/[id]", params: { id: event.id, team: team.name } });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Couldn't create the program. Please try again.");
+      setPlanning(null);
+    }
+  }
   const tz = team?.timezone ?? deviceTimeZone();
   // The earliest start that can be picked: now, on the quarter hour, in the team's time zone.
   const now = toZoned(new Date().toISOString(), tz);
@@ -118,7 +165,40 @@ export default function NewProgram() {
       </View>
       <View style={{ flex: 1 }}>
         <ScrollView {...dismissKeyboardOnSwipe} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-          <TextField label="Name" value={name} onChangeText={setName} placeholder="Sunday Service" error={errors.name} autoFocus returnKeyType="done" maxLength={120} />
+          {next.length ? (
+            <View style={{ gap: 10 }}>
+              <Text style={styles.label}>Your regular {word}s</Text>
+              {next.map((o, i) => {
+                const key = `${o.serviceId}|${o.date}`;
+                const day = new Date(`${o.date}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+                return (
+                  <Pressable
+                    key={key}
+                    onPress={() => void planRegular(o)}
+                    disabled={planning !== null}
+                    accessibilityRole="button"
+                    accessibilityHint={o.eventId ? "Opens the program" : "Creates the program"}
+                    style={({ pressed }) => [styles.next, i === 0 && styles.nextFirst, pressed && { opacity: 0.85 }]}
+                  >
+                    <View style={{ flex: 1, gap: 3 }}>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                        <Text style={styles.nextName}>{o.name}</Text>
+                        {i === 0 ? <Text style={styles.nextTag}>Next</Text> : null}
+                        {o.startAts.length > 1 ? <Text style={styles.nextQuiet}>{o.startAts.length} {word}s</Text> : null}
+                      </View>
+                      <Text style={styles.nextWhen}>
+                        {day} · {timesText(o.startAts, team?.timezone ?? tz)}
+                        {o.eventId ? " · Already planned" : ""}
+                      </Text>
+                    </View>
+                    {planning === key ? <ActivityIndicator color={colors.muted} size="small" /> : <Text style={styles.nextGo}>›</Text>}
+                  </Pressable>
+                );
+              })}
+              <Text style={[styles.label, { marginTop: 10 }]}>Or a different program</Text>
+            </View>
+          ) : null}
+          <TextField label="Name" value={name} onChangeText={setName} placeholder="Sunday Service" error={errors.name} autoFocus={!next.length} returnKeyType="done" maxLength={120} />
           {teams.length > 1 ? (
             <View style={{ gap: 8 }}>
               <Text style={styles.label}>Team</Text>
@@ -185,4 +265,11 @@ const styles = StyleSheet.create({
   chipText: { color: colors.text, fontSize: 14, ...font("600") },
   error: { color: colors.danger, fontSize: 14, ...font("500") },
   hint: { color: colors.muted, fontSize: 13, lineHeight: 19, ...font("400") },
+  next: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: "#23242b", backgroundColor: "#0e0f13" },
+  nextFirst: { borderColor: "#4b2a6b", backgroundColor: "#14101c" },
+  nextName: { color: colors.text, fontSize: 16, ...font("700"), flexShrink: 1 },
+  nextTag: { color: "#dcbcfa", backgroundColor: "rgba(179,108,240,0.18)", fontSize: 11, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, overflow: "hidden", ...font("600") },
+  nextQuiet: { color: "#c9cad1", backgroundColor: "#1f2027", fontSize: 11, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, overflow: "hidden", ...font("600") },
+  nextWhen: { color: colors.muted, fontSize: 13, ...font("400") },
+  nextGo: { color: "#6b6e78", fontSize: 24, ...font("400") },
 });

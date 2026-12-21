@@ -1,4 +1,4 @@
-import { Stack, router } from "expo-router";
+import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
@@ -61,6 +61,20 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
   const eventId = data.event.id;
   const path = `/events/${encodeURIComponent(eventId)}`;
   const { people, addGuest } = useTeamPeople(data.event.teamId);
+  // Several services on one day: "All" changes every service; a time changes only that one.
+  const params = useLocalSearchParams<{ for?: string }>();
+  const group = data.group ?? null;
+  const scopeAll = !!group && params.for !== "one";
+  const q = (url: string) => (scopeAll ? `${url}${url.includes("?") ? "&" : "?"}for=all` : url);
+  /** Sending or publishing on All: the other services at the same stage follow. */
+  async function toAll(action: "/submit" | "/publish", body: object) {
+    await api(`${path}${action}`, { body });
+    if (!scopeAll || !group) return;
+    for (const s of group.services) {
+      if (s.eventId === eventId || s.status !== data.event.status) continue;
+      await api(`/events/${encodeURIComponent(s.eventId)}${action}`, { body }).catch(() => undefined);
+    }
+  }
 
   // Editing together: everyone's changes show up straight away, with who has which item open.
   const [editors, setEditors] = useState<Editor[]>([]);
@@ -118,7 +132,7 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
   const queue = useRef<Promise<void>>(Promise.resolve());
   const save = async (item: Pending) => {
     try {
-      const updated = await api<EventDetail>(`${path}/tasks`, { body: { title: item.title } });
+      const updated = await api<EventDetail>(q(`${path}/tasks`), { body: { title: item.title } });
       // The saved row takes the new row's place, in the same render, so nothing flickers.
       LayoutAnimation.configureNext(SWAP);
       onUpdated(updated);
@@ -198,7 +212,7 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
     const id = removing.id;
     setDeleted((d) => new Set(d).add(id));
     setRemoving(null);
-    change(() => api<EventDetail>(`${path}/tasks/${encodeURIComponent(id)}`, { method: "DELETE" })).catch(() => {
+    change(() => api<EventDetail>(q(`${path}/tasks/${encodeURIComponent(id)}`), { method: "DELETE" })).catch(() => {
       // It didn't delete: bring it back (the error shows above the list).
       LayoutAnimation.configureNext(ARRIVE);
       setDeleted((d) => {
@@ -235,7 +249,7 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
     const [moved] = ids.splice(from, 1);
     ids.splice(to, 0, moved!);
     setOrder(ids);
-    change(() => api<EventDetail>(`${path}/tasks/order`, { method: "PUT", body: { taskIds: ids } }))
+    change(() => api<EventDetail>(q(`${path}/tasks/order`), { method: "PUT", body: { taskIds: ids } }))
       .catch(() => undefined)
       .finally(() => setOrder(null));
   };
@@ -291,7 +305,7 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
     // In the background: the server's copy replaces the edit in the same render, so nothing flickers.
     // If it doesn't save, the card goes back to what was saved and the error shows above the list.
     change(() =>
-      api<EventDetail>(`${path}/tasks/${encodeURIComponent(id)}`, {
+      api<EventDetail>(q(`${path}/tasks/${encodeURIComponent(id)}`), {
         method: "PATCH",
         body: { title: c.title, durationMinutes: c.durationMinutes, stageId: c.stageId, ...whoBody(c.who) },
       }),
@@ -321,7 +335,7 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
       { text: "Cancel", style: "cancel" },
       {
         text: "Publish",
-        onPress: () => void change(async () => (await api(`${path}/publish`, { body: {} }), api<EventDetail>(path))).catch(() => undefined),
+        onPress: () => void change(async () => (await toAll("/publish", {}), api<EventDetail>(path))).catch(() => undefined),
       },
     ]);
   }
@@ -364,6 +378,8 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
           <Text style={[styles.glyph, { fontSize: 20, marginTop: -8 }]}>…</Text>
         </Pressable>
       </View>
+
+      {group ? <ServiceTabs group={group} eventId={eventId} timeZone={data.event.timezone} scopeAll={scopeAll} /> : null}
 
       {/* The list scrolls; "Add an item" is docked at the bottom and rides up with the keyboard
           (like a chat composer), so it can never end up hidden behind it. */}
@@ -517,14 +533,14 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
         alsoEditing={others.find((o) => o.taskId === openId)?.name.split(" ")[0] ?? null}
         onAddGuest={addGuest}
         onSave={saveItem}
-        onDelete={() => change(() => api<EventDetail>(`${path}/tasks/${encodeURIComponent(openId!)}`, { method: "DELETE" }))}
+        onDelete={() => change(() => api<EventDetail>(q(`${path}/tasks/${encodeURIComponent(openId!)}`), { method: "DELETE" }))}
         onClose={() => open(null)}
       />
       <DetailsSheet
         visible={details}
         data={data}
         onClose={() => setDetails(false)}
-        onSave={(body) => change(() => api<EventDetail>(path, { method: "PATCH", body }))}
+        onSave={(body) => change(() => api<EventDetail>(q(path), { method: "PATCH", body }))}
         onDelete={async () => {
           await api(path, { method: "DELETE" });
           for (const key of [`event:${eventId}`, `broadcasts:${eventId}`, `live:${eventId}`]) removeCache(key);
@@ -537,7 +553,7 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
         visible={sending}
         data={data}
         onClose={() => setSending(false)}
-        onSend={(approverIds) => change(async () => (await api(`${path}/submit`, { body: { approverIds } }), api<EventDetail>(path))).then(() => setSending(false))}
+        onSend={(approverIds) => change(async () => (await toAll("/submit", { approverIds }), api<EventDetail>(path))).then(() => setSending(false))}
       />
     </View>
   );
@@ -813,4 +829,48 @@ const styles = StyleSheet.create({
   send: { height: 50, borderRadius: 25, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" },
   sendOff: { backgroundColor: "#2a1d40" },
   sendText: { color: "#fff", fontSize: 16, ...font("700") },
+});
+
+/**
+ * A day with several services: All (changes go to every service), then a chip per start time
+ * (changes stay with that one). A dot marks a service that differs.
+ */
+function ServiceTabs({ group, eventId, timeZone, scopeAll }: { group: NonNullable<EventDetail["group"]>; eventId: string; timeZone: string; scopeAll: boolean }) {
+  const open = (id: string, one: boolean) => router.replace({ pathname: "/events/[id]", params: one ? { id, for: "one" } : { id } });
+  const first = group.services[0]!.eventId;
+  return (
+    <View style={tabStyles.wrap}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={tabStyles.row}>
+        <Pressable
+          onPress={() => !scopeAll && open(group.services.some((s) => s.eventId === eventId) ? eventId : first, false)}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: scopeAll }}
+          style={[tabStyles.tab, scopeAll && tabStyles.tabOn]}
+        >
+          <Text style={[tabStyles.text, scopeAll && tabStyles.textOn]}>All {group.services.length}</Text>
+        </Pressable>
+        {group.services.map((s) => {
+          const on = !scopeAll && s.eventId === eventId;
+          return (
+            <Pressable key={s.eventId} onPress={() => !on && open(s.eventId, true)} accessibilityRole="tab" accessibilityState={{ selected: on }} style={[tabStyles.tab, on && tabStyles.tabOn]}>
+              <Text style={[tabStyles.text, on && tabStyles.textOn]}>{formatTime(s.startAt, timeZone)}</Text>
+              {s.differs ? <View style={[tabStyles.dot, on && { backgroundColor: "#4c1d95" }]} accessibilityLabel="differs from the others" /> : null}
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+      <Text style={tabStyles.hint}>{scopeAll ? "Changes go to every service. Tap a time to change just that one." : "Changes here are for this service only."}</Text>
+    </View>
+  );
+}
+
+const tabStyles = StyleSheet.create({
+  wrap: { paddingHorizontal: 16, paddingBottom: 8, gap: 6 },
+  row: { gap: 6 },
+  tab: { flexDirection: "row", alignItems: "center", gap: 6, height: 34, paddingHorizontal: 14, borderRadius: 17, backgroundColor: "#1c1d22" },
+  tabOn: { backgroundColor: "#f2f4f8" },
+  text: { color: "#c9cad1", fontSize: 14, ...font("600") },
+  textOn: { color: "#0a0a0d" },
+  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.accent },
+  hint: { color: colors.muted, fontSize: 12, ...font("400") },
 });

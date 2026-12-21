@@ -54,6 +54,8 @@ export interface EventDetail {
     canRunLive?: boolean;
   };
   approvers: { userId: string; name: string; approvedAt: string | null }[];
+  /** Services on one day planned as one program, earliest first; null for a single event. */
+  group?: { id: string; services: { eventId: string; startAt: string; status: string; differs: boolean }[] } | null;
   me: { userId: string; participant: { id: string; response: Response; declineReason: string | null } | null };
   stages: { id: string; name: string; venue: string | null }[];
   tasks: {
