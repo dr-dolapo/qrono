@@ -1,9 +1,12 @@
+import { BlurTargetView } from "expo-blur";
+import { usePathname } from "expo-router";
 import { TabList, TabSlot, TabTrigger, Tabs, type TabTriggerSlotProps } from "expo-router/ui";
-import type { ReactNode } from "react";
+import { useRef, type ComponentRef, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CalendarIcon, InboxIcon, ProfileIcon } from "../../components/TabIcons";
 import { InboxProvider, useInbox } from "../../inbox/InboxProvider";
+import { NewProgramMenu } from "../../program/NewProgramMenu";
 import { backdrop, font } from "../../theme";
 
 const ACTIVE = "#b98af5"; // Qrono purple, lifted for the dark bar
@@ -16,6 +19,8 @@ const INACTIVE = "#f4f5f7";
 const BAR_TOP = 17;
 const BAR_BOTTOM = 21;
 const ICON = 24;
+const LABEL_GAP = 2;
+const LABEL = 12;
 const CORNER = 34; // the page card's rounded bottom, like a phone's curved screen edge
 
 // TabTrigger (asChild) passes its ref through the spread props at runtime; its type for it is wrong.
@@ -58,23 +63,36 @@ function TabsFrame() {
   const insets = useSafeAreaInsets();
   const { data } = useInbox();
   const unread = data?.unread ?? 0;
+  const page = useRef<ComponentRef<typeof View>>(null);
+  const barBottom = Platform.OS === "ios" ? BAR_BOTTOM : Math.max(insets.bottom, BAR_BOTTOM);
+  const barHeight = BAR_TOP + ICON + LABEL_GAP + LABEL + barBottom;
+  // The tab being looked at. A screen opened on top changes the path but not the tab.
+  const path = usePathname();
+  const tab = useRef(path);
+  if (path === "/" || path === "/inbox" || path === "/profile") tab.current = path;
   return (
-    <Tabs style={styles.frame}>
-      <View style={styles.card}>
-        <TabSlot style={styles.slot} />
-      </View>
-      <TabList style={[styles.bar, { paddingBottom: Platform.OS === "ios" ? BAR_BOTTOM : Math.max(insets.bottom, BAR_BOTTOM) }]}>
-        <TabTrigger name="index" href="/" asChild>
-          <TabButton label="Events" icon={(c) => <CalendarIcon color={c} size={ICON} />} />
-        </TabTrigger>
-        <TabTrigger name="inbox" href="/inbox" asChild>
-          <TabButton label="Inbox" icon={(c) => <InboxIcon color={c} count={unread} size={ICON} />} badge={unread ? `${unread} unread` : undefined} />
-        </TabTrigger>
-        <TabTrigger name="profile" href="/profile" asChild>
-          <TabButton label="Profile" icon={(c) => <ProfileIcon color={c} size={ICON} />} />
-        </TabTrigger>
-      </TabList>
-    </Tabs>
+    <View style={{ flex: 1 }}>
+      {/* The page and the bar together, so the + can blur both (Android only blurs what's in here). */}
+      <BlurTargetView ref={page} style={{ flex: 1 }}>
+        <Tabs style={styles.frame}>
+          <View style={styles.card}>
+            <TabSlot style={styles.slot} />
+          </View>
+          <TabList style={[styles.bar, { paddingBottom: barBottom }]}>
+            <TabTrigger name="index" href="/" asChild>
+              <TabButton label="Events" icon={(c) => <CalendarIcon color={c} size={ICON} />} />
+            </TabTrigger>
+            <TabTrigger name="inbox" href="/inbox" asChild>
+              <TabButton label="Inbox" icon={(c) => <InboxIcon color={c} count={unread} size={ICON} />} badge={unread ? `${unread} unread` : undefined} />
+            </TabTrigger>
+            <TabTrigger name="profile" href="/profile" asChild>
+              <TabButton label="Profile" icon={(c) => <ProfileIcon color={c} size={ICON} />} />
+            </TabTrigger>
+          </TabList>
+        </Tabs>
+      </BlurTargetView>
+      {tab.current === "/" ? <NewProgramMenu bottom={barHeight + 20} blurTarget={page} /> : null}
+    </View>
   );
 }
 
@@ -97,7 +115,7 @@ const styles = StyleSheet.create({
   },
   slot: { flex: 1 },
   bar: { flexDirection: "row", paddingTop: BAR_TOP, paddingHorizontal: 12, backgroundColor: "transparent" },
-  tab: { flex: 1, alignItems: "center", gap: 2 },
+  tab: { flex: 1, alignItems: "center", gap: LABEL_GAP },
   pressed: { opacity: 0.6 },
-  label: { fontSize: 11, lineHeight: 12, ...font("500") },
+  label: { fontSize: 11, lineHeight: LABEL, ...font("500") },
 });

@@ -8,6 +8,7 @@ import { Directory, File, Paths } from "expo-file-system";
  *  - "event:<id>"       an event and its program
  *  - "broadcasts:<id>"  the messages you received for it
  *  - "live:<id>"        the live room's last state
+ *  - "regular:<teamId>" the next dates of a team's regular services
  *  - "outbox"           things you did offline, waiting to send
  *
  * Reads are synchronous, so a screen can draw from what's saved on its very first frame.
