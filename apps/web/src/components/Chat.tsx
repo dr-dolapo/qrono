@@ -44,6 +44,7 @@ export function Chat({ eventId, chat, timeZone, onChanged }: { eventId: string; 
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     end.current?.scrollIntoView({ block: "nearest" });
   }, [chat.messages.length]);
@@ -55,6 +56,7 @@ export function Chat({ eventId, chat, timeZone, onChanged }: { eventId: string; 
     try {
       await api(`/events/${eventId}/broadcasts`, { method: "POST", body: { body } });
       setText("");
+      if (box.current) box.current.style.height = "";
       onChanged();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Message not sent. Check your connection.");
@@ -100,8 +102,14 @@ export function Chat({ eventId, chat, timeZone, onChanged }: { eventId: string; 
           }}
         >
           <textarea
+            ref={box}
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setText(e.target.value);
+              // Grow with the text, up to the max height in the styles.
+              e.target.style.height = "auto";
+              e.target.style.height = `${e.target.scrollHeight + 2}px`;
+            }}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
