@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.0](https://github.com/dr-dolapo/qrono/compare/v1.4.0...v1.5.0) (2026-12-22)
+
+
+### New
+
+* plan the next service from a pop-up on the + button ([081a9e7](https://github.com/dr-dolapo/qrono/commit/081a9e7e8b3ae5d86a17de7750b2bde935948401))
+
 ## [1.4.0](https://github.com/dr-dolapo/qrono/compare/v1.3.0...v1.4.0) (2026-12-21)
 
 

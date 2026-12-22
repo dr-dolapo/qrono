@@ -4,7 +4,7 @@
     "slug": "qrono-mobile",
     "owner": "qrono",
     "scheme": "qrono",
-    "version": "1.4.0",
+    "version": "1.5.0",
     "platforms": [
       "ios",
       "android"
