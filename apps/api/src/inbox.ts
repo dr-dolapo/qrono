@@ -17,7 +17,7 @@ export type InboxAction = "approve" | "open" | "let_in" | "decline_join" | "conf
 
 export interface InboxItem {
   key: string;
-  kind: "approve" | "join" | "confirm" | "invite" | "part_added" | "part_changed" | "part_removed" | "program_approved" | "program_returned" | "start_due" | "message_reported";
+  kind: "approve" | "join" | "confirm" | "invite" | "part_added" | "part_changed" | "part_removed" | "program_approved" | "program_returned" | "start_due" | "message_reported" | "eve_ready" | "support_access";
   teamId: string;
   teamName: string;
   eventId: string | null;
@@ -28,14 +28,53 @@ export interface InboxItem {
   actions: InboxAction[];
   /** What the quick buttons act on. */
   ref: { membershipId?: string; participantId?: string; inviteId?: string; noteId?: string; taskId?: string };
+  /**
+   * When this stops mattering, and why: it moves to Archived then. Null for things that don't
+   * go out of date (someone asking to join, an invitation, a reported message).
+   */
+  until: { at: string; reason: UntilReason } | null;
 }
 
-export type NoteKind = "part_added" | "part_changed" | "part_removed" | "program_approved" | "program_returned" | "start_due" | "message_reported";
+/** "start": until the event starts. "end": until it ends. "resend": until the program is sent again, or the event starts. */
+export type UntilReason = "start" | "end" | "resend";
+
+interface EventTimes {
+  start_at: string | null;
+  end_at: string | null;
+  status: string | null;
+}
+
+/**
+ * When a note stops mattering (PRD §8: Inbox notes go out of date). Returns null when it never
+ * does, and `expired` when its moment has already passed.
+ */
+export function noteUntil(kind: NoteKind, ev: EventTimes, now: string): { at: string; reason: UntilReason; expired: boolean } | null {
+  if (!ev.start_at || !ev.end_at || !ev.status) return null;
+  const over = ev.status === "past" || ev.status === "cancelled";
+  switch (kind) {
+    case "start_due":
+      // "Slide to start it": done once it's live, or once its end time has passed.
+      return { at: ev.end_at, reason: "end", expired: over || ev.status === "live" || ev.end_at <= now };
+    case "program_returned":
+      // Back with the Planner: done once they send it again, or the event starts.
+      return { at: ev.start_at, reason: "resend", expired: over || ev.status !== "draft" || ev.start_at <= now };
+    case "part_added":
+    case "part_changed":
+    case "part_removed":
+    case "program_approved":
+    case "eve_ready":
+      return { at: ev.start_at, reason: "start", expired: over || ev.status === "live" || ev.start_at <= now };
+    default:
+      return null;
+  }
+}
+
+export type NoteKind = "part_added" | "part_changed" | "part_removed" | "program_approved" | "program_returned" | "start_due" | "message_reported" | "eve_ready" | "support_access";
 
 /** Everything in someone's Inbox, newest first, with how many they haven't seen. */
 export async function buildInbox(db: D1Database, user: { id: string; email: string }): Promise<{ items: InboxItem[]; unread: number }> {
   const now = new Date().toISOString();
-  const [approvals, joins, confirms, invites, notes, seen] = await Promise.all([
+  const [approvals, joins, invites, notes, seen] = await Promise.all([
     db
       .prepare(
         `SELECT e.id, e.name, e.start_at, t.id AS team_id, t.name AS team_name,
@@ -49,9 +88,9 @@ export async function buildInbox(db: D1Database, user: { id: string; email: stri
            JOIN teams t ON t.id = e.team_id
            JOIN event_approvers a ON a.event_id = e.id AND a.user_id = ? AND a.approved_at IS NULL
            JOIN team_memberships m ON m.team_id = e.team_id AND m.user_id = a.user_id AND m.status = 'active' AND m.role = 'approver'
-          WHERE e.status = 'review'`,
+          WHERE e.status = 'review' AND e.start_at > ?`,
       )
-      .bind(user.id)
+      .bind(user.id, now)
       .all<{ id: string; name: string; start_at: string; team_id: string; team_name: string; sent_at: string | null; sent_by: string | null; sent_by_id: string | null; allow_self_approval: number }>(),
     db
       .prepare(
@@ -66,18 +105,6 @@ export async function buildInbox(db: D1Database, user: { id: string; email: stri
       .all<{ id: string; created_at: string; first_name: string; last_name: string; email: string; team_id: string; team_name: string }>(),
     db
       .prepare(
-        `SELECT p.id, e.id AS event_id, e.name, e.start_at, e.timezone, t.id AS team_id, t.name AS team_name,
-                (SELECT MAX(sc.changed_at) FROM event_status_changes sc WHERE sc.event_id = e.id AND sc.to_status = 'approved') AS approved_at,
-                (SELECT COUNT(*) FROM task_assignments a WHERE a.participant_id = p.id) AS parts
-           FROM event_participants p
-           JOIN events e ON e.id = p.event_id
-           JOIN teams t ON t.id = e.team_id
-          WHERE p.user_id = ? AND p.response = 'pending' AND e.status IN ('approved', 'live') AND e.end_at > ?`,
-      )
-      .bind(user.id, now)
-      .all<{ id: string; event_id: string; name: string; start_at: string; timezone: string; team_id: string; team_name: string; approved_at: string | null; parts: number }>(),
-    db
-      .prepare(
         `SELECT i.id, i.role, i.created_at, t.id AS team_id, t.name AS team_name, u.first_name || ' ' || u.last_name AS invited_by
            FROM team_invites i
            JOIN teams t ON t.id = i.team_id
@@ -90,15 +117,22 @@ export async function buildInbox(db: D1Database, user: { id: string; email: stri
       .all<{ id: string; role: string; created_at: string; team_id: string; team_name: string; invited_by: string }>(),
     db
       .prepare(
-        `SELECT n.id, n.kind, n.title, n.body, n.created_at, n.event_id, n.task_id, t.id AS team_id, t.name AS team_name
-           FROM inbox_notes n JOIN teams t ON t.id = n.team_id
+        `SELECT n.id, n.kind, n.title, n.body, n.created_at, n.event_id, n.task_id, t.id AS team_id, t.name AS team_name,
+                e.start_at, e.end_at, e.status
+           FROM inbox_notes n JOIN teams t ON t.id = n.team_id LEFT JOIN events e ON e.id = n.event_id
           WHERE n.user_id = ? AND n.done_at IS NULL AND n.kind <> 'comment' -- comments were removed; older notes stay hidden
           ORDER BY n.created_at DESC LIMIT 100`,
       )
       .bind(user.id)
-      .all<{ id: string; kind: NoteKind; title: string; body: string; created_at: string; event_id: string | null; task_id: string | null; team_id: string; team_name: string }>(),
+      .all<{ id: string; kind: NoteKind; title: string; body: string; created_at: string; event_id: string | null; task_id: string | null; team_id: string; team_name: string } & EventTimes>(),
     db.prepare("SELECT key FROM inbox_seen WHERE user_id = ?").bind(user.id).all<{ key: string }>(),
   ]);
+
+  // Notes whose moment has passed leave the Inbox for Archived, marked "expired".
+  const live: typeof notes.results = [];
+  const expired: typeof notes.results = [];
+  for (const n of notes.results) (noteUntil(n.kind, n, now)?.expired ? expired : live).push(n);
+  if (expired.length) await expireNotes(db, user.id, expired, now);
 
   const seenKeys = new Set(seen.results.map((r) => r.key));
   const ROLE = { approver: "an Admin", admin: "a Planner", member: "a Member" } as Record<string, string>;
@@ -117,6 +151,7 @@ export async function buildInbox(db: D1Database, user: { id: string; email: stri
         at: e.sent_at ?? e.start_at,
         actions: ["approve", "open"] as InboxAction[],
         ref: {},
+        until: { at: e.start_at, reason: "start" as const },
       })),
     ...joins.results.map((j) => ({
       key: `join:${j.id}`,
@@ -129,18 +164,7 @@ export async function buildInbox(db: D1Database, user: { id: string; email: stri
       at: j.created_at,
       actions: ["let_in", "decline_join"] as InboxAction[],
       ref: { membershipId: j.id },
-    })),
-    ...confirms.results.map((p) => ({
-      key: `confirm:${p.id}`,
-      kind: "confirm" as const,
-      teamId: p.team_id,
-      teamName: p.team_name,
-      eventId: p.event_id,
-      title: `You're on the program for ${p.name}`,
-      body: p.parts ? `You have ${p.parts} part${p.parts === 1 ? "" : "s"}. Let the team know you'll be there.` : "Let the team know you'll be there.",
-      at: p.approved_at ?? p.start_at,
-      actions: ["confirm", "decline_part", "open"] as InboxAction[],
-      ref: { participantId: p.id },
+      until: null,
     })),
     ...invites.results.map((i) => ({
       key: `invite:${i.id}`,
@@ -153,8 +177,9 @@ export async function buildInbox(db: D1Database, user: { id: string; email: stri
       at: i.created_at,
       actions: ["join_team", "decline_invite"] as InboxAction[],
       ref: { inviteId: i.id },
+      until: null,
     })),
-    ...notes.results.map((n) => ({
+    ...live.map((n) => ({
       key: `note:${n.id}`,
       kind: n.kind,
       teamId: n.team_id,
@@ -165,10 +190,26 @@ export async function buildInbox(db: D1Database, user: { id: string; email: stri
       at: n.created_at,
       actions: (n.event_id ? ["open", "dismiss"] : ["dismiss"]) as InboxAction[],
       ref: { noteId: n.id, taskId: n.task_id ?? undefined },
-    })),
+      until: (({ at, reason }) => ({ at, reason }))(noteUntil(n.kind, n, now) ?? { at: "", reason: "start" as const }),
+    })).map((i) => (i.until.at ? i : { ...i, until: null })),
   ];
   const withUnread = items.map((i) => ({ ...i, unread: !seenKeys.has(i.key) })).sort((a, b) => b.at.localeCompare(a.at));
   return { items: withUnread, unread: withUnread.filter((i) => i.unread).length };
+}
+
+/** Moves notes whose moment has passed to Archived, as "expired". */
+async function expireNotes(db: D1Database, userId: string, notes: { id: string; team_id: string; event_id: string | null; title: string; body: string }[], now: string) {
+  await db.batch(
+    notes.flatMap((n) => [
+      db.prepare("UPDATE inbox_notes SET done_at = ? WHERE id = ? AND done_at IS NULL").bind(now, n.id),
+      db
+        .prepare(
+          `INSERT INTO inbox_archive (user_id, key, team_id, event_id, outcome, title, detail, created_at) VALUES (?, ?, ?, ?, 'expired', ?, ?, ?)
+           ON CONFLICT (user_id, key) DO NOTHING`,
+        )
+        .bind(userId, `note:${n.id}`, n.team_id, n.event_id, n.title.slice(0, 200), n.body.slice(0, 500), now),
+    ]),
+  );
 }
 
 /** Marks Inbox items as seen (for the unread count). They stay until handled. */

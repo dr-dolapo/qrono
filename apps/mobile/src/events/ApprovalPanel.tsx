@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { Alert, StyleSheet, Text, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { AccessibilityInfo, Alert, Animated, Easing, Platform, StyleSheet, Text, Vibration, View } from "react-native";
+import { formatTime } from "../lib/time";
 import { Button } from "../components/Button";
 import { ApiError, api } from "../lib/api";
 import { colors, font, radius, space } from "../theme";
@@ -15,9 +16,10 @@ export function ApprovalPanel({ data, onApproved }: { data: EventDetail; onAppro
   const [justApproved, setJustApproved] = useState(false);
 
   if (justApproved && data.event.status === "approved") {
+    const mine = data.approvers.find((a) => a.userId === data.me.userId);
     return (
       <View style={[styles.panel, styles.done]} accessibilityLiveRegion="polite">
-        <Text style={[styles.title, { color: colors.live }]}>Approved</Text>
+        <Stamp by={mine?.name ?? "You"} at={formatTime(mine?.approvedAt ?? new Date().toISOString(), data.event.timezone)} />
         <Text style={styles.body}>Everyone on the program is being emailed their part, and guests get their personal link.</Text>
       </View>
     );
@@ -76,9 +78,45 @@ export function ApprovalPanel({ data, onApproved }: { data: EventDetail; onAppro
   );
 }
 
+/** "APPROVED · Senior Pastor · 9:42 PM": a rubber stamp that lands with a small bump. */
+function Stamp({ by, at }: { by: string; at: string }) {
+  const land = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    let alive = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
+      if (!alive) return;
+      const done = () => {
+        // A short tap where the phone allows a short one (iOS only has a long buzz).
+        if (Platform.OS === "android") Vibration.vibrate(30);
+      };
+      if (reduce) {
+        land.setValue(1);
+        done();
+        return;
+      }
+      Animated.timing(land, { toValue: 1, duration: 320, easing: Easing.out(Easing.back(2.2)), useNativeDriver: true }).start(done);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [land]);
+  const scale = land.interpolate({ inputRange: [0, 1], outputRange: [1.9, 1] });
+  return (
+    <Animated.View style={[styles.stamp, { opacity: land.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0, 1, 1] }), transform: [{ rotate: "-8deg" }, { scale }] }]}>
+      <Text style={styles.stampWord}>APPROVED</Text>
+      <Text style={styles.stampBy}>
+        {by} · {at}
+      </Text>
+    </Animated.View>
+  );
+}
+
 const styles = StyleSheet.create({
   panel: { marginTop: space.md, backgroundColor: colors.warningSurface, borderRadius: radius.lg, padding: space.lg, gap: space.sm },
-  done: { backgroundColor: colors.liveSurface },
+  done: { backgroundColor: colors.liveSurface, alignItems: "flex-start" },
+  stamp: { marginVertical: space.sm, paddingVertical: 8, paddingHorizontal: 16, borderWidth: 4, borderColor: "#b77cf2", borderRadius: 14, backgroundColor: "rgba(164,75,233,0.1)", alignItems: "center" },
+  stampWord: { color: "#c99af5", fontSize: 28, letterSpacing: 2, ...font("800") },
+  stampBy: { color: "#c99af5", fontSize: 12, ...font("600") },
   title: { color: colors.warningText, fontSize: 17, ...font("700") },
   body: { color: colors.text, fontSize: 15, ...font("400"), lineHeight: 21 },
   muted: { color: colors.muted, fontSize: 14, ...font("400"), lineHeight: 20 },

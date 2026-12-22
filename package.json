@@ -1,20 +1,23 @@
 {
   "name": "qrono",
+  "version": "1.5.0",
   "private": true,
-  "description": "Qrono \u2014 live events timing manager",
+  "description": "Qrono — live events timing manager",
   "workspaces": [
     "apps/api",
     "apps/web",
-    "apps/crm"
+    "apps/crm",
+    "apps/console"
   ],
   "scripts": {
     "dev:api": "npm run dev -w apps/api",
     "dev:web": "npm run dev -w apps/web",
-    "build": "npm run build -w apps/web && npm run build -w apps/crm",
+    "build": "npm run build -w apps/web && npm run build -w apps/crm && npm run build -w apps/console",
     "typecheck": "npm run typecheck --workspaces",
     "test": "npm run test --workspaces --if-present && npm run test:scripts",
     "test:scripts": "node --test scripts/deploy/config.test.mjs",
-    "dev:crm": "npm run dev -w apps/crm"
+    "dev:crm": "npm run dev -w apps/crm",
+    "dev:console": "npm run dev -w apps/console"
   },
   "engines": {
     "node": ">=20"

@@ -1,7 +1,7 @@
 import { Menu } from "@base-ui/react/menu";
 import { Popover } from "@base-ui/react/popover";
 import clsx from "clsx";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { ROLE_LABEL } from "../api";
 import { useAuth } from "../auth/AuthContext";
@@ -9,10 +9,30 @@ import { billingDate, daysUntil, useBilling } from "../billing";
 import { Avatar } from "./Avatar";
 import { Icon } from "./Icon";
 import { Logo } from "./Logo";
+import { VERSION } from "../version";
 
 /** Call after creating, editing or deleting an event so the Events timeline refetches. */
 export function refreshComingUp() {
   window.dispatchEvent(new Event("qrono:events-changed"));
+}
+
+/** After a release, a tab that's been open a while offers to load the new version. */
+function NewVersionBar() {
+  const [next, setNext] = useState<string | null>(null);
+  useEffect(() => {
+    const onNew = (e: Event) => setNext((e as CustomEvent<string>).detail);
+    window.addEventListener("qrono:new-version", onNew);
+    return () => window.removeEventListener("qrono:new-version", onNew);
+  }, []);
+  if (!next) return null;
+  return (
+    <div className="new-version" role="status">
+      <span>Qrono {next} is out.</span>
+      <button type="button" className="button button-small button-secondary" onClick={() => window.location.reload()}>
+        Reload
+      </button>
+    </div>
+  );
 }
 
 function HelpMenu() {
@@ -31,6 +51,10 @@ function HelpMenu() {
               <li><strong>Approve.</strong> Everyone on the program gets their part by email, and anyone new is invited to the team.</li>
               <li><strong>Run it.</strong> Open the live view or command centre on the day to move through the items.</li>
             </ol>
+            <p className="help-version">
+              Qrono {VERSION} ·{" "}
+              <a href={`mailto:support@qrono.co.uk?subject=${encodeURIComponent(`Help with Qrono ${VERSION} (web)`)}&body=${encodeURIComponent(`\n\n—\nQrono ${VERSION}, web\n${navigator.userAgent}`)}`}>Contact support</a>
+            </p>
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
@@ -89,7 +113,20 @@ function BillingBanner({ teamId, isAdmin }: { teamId: string; isAdmin: boolean }
  * The signed-in admin area: a top menu (logo, Events, People, Settings, then New event, help,
  * team and account), the page, and an optional right rail.
  */
-export function AppShell({ children, rail, railLined = false, wide = false }: { children: ReactNode; rail?: ReactNode; railLined?: boolean; wide?: boolean }) {
+export function AppShell({
+  children,
+  rail,
+  railLined = false,
+  wide = false,
+  liveBar,
+}: {
+  children: ReactNode;
+  rail?: ReactNode;
+  railLined?: boolean;
+  wide?: boolean;
+  /** While an event is live: a LIVE banner in place of the menu, so nobody wanders off mid-event. */
+  liveBar?: ReactNode;
+}) {
   const { user, teams, currentTeam, setCurrentTeam, logout } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -110,6 +147,7 @@ export function AppShell({ children, rail, railLined = false, wide = false }: { 
 
   return (
     <div className="app-frame">
+      {liveBar ?? (
       <header className="topbar">
         <div className="topbar-inner">
           <Link to="/admin" className="topbar-logo" aria-label="Qrono home">
@@ -197,10 +235,12 @@ export function AppShell({ children, rail, railLined = false, wide = false }: { 
           </Menu.Root>
         </div>
       </header>
+      )}
 
       <div className={clsx("app-shell", rail && "has-rail", wide && "is-wide")}>
         <main className="app-main">
           <div className="app-column">
+            <NewVersionBar />
             {currentTeam && canSeeBilling && !onBillingPage && <BillingBanner teamId={currentTeam.id} isAdmin={currentTeam.role === "approver"} />}
             {children}
           </div>

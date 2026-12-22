@@ -6,7 +6,7 @@ export interface WhoPerson {
   offApp: boolean;
 }
 
-/** "Ada Obi, Funmi Ade": guests from outside the team in teal. */
+/** "Ada Obi, Funmi Ade": people who aren't on Qrono in grey (and, where there are pictures, without one). */
 export function Who({ people }: { people: WhoPerson[] }) {
   return (
     <>
@@ -14,7 +14,7 @@ export function Who({ people }: { people: WhoPerson[] }) {
         <Fragment key={`${p.name}-${i}`}>
           {i > 0 && ", "}
           {p.offApp ? (
-            <span className="guest-name" title={`${p.name} is a guest from outside the team. They aren't on Qrono, so someone may need to nudge them.`}>
+            <span className="off-app-name" title={`${p.name} isn't on Qrono yet. They get their part by email, if they have one.`}>
               {p.name}
             </span>
           ) : (
@@ -36,18 +36,15 @@ export function guestNames(detail: { participants: { id: string; name: string; k
   return [...seen];
 }
 
-/** Under a program with guests: "Guest Speaker, Compere and Pastor Moghalu aren't on Qrono…", names in teal. */
-export function GuestKey({ names }: { names: string[] }) {
+/**
+ * One line under a program that has people who aren't on Qrono, explaining why their names
+ * look different: no picture (where others have one) and grey.
+ */
+export function GuestKey({ names, pictures = true }: { names: string[]; pictures?: boolean }) {
   if (!names.length) return null;
   return (
     <p className="guest-key">
-      {names.map((n, i) => (
-        <span key={`${n}-${i}`}>
-          {i === 0 ? "" : i === names.length - 1 ? " and " : ", "}
-          <span className="guest-name">{n}</span>
-        </span>
-      ))}
-      {names.length === 1 ? " isn't" : " aren't"} on Qrono, so someone may need to nudge them.
+      {pictures ? "Names without a picture" : "Names in grey"} aren&apos;t on Qrono yet. They get their part by email, if they have one.
     </p>
   );
 }

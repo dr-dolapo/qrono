@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { hashPassword, verifyPassword } from "../src/auth/crypto";
 import { app } from "../src/app";
-import { Browser, createTestEnv, tokenFromEmail } from "./helpers/client";
+import { Browser, ORIGIN, createTestEnv, tokenFromEmail } from "./helpers/client";
 
 const ada = { firstName: "Ada", lastName: "Okafor", email: "Ada@Example.com", password: "correct horse battery" };
 
@@ -171,6 +171,20 @@ describe("cross-site protection", () => {
   it("blocks requests from another origin", async () => {
     const res = await browser.request("POST", "/api/auth/signup", ada, { Origin: "https://evil.example" });
     expect(res.status).toBe(403);
+  });
+
+  it("lets the CRM call its API from whatever address it was opened at, but not from elsewhere", async () => {
+    t.env.CRM_ORIGIN = "https://crm.qrono.co.uk";
+    const login = { email: "nobody@example.com", password: "not the password" };
+    // Opened at the Worker's own address: same-origin, so allowed (and the login just fails).
+    const own = "https://qrono-crm.example.workers.dev";
+    expect((await browser.request("POST", `${own}/api/crm/auth/login`, login, { Origin: own })).status).toBe(401);
+    expect((await browser.request("POST", "https://crm.qrono.co.uk/api/crm/auth/login", login, { Origin: "https://crm.qrono.co.uk" })).status).toBe(401);
+    // A different site, or the app calling the CRM's API, is still blocked.
+    const evil = await browser.request("POST", `${own}/api/crm/auth/login`, login, { Origin: "https://evil.example" });
+    expect(evil.status).toBe(403);
+    expect(evil.json.error).toContain("Open https://crm.qrono.co.uk");
+    expect((await browser.request("POST", `${ORIGIN}/api/crm/auth/login`, login, { Origin: ORIGIN })).status).toBe(403);
   });
 
   it("blocks form-encoded bodies", async () => {

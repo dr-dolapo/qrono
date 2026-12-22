@@ -1,3 +1,5 @@
+import { VERSION } from "./version";
+
 /** Error returned by the Qrono API: a message plus optional per-field messages. */
 export class ApiError extends Error {
   constructor(
@@ -10,6 +12,22 @@ export class ApiError extends Error {
   }
 }
 
+/** A tab left open across a release: tell the page once, so it can offer a reload. */
+let newerSeen = false;
+function noteServerVersion(server: string | null) {
+  if (!server || newerSeen || !isNewer(server, VERSION)) return;
+  newerSeen = true;
+  window.dispatchEvent(new CustomEvent("qrono:new-version", { detail: server }));
+}
+
+/** "1.2.0" is newer than "1.1.9". */
+export function isNewer(a: string, b: string): boolean {
+  const pa = a.split(".").map(Number);
+  const pb = b.split(".").map(Number);
+  for (let i = 0; i < 3; i++) if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) > (pb[i] ?? 0);
+  return false;
+}
+
 /** Calls the API on the same origin with the session cookie. Throws ApiError on failure. */
 export async function api<T>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {
   let res: Response;
@@ -17,12 +35,14 @@ export async function api<T>(path: string, options: { method?: string; body?: un
     res = await fetch(`/api${path}`, {
       method: options.method ?? (options.body !== undefined ? "POST" : "GET"),
       credentials: "same-origin",
-      headers: options.body !== undefined ? { "Content-Type": "application/json" } : undefined,
+      // Which app and release is asking, for support (docs/RELEASES.md).
+      headers: { "X-Qrono-Client": `web ${VERSION}`, ...(options.body !== undefined ? { "Content-Type": "application/json" } : {}) },
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     });
   } catch {
     throw new ApiError(0, "Can't reach Qrono. Check your connection and try again.");
   }
+  noteServerVersion(res.headers.get("X-Qrono-Version"));
 
   const data = res.headers.get("Content-Type")?.includes("application/json") ? await res.json() : null;
   if (!res.ok) {
@@ -48,8 +68,48 @@ export interface TeamSummary {
   timezone: string;
   clockFormat: "12h" | "24h";
   weekStart: "monday" | "sunday";
+  /** Shapes the words: a church holds services, others hold meetings. */
+  organisationType: OrganisationType | null;
   role: Role;
   status: "pending_vetting" | "active" | "removed";
+}
+
+export type OrganisationType = "church" | "company" | "other";
+
+/** "service" for a church (and teams that didn't say), "meeting" for everyone else. */
+export const serviceWord = (type: OrganisationType | null | undefined) => (type === "church" || !type ? "service" : "meeting");
+
+/** Something a team holds again and again (GET /teams/:teamId/regular-services). */
+export interface RegularService {
+  id: string;
+  name: string;
+  /** 0 = Sunday. */
+  weekday: number;
+  frequency: "weekly" | "fortnightly" | "monthly";
+  /** Monthly: which one in the month, 1–4, or -1 for the last. */
+  monthWeek: number | null;
+  /** Every other week: a date it falls on. */
+  anchorDate: string | null;
+  /** "HH:MM", earliest first. */
+  times: string[];
+}
+
+/** When a regular service next happens: one start per service that day. */
+export interface RegularOccurrence {
+  serviceId: string;
+  name: string;
+  date: string;
+  times: string[];
+  startAts: string[];
+  /** Already planned: the event to open. */
+  eventId: string | null;
+}
+
+export interface RegularServicesResponse {
+  canEdit: boolean;
+  organisationType: OrganisationType | null;
+  services: RegularService[];
+  upcoming: RegularOccurrence[];
 }
 
 export interface Member {
@@ -130,6 +190,10 @@ export interface Task {
   startAt: string;
   endAt: string;
   assigneeIds: string[];
+  /** Shared by this part's copies in the other services of a group. */
+  linkKey?: string | null;
+  /** What this service changed for itself ("title", "description", "duration", "who"). */
+  ownFields?: string[];
 }
 
 export interface Participant {
@@ -175,11 +239,14 @@ export interface EventDetail {
     participant: { id: string; response: Participant["response"]; declineReason: string | null } | null;
   };
   approvers: { userId: string; name: string; approvedAt: string | null }[];
+  /** Services on one day planned as one program, earliest first; null for a single event. */
+  group?: { id: string; services: { eventId: string; startAt: string; status: EventStatus; differs: boolean }[] } | null;
   team: EventTeamInfo;
   stages: Stage[];
   tasks: Task[];
   participants: Participant[];
-  schedule: { endsAt: string; overrunMinutes: number };
+  /** endedAt: when it actually ended, once it's over. */
+  schedule: { endsAt: string; overrunMinutes: number; endedAt: string | null };
 }
 
 export interface GuestProgram {
@@ -239,6 +306,7 @@ export const AGENDA_DURATIONS: readonly number[] = [
 /** Team-wide settings (Settings page; Admins and Planners). */
 export interface TeamSettings {
   name: string;
+  organisationType: OrganisationType | null;
   logo: string | null;
   defaultVenue: string | null;
   timezone: string;

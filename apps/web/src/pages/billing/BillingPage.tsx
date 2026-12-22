@@ -6,13 +6,51 @@ import { useAuth } from "../../auth/AuthContext";
 import { AppShell } from "../../components/AppShell";
 import { Alert } from "../../components/Form";
 import { Skeleton } from "../../components/Skeleton";
+import { Icon } from "../../components/Icon";
 import { StatCard } from "../../components/StatCard";
 import { billingChanged, billingDate, daysUntil, rememberCheckout, useBilling } from "../../billing";
 
 type Plan = BillingSummary["plans"][number];
-const priceFor = (p: Plan, cycle: BillingCycle) => (cycle === "monthly" ? p.monthlyKobo : p.annualKobo);
 const yearlyValue = (p: Plan, cycle: BillingCycle) => (cycle === "annual" ? p.annualKobo : p.monthlyKobo * 12);
 const per = (cycle: BillingCycle) => (cycle === "monthly" ? "a month" : "a year");
+
+const PLAN_FOR: Record<Plan["id"], string> = { starter: "For a small planning team", standard: "For a full ministry team" };
+
+/** What each card lists. Every plan has every feature; Standard adds room. */
+const FEATURES: Record<Plan["id"], { text: string; hint?: string }[]> = {
+  starter: [
+    { text: "Events and programs" },
+    { text: "Approval before every event" },
+    { text: "Live controls and the live screen" },
+    { text: "Team chat and broadcasts" },
+    { text: "iPhone and Android app" },
+  ],
+  standard: [{ text: "Room for 12 team members: Admins, Planners and Members" }],
+};
+
+/** Who doesn't count toward a plan: shown under the plans. */
+const GUESTS = "Guests are the speakers, ministers, hosts and crew on your programs who aren't on your team. They get a personal link by email, with no app or account needed.";
+
+/** Team members the plan allows, beside the promise that guests are unlimited on every plan. */
+function Counts({ team, unit = "team members" }: { team: number; unit?: string }) {
+  return (
+    <div className="price-counts">
+      <div>
+        <b>{team}</b>
+        <span>{unit}</span>
+      </div>
+      <div className="price-counts-guests">
+        <b>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <path d="M7 8.5c-2 0-3.5 1.6-3.5 3.5S5 15.5 7 15.5c3.5 0 6.5-7 10-7 2 0 3.5 1.6 3.5 3.5S19 15.5 17 15.5c-3.5 0-6.5-7-10-7z" />
+          </svg>
+          Unlimited
+        </b>
+        <span>guests, free</span>
+      </div>
+    </div>
+  );
+}
 
 /** What choosing this plan would mean for the team now (mirrors the API's rules). */
 function relation(b: BillingSummary, plan: Plan, cycle: BillingCycle): "pay" | "current" | "renew" | "upgrade" | "downgrade" {
@@ -40,7 +78,10 @@ export function standingMessage(b: BillingSummary): { kind: "info" | "error" | "
   return null;
 }
 
-/** QR050–QR054: plan, renewal, people used, paying, changing plan, cancelling, and payments. */
+/**
+ * QR050–QR054: the plans (laid out like a pricing page, with a people counter that points to
+ * the plan that fits), how to pay, the team's plan, renewal and people used, cancelling, and payments.
+ */
 export function BillingPage() {
   const { currentTeam } = useAuth();
   const teamId = currentTeam!.id;
@@ -50,6 +91,8 @@ export function BillingPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
+  // "How many people plan and run your events?": starts at the team's own count.
+  const [peopleChoice, setPeopleChoice] = useState<number | null>(null);
 
   if (!b) {
     return (
@@ -64,6 +107,10 @@ export function BillingPage() {
   const shownCycle = cycle ?? s.cycle ?? "monthly";
   const canPay = b.canManageBilling && b.paymentsReady && s.plan.id !== "enterprise";
   const message = standingMessage(b);
+  const people = peopleChoice ?? Math.max(1, b.usage.used);
+  const setPeople = (n: number) => setPeopleChoice(Math.min(99, Math.max(1, n)));
+  // The plan that fits that many people; none past 12 (Enterprise is for 20 campuses or more).
+  const recommended = b.plans.filter((p) => p.userLimit >= people).sort((x, y) => x.userLimit - y.userLimit)[0]?.id ?? null;
 
   async function run(key: string, action: () => Promise<void>) {
     setBusy(key);
@@ -117,16 +164,6 @@ export function BillingPage() {
       {b.canManageBilling && !b.paymentsReady && <Alert kind="info">Online payments are being switched on. Please check back soon.</Alert>}
       <Alert>{actionError}</Alert>
 
-      <div className="stat-grid billing-stats">
-        <StatCard title="Plan" caption={priceText || " "} value={s.plan.name} />
-        <StatCard
-          title={s.state === "trialing" ? "Trial ends" : s.cancelAtPeriodEnd ? "Access ends" : "Renews"}
-          caption={nextDate ? `${daysUntil(nextDate)} days from now` : " "}
-          value={nextDate ? billingDate(nextDate) : "—"}
-        />
-        <StatCard title="People" caption="Members and invitations waiting" value={b.usage.used} total={b.usage.limit} ratio={usageRatio} />
-      </div>
-
       {s.pending && (
         <Alert kind="info">
           From {billingDate(s.periodEnd!)} you'll be on {s.pending.plan.name} ({s.pending.cycle === "monthly" ? "monthly" : "yearly"}). We'll email a payment link before then.{" "}
@@ -139,21 +176,34 @@ export function BillingPage() {
       )}
 
       {s.plan.id !== "enterprise" && (
-        <section className="settings-section" aria-labelledby="plans-heading">
-          <div className="section-head">
-            <h2 id="plans-heading">Plans</h2>
-            <span className="section-head-grow" />
-            <div className="chips" role="radiogroup" aria-label="Billing period">
+        <section className="pricing" aria-label="Plans">
+          <div className="pricing-hero">
+            <div className="people-counter">
+              <span id="people-count-label">How many people plan and run your events?</span>
+              <div className="people-counter-controls">
+                <button type="button" aria-label="Fewer people" disabled={people <= 1} onClick={() => setPeople(people - 1)}>
+                  −
+                </button>
+                <output aria-labelledby="people-count-label" aria-live="polite">{people}</output>
+                <button type="button" aria-label="More people" disabled={people >= 99} onClick={() => setPeople(people + 1)}>
+                  +
+                </button>
+              </div>
+            </div>
+            <div className="cycle-switch" role="radiogroup" aria-label="Billing period">
               {(["monthly", "annual"] as const).map((c) => (
-                <label key={c} className={clsx("chip", shownCycle === c && "chip-on")}>
+                <label key={c} className={clsx(shownCycle === c && "is-on")}>
                   <input type="radio" name="cycle" checked={shownCycle === c} onChange={() => setCycle(c)} />
-                  {c === "monthly" ? "Monthly" : "Yearly (save 8%)"}
+                  {c === "monthly" ? "Monthly" : "Yearly"}
                 </label>
               ))}
             </div>
+            <p className="cycle-save">
+              <b>Save 8%</b> with a yearly plan
+            </p>
           </div>
 
-          <div className="plan-grid">
+          <div className="price-grid">
             {b.plans.map((plan) => {
               const rel = relation(b, plan, shownCycle);
               const label = {
@@ -164,31 +214,89 @@ export function BillingPage() {
                 downgrade: "Switch at renewal",
               }[rel];
               const tooSmall = b.usage.used > plan.userLimit && rel !== "downgrade";
+              const isRec = recommended === plan.id;
+              const monthlyEquivalent = shownCycle === "monthly" ? plan.monthlyKobo : Math.round(plan.annualKobo / 1200) * 100;
               return (
-                <div key={plan.id} className={clsx("plan-card", s.plan.id === plan.id && s.cycle === shownCycle && "is-current")}>
-                  <h3>{plan.name}</h3>
-                  <p className="plan-price">
-                    {naira(priceFor(plan, shownCycle))} <span>{per(shownCycle)}</span>
-                  </p>
-                  <p className="muted">Up to {plan.userLimit} people. Guests on your programs don't count.</p>
-                  {rel === "upgrade" && <p className="plan-note">Starts straight away. Unused time on your current plan is added on.</p>}
-                  {rel === "downgrade" && <p className="plan-note">Takes effect on {billingDate(s.periodEnd!)}.</p>}
-                  {tooSmall && <p className="plan-note">This team has {b.usage.used} people, more than this plan allows.</p>}
-                  {b.canManageBilling && (
-                    <button
-                      type="button"
-                      className={clsx("button", rel === "current" ? "button-secondary" : "button-primary")}
-                      disabled={!canPay || rel === "current" || tooSmall || busy !== null}
-                      aria-busy={busy === plan.id}
-                      onClick={() => (rel === "downgrade" ? changeAtRenewal(plan) : pay(plan))}
-                    >
-                      {busy === plan.id ? "Please wait…" : label}
-                    </button>
-                  )}
+                <div key={plan.id} className={clsx("price-card", isRec && "is-rec", people > plan.userLimit && "is-dim", s.plan.id === plan.id && s.cycle === shownCycle && "is-current")}>
+                  <div className="price-card-head">
+                    <h3>
+                      {plan.name}
+                      {isRec && <span className="price-badge">Right for {people} people</span>}
+                    </h3>
+                    <p>{PLAN_FOR[plan.id]}</p>
+                  </div>
+                  <div>
+                    <p className="price-amount">
+                      {naira(monthlyEquivalent)}
+                      <span>a month</span>
+                    </p>
+                    <p className="price-billed">{shownCycle === "monthly" ? "Billed monthly" : `${naira(plan.annualKobo)} billed yearly`}</p>
+                  </div>
+                  <Counts team={plan.userLimit} />
+                  <div className="price-cta">
+                    {b.canManageBilling && (
+                      <button
+                        type="button"
+                        className={clsx("price-button", isRec && rel !== "current" && "is-filled")}
+                        disabled={!canPay || rel === "current" || tooSmall || busy !== null}
+                        aria-busy={busy === plan.id}
+                        onClick={() => (rel === "downgrade" ? changeAtRenewal(plan) : pay(plan))}
+                      >
+                        {busy === plan.id ? "Please wait…" : label}
+                      </button>
+                    )}
+                    {rel === "upgrade" && <span>Starts straight away. Unused time on your current plan is added on.</span>}
+                    {rel === "downgrade" && <span>Takes effect on {billingDate(s.periodEnd!)}.</span>}
+                    {tooSmall && <span className="tone-warn-text">This team has {b.usage.used} people, more than this plan allows.</span>}
+                  </div>
+                  <ul className="price-features">
+                    {plan.id === "standard" && <li className="price-features-lead">Everything in Starter, plus</li>}
+                    {FEATURES[plan.id].map((f) => (
+                      <li key={f.text}>
+                        <Icon name="check" />
+                        <span className={clsx(f.hint && "has-hint")} title={f.hint}>
+                          {f.text}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               );
             })}
+            <div className="price-card">
+              <div className="price-card-head">
+                <h3>Enterprise</h3>
+                <p>For denominations with many parishes</p>
+              </div>
+              <div>
+                <p className="price-amount">Custom</p>
+                <p className="price-billed">Yearly, per campus</p>
+              </div>
+              <Counts team={20} unit="team members per campus" />
+              <div className="price-cta">
+                <a className="price-button" href="mailto:support@qrono.co.uk?subject=Qrono%20Enterprise">
+                  Talk to us
+                </a>
+                <span>20 campuses or more</span>
+              </div>
+              <ul className="price-features">
+                <li className="price-features-lead">Everything in Standard, plus</li>
+                <li><Icon name="check" /><span>A team for every campus</span></li>
+                <li><Icon name="check" /><span>Set up for you by our team</span></li>
+                <li><Icon name="check" /><span>One yearly invoice for every campus</span></li>
+                <li><Icon name="check" /><span>Head office overview <span className="soon-chip">Soon</span></span></li>
+              </ul>
+            </div>
           </div>
+
+          <p className="price-guests-note">{GUESTS}</p>
+
+          {people > 12 && (
+            <Alert kind="info">
+              Standard holds 12 people and Enterprise starts at 20 campuses. A single church with {people} people needs a plan in between:{" "}
+              <a href="mailto:support@qrono.co.uk?subject=Qrono%20for%20a%20bigger%20team">talk to us</a>.
+            </Alert>
+          )}
 
           {b.canManageBilling && (
             <fieldset className="pay-method">
@@ -207,11 +315,27 @@ export function BillingPage() {
                   <small>We email a payment link a week before each renewal.</small>
                 </span>
               </label>
-              <p className="field-hint">Payments are handled securely by Flutterwave. Qrono never sees your card details.</p>
+              <p className="field-hint">Payments are handled securely by Paystack. Qrono never sees your card details.</p>
             </fieldset>
           )}
         </section>
       )}
+
+      <section className="settings-section" aria-labelledby="your-plan-heading">
+        <div className="section-head">
+          <h2 id="your-plan-heading">Your plan</h2>
+        </div>
+        <div className="stat-grid billing-stats">
+        <StatCard title="Plan" caption={priceText || " "} value={s.plan.name} />
+        <StatCard
+          title={s.state === "trialing" ? "Trial ends" : s.cancelAtPeriodEnd ? "Access ends" : "Renews"}
+          caption={nextDate ? `${daysUntil(nextDate)} days from now` : " "}
+          value={nextDate ? billingDate(nextDate) : "—"}
+        />
+        <StatCard title="People" caption="Members and invitations waiting" value={b.usage.used} total={b.usage.limit} ratio={usageRatio} />
+      </div>
+
+      </section>
 
       {b.canManageBilling && (s.state === "active" || s.cancelAtPeriodEnd) && s.plan.id !== "enterprise" && (
         <section className="settings-section" aria-labelledby="cancel-heading">

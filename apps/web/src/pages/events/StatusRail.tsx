@@ -1,7 +1,7 @@
 import clsx from "clsx";
-import { useEffect, useRef, useState } from "react";
-import { useAnimatedDetails } from "../../components/useAnimatedDetails";
-import { Link, useNavigate } from "react-router";
+import { openLiveScreenWindow } from "../../liveScreenWindow";
+import { useEffect, useState } from "react";
+import { Link } from "react-router";
 import { toast } from "sonner";
 import { ApiError, STATUS_LABEL, api, type EventDetail, type Member, type SettingsResponse } from "../../api";
 import { refreshComingUp } from "../../components/AppShell";
@@ -29,40 +29,45 @@ const names = (list: { name: string }[]) => list.map((a) => a.name).join(", ");
 
 /**
  * The right rail of an event: where the program is in its lifecycle (PRD §7),
- * the one next step, and the event's settings in collapsible rows.
+ * and the one next step.
  */
-export function StatusRail({ detail, mutate, onEditDetails }: { detail: EventDetail; mutate: Mutate; onEditDetails: () => void }) {
-  const accordion = useRef<HTMLDivElement>(null);
-  useAnimatedDetails(accordion);
+export function StatusRail({ detail, mutate, onApproved }: { detail: EventDetail; mutate: Mutate; onApproved?: (name: string, at: string) => void }) {
   const { event, permissions, approvers, tasks, me, team } = detail;
-  const navigate = useNavigate();
   const [choosing, setChoosing] = useState(false);
   const [teamApprovers, setTeamApprovers] = useState<Member[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const past = event.status === "past";
 
+  // Who can approve is fetched as soon as the draft has something on it (it will need approving),
+  // so "Send for review" opens with the list straight away. It's checked again when it opens.
+  const approverChoices = useApproverChoices(event.teamId, permissions.canSubmit, choosing);
   useEffect(() => {
-    if (!choosing) return;
-    Promise.all([api<{ members: Member[] }>(`/teams/${event.teamId}/members`), api<SettingsResponse>(`/teams/${event.teamId}/settings`)])
-      .then(([r, settings]) => {
-        // Teams can stop people approving what they sent; then they aren't offered.
-        const list = r.members.filter((m) => m.status === "active" && m.role === "approver" && (team.allowSelfApproval || m.user.id !== me.userId));
-        setTeamApprovers(list);
-        const defaults = (settings.settings?.defaultApproverIds ?? []).filter((id) => list.some((m) => m.user.id === id));
-        setSelected(defaults.length ? defaults : list.length === 1 ? [list[0]!.user.id] : []);
-      })
-      .catch(() => setError("Couldn't load the team's Admins."));
-  }, [choosing, event.teamId, team.allowSelfApproval, me.userId]);
+    if (!choosing || !approverChoices) return;
+    // Teams can stop people approving what they sent; then they aren't offered.
+    const list = approverChoices.members.filter((m) => m.status === "active" && m.role === "approver" && (team.allowSelfApproval || m.user.id !== me.userId));
+    setTeamApprovers(list);
+    setSelected((current) => {
+      const kept = current.filter((id) => list.some((m) => m.user.id === id));
+      if (kept.length) return kept;
+      const defaults = approverChoices.defaultApproverIds.filter((id) => list.some((m) => m.user.id === id));
+      return defaults.length ? defaults : list.length === 1 ? [list[0]!.user.id] : [];
+    });
+  }, [choosing, approverChoices, team.allowSelfApproval, me.userId]);
+  useEffect(() => {
+    if (choosing && approverChoices === null) setError("Couldn't load the team's Admins.");
+  }, [choosing, approverChoices]);
 
   async function run(path: string, body?: unknown) {
     setBusy(true);
     setError(null);
     try {
-      await mutate(path, "POST", body);
+      const res = await mutate(path, "POST", body);
       setChoosing(false);
+      if (path === "/approve") {
+        const mine = res.approvers.find((a) => a.userId === me.userId);
+        onApproved?.(mine?.name ?? "You", mine?.approvedAt ?? new Date().toISOString());
+      }
       refreshComingUp();
       const done: Record<string, string> = {
         "/submit": "Sent for review",
@@ -70,7 +75,8 @@ export function StatusRail({ detail, mutate, onEditDetails }: { detail: EventDet
         "/withdraw": "Taken back to draft",
         "/publish": "Published. Everyone is being emailed their part.",
       };
-      if (done[path]) toast.success(done[path]);
+      // Approving gets the stamp instead of a toast.
+      if (done[path] && path !== "/approve") toast.success(done[path]);
     } catch (err) {
       setError(err instanceof ApiError ? (Object.values(err.fields)[0] ?? err.message) : "Something went wrong. Please try again.");
     } finally {
@@ -130,7 +136,13 @@ export function StatusRail({ detail, mutate, onEditDetails }: { detail: EventDet
     );
   } else if ((event.status === "approved" || event.status === "live") && permissions.canRunLive) {
     primary = (
-      <Link className="button button-primary button-pill" to={`/command/${event.id}`} target="_blank" rel="noopener">
+      <Link
+        className="button button-primary button-pill"
+        to={`/command/${event.id}`}
+        target="_blank"
+        rel="noopener"
+        onClick={(e) => openLiveScreenWindow(e, event.id)}
+      >
         <Icon name="play" size={14} /> Open command centre
       </Link>
     );
@@ -162,7 +174,9 @@ export function StatusRail({ detail, mutate, onEditDetails }: { detail: EventDet
 
         {choosing && (
           <fieldset className="approver-choice">
-            <legend>Who should approve it?</legend>
+            <legend className="approver-legend">Who should approve it?</legend>
+            <div className="approver-body">
+            {teamApprovers.length === 0 && !error && <p className="small muted">Loading the team's Admins…</p>}
             {teamApprovers.map((m) => {
               const on = selected.includes(m.user.id);
               return (
@@ -182,140 +196,57 @@ export function StatusRail({ detail, mutate, onEditDetails }: { detail: EventDet
                 Cancel
               </button>
             </div>
+            </div>
           </fieldset>
         )}
         {primary && <div className="rail-actions">{primary}</div>}
         {helper && <p className="rail-helper">{helper}</p>}
       </section>
 
-      <div className="accordion" ref={accordion}>
-        <details>
-          <summary>
-            <span>
-              Moving to the next item<small>{event.progressionMode === "auto" ? "Automatically, on time" : "Manually, by a Planner"}</small>
-            </span>
-            <Icon name="plus" className="accordion-icon" />
-          </summary>
-          <div className="accordion-panel">
-<div className="accordion-clip">
-<div className="accordion-body">
-            {permissions.canEdit ? (
-              <label className="field-label">
-                How the live program moves on
-                <select
-                  className="select"
-                  value={event.progressionMode}
-                  onChange={(e) => mutate("", "PATCH", { progressionMode: e.target.value }).catch(() => setError("Couldn't save that setting."))}
-                >
-                  <option value="manual">Manually, by a Planner</option>
-                  <option value="auto">Automatically, on time</option>
-                </select>
-              </label>
-            ) : (
-              <p className="rail-text">{event.progressionMode === "auto" ? "Each item ends on time and the next starts by itself." : "A Planner moves to the next item."}</p>
-            )}
-          </div>
-</div>
-</div>
-        </details>
-
-        <details>
-          <summary>
-            <span>
-              Admins<small>{approvers.length ? names(approvers) : "Chosen when it's sent for review"}</small>
-            </span>
-            <Icon name="plus" className="accordion-icon" />
-          </summary>
-          <div className="accordion-panel">
-<div className="accordion-clip">
-<div className="accordion-body">
-            {approvers.length ? (
-              <ul className="plain-list">
-                {approvers.map((a) => (
-                  <li key={a.userId}>
-                    {a.name}{" "}
-                    <span className="muted small">{a.approvedAt ? `approved ${new Date(a.approvedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : "hasn't approved yet"}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="rail-text">You'll choose them when you send the program for review.</p>
-            )}
-          </div>
-</div>
-</div>
-        </details>
-
-        <details>
-          <summary>
-            <span>
-              Event details<small>Name, times, time zone</small>
-            </span>
-            <Icon name="plus" className="accordion-icon" />
-          </summary>
-          <div className="accordion-panel">
-<div className="accordion-clip">
-<div className="accordion-body">
-            <p className="rail-text">{event.description || "No description."}</p>
-            {permissions.canEdit && (
-              <button type="button" className="button button-secondary button-small" onClick={onEditDetails}>
-                <Icon name="pencil" size={14} /> Edit details
-              </button>
-            )}
-          </div>
-</div>
-</div>
-        </details>
-
-        {permissions.canDelete && (
-          <details>
-            <summary>
-              <span>
-                Danger zone<small>{past ? "Delete this event" : "Delete this draft"}</small>
-              </span>
-              <Icon name="plus" className="accordion-icon" />
-            </summary>
-            <div className="accordion-panel">
-<div className="accordion-clip">
-<div className="accordion-body">
-              <p className="rail-text">
-                {past
-                  ? "Deleting takes this event off everyone's list, with its agenda and messages. Nobody is notified."
-                  : "Deleting removes the event and its agenda. Nobody has been emailed about it yet."}
-              </p>
-              {confirmDelete ? (
-                <div className="rail-actions rail-actions-row">
-                  <button
-                    type="button"
-                    className="button button-danger button-small"
-                    onClick={async () => {
-                      try {
-                        await api(`/events/${event.id}`, { method: "DELETE" });
-                        refreshComingUp();
-                        toast.success(past ? "Event deleted" : "Draft deleted");
-                        navigate("/admin", { replace: true });
-                      } catch (err) {
-                        setError(err instanceof ApiError ? err.message : "Couldn't delete the event.");
-                      }
-                    }}
-                  >
-                    {past ? "Yes, delete event" : "Yes, delete draft"}
-                  </button>
-                  <button type="button" className="button button-soft button-small" onClick={() => setConfirmDelete(false)}>
-                    Cancel
-                  </button>
-                </div>
-              ) : (
-                <button type="button" className="button button-secondary button-small" onClick={() => setConfirmDelete(true)}>
-                  {past ? "Delete event" : "Delete draft"}
-                </button>
-              )}
-            </div>
-</div>
-</div>
-          </details>
-        )}
-      </div>
     </>
   );
+}
+
+type ApproverChoices = { members: Member[]; defaultApproverIds: string[] };
+const choicesCache = new Map<string, { at: number; data: ApproverChoices }>();
+const choicesInFlight = new Map<string, Promise<ApproverChoices>>();
+const FRESH_MS = 5 * 60_000;
+
+function fetchChoices(teamId: string): Promise<ApproverChoices> {
+  let p = choicesInFlight.get(teamId);
+  if (!p) {
+    p = Promise.all([api<{ members: Member[] }>(`/teams/${teamId}/members`), api<SettingsResponse>(`/teams/${teamId}/settings`)])
+      .then(([r, settings]) => {
+        const data = { members: r.members, defaultApproverIds: settings.settings?.defaultApproverIds ?? [] };
+        choicesCache.set(teamId, { at: Date.now(), data });
+        return data;
+      })
+      .finally(() => choicesInFlight.delete(teamId));
+    choicesInFlight.set(teamId, p);
+  }
+  return p;
+}
+
+/**
+ * The team's members and default approvers, kept for the session.
+ * - `prefetch`: fetch now if there's nothing recent (the draft has items, so it'll need approving).
+ * - `revalidate`: the picker just opened: show what we have and check it once more in the background.
+ * undefined: not loaded yet; null: couldn't load.
+ */
+function useApproverChoices(teamId: string, prefetch: boolean, revalidate: boolean): ApproverChoices | null | undefined {
+  const [data, setData] = useState<ApproverChoices | null | undefined>(() => choicesCache.get(teamId)?.data);
+  useEffect(() => {
+    if (!prefetch && !revalidate) return;
+    const cached = choicesCache.get(teamId);
+    if (cached) setData(cached.data);
+    if (!revalidate && cached && Date.now() - cached.at < FRESH_MS) return;
+    let alive = true;
+    fetchChoices(teamId)
+      .then((d) => alive && setData(d))
+      .catch(() => alive && !cached && setData(null));
+    return () => {
+      alive = false;
+    };
+  }, [teamId, prefetch, revalidate]);
+  return data;
 }

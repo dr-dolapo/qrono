@@ -73,9 +73,12 @@ function RootStack() {
           headerShadowVisible: false,
         }}
       >
-        <Stack.Protected guard={signedIn}>
+        {/* Logged out (or never logged in): start on the welcome screen, not Log in. */}
+        <Stack.Protected guard={signedIn} redirectTo="/welcome">
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="archived" />
+          <Stack.Screen name="teams" />
+          <Stack.Screen name="blocked" />
           <Stack.Screen name="delete-account" />
           <Stack.Screen name="events/new" options={{ presentation: "modal" }} />
           <Stack.Screen name="events/[id]/index" options={{ headerShown: true, title: "", headerBackTitle: "Back" }} />

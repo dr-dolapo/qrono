@@ -1,3 +1,6 @@
+import { regularServices } from "./routes/regularServices";
+import { versionHeader } from "./clientVersion";
+import { VERSION } from "./version";
 import { Hono } from "hono";
 import { etag } from "hono/etag";
 import { HTTPException } from "hono/http-exception";
@@ -5,6 +8,7 @@ import { loadSession } from "./auth/session";
 import type { AppEnv } from "./env";
 import { auth } from "./routes/auth";
 import { crm } from "./routes/crm";
+import { consoleApi } from "./routes/console";
 import { agentCodes, billingWebhooks, teamBilling } from "./routes/billing";
 import { broadcasts } from "./routes/broadcasts";
 import { events, teamEvents } from "./routes/events";
@@ -22,6 +26,7 @@ import { sameOriginOnly, securityHeaders } from "./security";
 export const app = new Hono<AppEnv>().basePath("/api");
 
 app.use(securityHeaders);
+app.use(versionHeader);
 
 /** Liveness + database check. */
 app.get("/health", async (c) => {
@@ -32,7 +37,7 @@ app.get("/health", async (c) => {
     database = "error";
   }
   const status = database === "ok" ? 200 : 503;
-  return c.json({ service: "qrono-api", env: c.env.APP_ENV, database }, status);
+  return c.json({ service: "qrono-api", version: VERSION, env: c.env.APP_ENV, database }, status);
 });
 
 /**
@@ -53,13 +58,15 @@ app.get("/teams/:teamId/logo", async (c) => {
   });
 });
 
-// Flutterwave calls this from its own servers, so it sits before the same-origin check;
-// the secret hash in its header protects it instead.
+// Paystack calls this from its own servers, so it sits before the same-origin check;
+// its signature header protects it instead.
 app.route("/billing", billingWebhooks);
 
 app.use(sameOriginOnly);
 // The sales CRM has its own logins and never uses Qrono's session.
 app.route("/crm", crm);
+// The internal Console for Qrono staff (PRD §13): its own logins, behind Cloudflare Access.
+app.route("/console", consoleApi);
 app.use(loadSession);
 
 // Phones keep saved copies and check "has this changed?" by sending the version they have
@@ -75,6 +82,7 @@ app.route("/invites", invites);
 app.route("/teams", teamEvents);
 app.route("/teams", planning);
 app.route("/teams", settings);
+app.route("/teams", regularServices);
 app.route("/teams", teamBilling);
 app.route("/agent-codes", agentCodes);
 app.route("/events", events);

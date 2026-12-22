@@ -195,3 +195,26 @@ export function zoneLongName(timeZone: string, at = new Date()): string {
 export function formatWhenWithZone(startIso: string, endIso: string, timeZone: string, hasAgenda: boolean): string {
   return hasAgenda ? formatTimeRangeWithZone(startIso, endIso, timeZone) : formatClockWithZone(startIso, timeZone);
 }
+
+/** "2026-12-11" → "Friday, 11th December" (with the year when it isn't this year). */
+export function formatDayLabel(day: string, thisYear = new Date().getFullYear()): string {
+  const [y, m, d] = day.split("-").map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  const weekday = date.toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" });
+  const month = date.toLocaleDateString("en-GB", { month: "long", timeZone: "UTC" });
+  return `${weekday}, ${ordinal(d)} ${month}${y !== thisYear ? ` ${y}` : ""}`;
+}
+
+/** The first quarter hour after "now" ("14:07" → "14:15"); null when that's past midnight. */
+export function nextQuarterHour(nowHHMM: string): string | null {
+  const [h, m] = nowHHMM.split(":").map(Number);
+  const next = Math.floor((h * 60 + m) / 15) * 15 + 15;
+  if (next >= 24 * 60) return null;
+  return `${String(Math.floor(next / 60)).padStart(2, "0")}:${String(next % 60).padStart(2, "0")}`;
+}
+
+/** "2026-12-31" + 1 → "2027-01-01". */
+export function addDays(day: string, n: number): string {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}

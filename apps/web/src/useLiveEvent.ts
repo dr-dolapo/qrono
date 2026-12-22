@@ -127,6 +127,50 @@ export function liveView(state: LiveState, nowMs: number) {
   return { current, next, later: upcoming.slice(1, 4), remainingMs, progress, nextExpectedAt };
 }
 
+/**
+ * When each item actually started (done, on now) or is now expected to (upcoming), worked out
+ * from what is happening rather than the plan: the item on now ends at its start plus its
+ * length (with any time added), or now if it has run over, and the rest follow back to back.
+ */
+export function liveSchedule(state: LiveState, nowMs: number): { times: Map<string, { startAt: string; endAt: string }>; endsAt: string | null } {
+  const times = new Map<string, { startAt: string; endAt: string }>();
+  const iso = (ms: number) => new Date(ms).toISOString();
+  // Upcoming items can't start before the last thing that happened, or before now.
+  let next = nowMs;
+  for (const t of state.tasks) if (t.actualStartAt) next = Math.max(next, Date.parse(t.actualEndAt ?? t.actualStartAt));
+  // Where the item before ended: a skipped item sits there, taking no time.
+  let prevEnd = state.tasks[0]?.actualStartAt ? Date.parse(state.tasks[0].actualStartAt) : next;
+  for (const t of state.tasks) {
+    const length = t.durationMinutes * 60_000;
+    let start: number;
+    let end: number;
+    if (t.status === "done" && t.actualStartAt) {
+      start = Date.parse(t.actualStartAt);
+      end = t.actualEndAt ? Date.parse(t.actualEndAt) : start + length;
+    } else if (t.status === "in_progress" && t.actualStartAt) {
+      start = Date.parse(t.actualStartAt);
+      end = Math.max(nowMs, start + length);
+      next = Math.max(next, end);
+    } else if (t.status === "skipped" || t.status === "done") {
+      start = end = t.actualEndAt ? Date.parse(t.actualEndAt) : prevEnd;
+    } else {
+      start = next;
+      end = next = next + length;
+    }
+    times.set(t.id, { startAt: iso(start), endAt: iso(end) });
+    prevEnd = end;
+  }
+  const last = state.tasks.at(-1);
+  return { times, endsAt: last ? times.get(last.id)!.endAt : null };
+}
+
+/** The timer's colour: amber inside the team's warning time, red once over. */
+export function timerTone(remainingMs: number | null, warningMinutes: number): "soon" | "over" | null {
+  if (remainingMs === null) return null;
+  if (remainingMs < 0) return "over";
+  return remainingMs < warningMinutes * 60_000 ? "soon" : null;
+}
+
 /** 754_000 → "12:34"; negative values are formatted without a sign. */
 export function formatCountdown(ms: number): string {
   const total = Math.floor(Math.abs(ms) / 1000);

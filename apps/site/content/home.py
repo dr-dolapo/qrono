@@ -48,7 +48,7 @@ html = f'''<!doctype html>
 <a class="skip" href="#main">Skip to content</a>
 <header class="bar">
   <a class="mark" href="/" aria-label="Qrono home">{LOGO.replace('width="30" height="30"', 'width="40" height="40"')}<span class="name">Qrono<span class="tag" aria-hidden="true">Run your meetings on time</span></span></a>
-  <a class="pill" href="{APP}/signup">Get started</a>
+  <nav class="bar-links" aria-label="Main"><a class="bar-link" href="/pricing">Pricing</a><a class="pill" href="{APP}/signup">Get started</a></nav>
 </header>
 <main id="main" class="stage">
   <section class="intro" aria-labelledby="hero">
@@ -65,7 +65,7 @@ html = f'''<!doctype html>
 </main>
 <footer class="foot">
   <p>© 2026 Tend Technologies Limited</p>
-  <nav aria-label="Legal"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/support">Support</a><a href="/delete-account">Delete your account</a></nav>
+  <nav aria-label="Legal"><a href="/pricing">Pricing</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/support">Support</a><a href="/delete-account">Delete your account</a></nav>
 </footer>
 <script src="/stack.js" defer></script>
 </body>

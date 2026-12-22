@@ -11,16 +11,15 @@ import { MANAGERS, requireMembership } from "../teams/permissions";
 import { json } from "../validation";
 import { longDate, receiptEmail } from "../billing/emails";
 import {
-  FlutterwaveError,
+  PaymentProviderError,
   cancelCardRenewals,
   createCheckout,
   paymentsConfigured,
-  validWebhookHash,
+  validWebhookSignature,
   verifyByReference,
-  verifyTransaction,
-  type FlwTransaction,
-} from "../billing/flutterwave";
-import { applyTransaction, classifyCheckout, ensureFlwPlan } from "../billing/payments";
+  type PaymentTx,
+} from "../billing/paystack";
+import { applyTransaction, classifyCheckout, ensureProviderPlan } from "../billing/payments";
 import {
   loadPlan,
   loadPlans,
@@ -93,23 +92,23 @@ async function billingSummary(c: Ctx, teamId: string, isAdmin: boolean) {
   };
 }
 
-/** Stops the card renewing on Flutterwave (best effort) and switches renewals to emailed links. */
+/** Stops the card renewing on Paystack (best effort) and switches renewals to emailed links. */
 async function stopCardRenewal(env: Env, sub: SubscriptionRow) {
-  if (sub.payment_method !== "card_auto" || !sub.flw_customer_email || !sub.billing_cycle) return;
+  if (sub.payment_method !== "card_auto" || !sub.payer_email || !sub.billing_cycle) return;
   const plan = await loadPlan(env.DB, sub.plan_id);
-  const flwPlan = sub.billing_cycle === "monthly" ? plan.flw_plan_id_monthly : plan.flw_plan_id_annual;
-  if (flwPlan) await cancelCardRenewals(env, sub.flw_customer_email, flwPlan);
+  const planCode = sub.billing_cycle === "monthly" ? plan.provider_plan_monthly : plan.provider_plan_annual;
+  if (planCode) await cancelCardRenewals(env, sub.payer_email, planCode);
   await env.DB.prepare("UPDATE subscriptions SET payment_method = 'pay_link', updated_at = ? WHERE id = ?").bind(nowIso(), sub.id).run();
 }
 
 /** After a payment goes through: a receipt to the team's Admins. */
-async function sendReceipt(env: Env, teamId: string, tx: FlwTransaction) {
+async function sendReceipt(env: Env, teamId: string, tx: PaymentTx) {
   const row = await env.DB.prepare(
     `SELECT t.name AS team_name, t.timezone, pl.name AS plan_name, p.billing_cycle, p.amount_kobo, p.paid_at, s.current_period_end
        FROM payments p JOIN teams t ON t.id = p.team_id JOIN plans pl ON pl.id = p.plan_id JOIN subscriptions s ON s.team_id = t.id
-      WHERE p.flw_transaction_id = ?`,
+      WHERE p.provider_transaction_id = ?`,
   )
-    .bind(String(tx.id))
+    .bind(tx.id)
     .first<{ team_name: string; timezone: string; plan_name: string; billing_cycle: "monthly" | "annual"; amount_kobo: number; paid_at: string; current_period_end: string }>();
   if (!row) return;
   const { results } = await env.DB.prepare(
@@ -131,7 +130,7 @@ async function sendReceipt(env: Env, teamId: string, tx: FlwTransaction) {
 }
 
 function providerDown(err: unknown): never {
-  console.error("Flutterwave call failed", err);
+  console.error("Paystack call failed", err);
   fail(502, "We couldn't reach the payment provider. Please try again in a minute.", { code: "payment_provider" });
 }
 
@@ -147,7 +146,7 @@ export const teamBilling = new Hono<AppEnv>()
   })
 
   /**
-   * QR050/QR051/QR053: start paying for a plan. Returns Flutterwave's checkout link.
+   * QR050/QR051/QR053: start paying for a plan. Returns Paystack's checkout link.
    * Card payments renew automatically; bank transfer and USSD payers get a link before each renewal.
    */
   .post("/:teamId/billing/checkout", json(z.object({ plan: planField, cycle: cycleField, method: methodField })), async (c) => {
@@ -175,7 +174,7 @@ export const teamBilling = new Hono<AppEnv>()
     const team = await db.prepare("SELECT name FROM teams WHERE id = ?").bind(teamId).first<{ name: string }>();
     let link: string;
     try {
-      const paymentPlanId = method === "card_auto" ? await ensureFlwPlan(c.env, target, cycle) : undefined;
+      const planCode = method === "card_auto" ? await ensureProviderPlan(c.env, target, cycle) : undefined;
       await db
         .prepare(
           `INSERT INTO billing_checkouts (tx_ref, team_id, plan_id, billing_cycle, payment_method, kind, amount_kobo, created_by)
@@ -184,46 +183,47 @@ export const teamBilling = new Hono<AppEnv>()
         .bind(txRef, teamId, planId, cycle, method, verdict.kind, amount, user.id)
         .run();
       link = await createCheckout(c.env, {
-        txRef,
+        reference: txRef,
         amountKobo: amount,
-        redirectUrl: `${c.env.APP_ORIGIN}/admin/billing/return`,
-        customer: { email: user.email, name: `${user.firstName} ${user.lastName}` },
+        callbackUrl: `${c.env.APP_ORIGIN}/admin/billing/return`,
+        cancelUrl: `${c.env.APP_ORIGIN}/admin/billing/return?status=cancelled&reference=${txRef}`,
+        email: user.email,
         description: `${target.name} plan (${cycle === "monthly" ? "monthly" : "yearly"}) for ${team?.name ?? "your team"}`,
-        paymentPlanId,
-        // Payment plans only work with cards (Flutterwave), so automatic renewal means card.
-        paymentOptions: method === "card_auto" ? "card" : "card,banktransfer,ussd",
-        meta: { team_id: teamId, tx_ref: txRef },
+        planCode,
+        // Only a card can renew by itself, so automatic renewal means card.
+        channels: method === "card_auto" ? ["card"] : ["card", "bank_transfer", "ussd", "bank"],
+        metadata: { team_id: teamId, payer_name: `${user.firstName} ${user.lastName}` },
       });
     } catch (err) {
-      if (err instanceof FlutterwaveError) providerDown(err);
+      if (err instanceof PaymentProviderError) providerDown(err);
       throw err;
     }
     return c.json({ link, txRef }, 201);
   })
 
   /**
-   * Back from Flutterwave's checkout: check the payment with Flutterwave directly (never trusting
+   * Back from Paystack's checkout: check the payment with Paystack directly (never trusting
    * the redirect), then apply it. The webhook does the same, so whichever arrives first wins.
    */
   .post(
     "/:teamId/billing/confirm",
-    json(z.object({ txRef: z.string().min(1).max(100), transactionId: z.string().regex(/^\d{1,20}$/).optional() })),
+    json(z.object({ txRef: z.string().min(1).max(100) })),
     async (c) => {
       const teamId = c.req.param("teamId");
       const me = await requireMembership(c, teamId, MANAGERS);
-      const { txRef, transactionId } = c.req.valid("json");
+      const { txRef } = c.req.valid("json");
       const checkout = await c.env.DB.prepare("SELECT team_id FROM billing_checkouts WHERE tx_ref = ?").bind(txRef).first<{ team_id: string }>();
       if (!checkout || checkout.team_id !== teamId) fail(404, "We couldn't find that payment.");
 
-      let tx: FlwTransaction;
+      let tx: PaymentTx;
       try {
-        tx = transactionId ? await verifyTransaction(c.env, transactionId) : await verifyByReference(c.env, txRef);
+        tx = await verifyByReference(c.env, txRef);
       } catch (err) {
-        if (err instanceof FlutterwaveError) providerDown(err);
+        if (err instanceof PaymentProviderError) providerDown(err);
         throw err;
       }
       // The transaction must be the one this checkout started.
-      if (tx.tx_ref !== txRef) fail(400, "That payment doesn't match this checkout.");
+      if (tx.reference !== txRef) fail(400, "That payment doesn't match this checkout.");
       const result = await applyTransaction(c.env, tx);
       if (result.outcome === "applied") inBackground(c, sendReceipt(c.env, teamId, tx));
       return c.json({ outcome: result.outcome, ...(await billingSummary(c, teamId, me.role === "approver")) });
@@ -278,7 +278,7 @@ export const teamBilling = new Hono<AppEnv>()
     try {
       await stopCardRenewal(c.env, sub);
     } catch (err) {
-      if (err instanceof FlutterwaveError) providerDown(err);
+      if (err instanceof PaymentProviderError) providerDown(err);
       throw err;
     }
     await c.env.DB.prepare("UPDATE subscriptions SET cancel_at_period_end = 1, pending_plan_id = NULL, pending_billing_cycle = NULL, updated_at = ? WHERE id = ?")
@@ -300,30 +300,32 @@ export const teamBilling = new Hono<AppEnv>()
   });
 
 /**
- * Flutterwave's webhook, at /api/billing/flutterwave/webhook. Outside the same-origin check
- * (Flutterwave calls it from its servers) but protected by the secret hash. Every payment it
- * reports is checked with Flutterwave's verify endpoint before anything is given.
+ * Paystack's webhook, at /api/billing/paystack/webhook. Outside the same-origin check (Paystack
+ * calls it from its servers) but protected by its signature. Every payment it reports is checked
+ * with Paystack's verify endpoint before anything is given.
  */
-export const billingWebhooks = new Hono<AppEnv>().post("/flutterwave/webhook", async (c) => {
-  if (!validWebhookHash(c.env, c.req.header("verif-hash"))) return c.json({ error: "Invalid signature" }, 401);
+export const billingWebhooks = new Hono<AppEnv>().post("/paystack/webhook", async (c) => {
   const raw = await c.req.text();
-  let body: { event?: string; "event.type"?: string; data?: Record<string, unknown> };
+  const signed = await validWebhookSignature(c.env, raw, { current: c.req.header("paystack-signature"), legacy: c.req.header("x-paystack-signature") });
+  if (!signed) return c.json({ error: "Invalid signature" }, 401);
+  let body: { event?: string; data?: Record<string, unknown> };
   try {
     body = JSON.parse(raw);
   } catch {
     return c.json({ error: "Invalid JSON" }, 400);
   }
-  const type = body.event ?? body["event.type"] ?? "unknown";
+  const type = body.event ?? "unknown";
   const data = body.data ?? {};
+  const reference = typeof data.reference === "string" ? data.reference : typeof data.subscription_code === "string" ? data.subscription_code : null;
   const eventId = newId();
-  await c.env.DB.prepare("INSERT INTO flutterwave_events (id, event_type, reference, payload) VALUES (?, ?, ?, ?)")
-    .bind(eventId, type, typeof data.tx_ref === "string" ? data.tx_ref : data.id != null ? String(data.id) : null, raw.slice(0, 20_000))
+  await c.env.DB.prepare("INSERT INTO payment_events (id, provider, event_type, reference, payload) VALUES (?, 'paystack', ?, ?, ?)")
+    .bind(eventId, type, reference, raw.slice(0, 20_000))
     .run();
 
   let outcome = "ignored";
-  if (type === "charge.completed" && data.id != null) {
-    // If Flutterwave can't be reached, answer with an error so it tries again later.
-    const tx = await verifyTransaction(c.env, String(data.id)).catch((err) => {
+  if (type === "charge.success" && typeof data.reference === "string") {
+    // If Paystack can't be reached, answer with an error so it tries again later.
+    const tx = await verifyByReference(c.env, data.reference).catch((err) => {
       console.error("Webhook verify failed", err);
       return null;
     });
@@ -331,17 +333,25 @@ export const billingWebhooks = new Hono<AppEnv>().post("/flutterwave/webhook", a
     const result = await applyTransaction(c.env, tx);
     outcome = result.outcome;
     if (result.outcome === "applied" && result.teamId) inBackground(c, sendReceipt(c.env, result.teamId, tx));
-  } else if (type === "subscription.cancelled") {
-    // A card subscription ended on Flutterwave's side (cancelled, or three failed charges): renew by emailed link instead.
-    const email = (data.customer as { email?: string; customer_email?: string } | undefined)?.email ?? (data.customer as { customer_email?: string } | undefined)?.customer_email;
-    if (email) {
-      await c.env.DB.prepare("UPDATE subscriptions SET payment_method = 'pay_link', updated_at = ? WHERE payment_method = 'card_auto' AND flw_customer_email = ?")
-        .bind(nowIso(), email)
+  } else if (type === "subscription.disable" || type === "subscription.not_renew") {
+    // A card subscription stopped on Paystack's side (cancelled, or the card kept failing):
+    // that team renews by emailed link instead. Only the subscription for the plan it's on now,
+    // so stopping an old plan's card after an upgrade doesn't touch the new one.
+    const email = (data.customer as { email?: string } | undefined)?.email;
+    const planCode = (data.plan as { plan_code?: string } | undefined)?.plan_code;
+    if (email && planCode) {
+      await c.env.DB.prepare(
+        `UPDATE subscriptions SET payment_method = 'pay_link', updated_at = ?
+          WHERE payment_method = 'card_auto' AND payer_email = ?
+            AND plan_id IN (SELECT id FROM plans WHERE (subscriptions.billing_cycle = 'monthly' AND provider_plan_monthly = ?)
+                                                     OR (subscriptions.billing_cycle = 'annual' AND provider_plan_annual = ?))`,
+      )
+        .bind(nowIso(), email, planCode, planCode)
         .run();
       outcome = "card_renewal_stopped";
     }
   }
-  await c.env.DB.prepare("UPDATE flutterwave_events SET outcome = ?, processed_at = ? WHERE id = ?").bind(outcome, nowIso(), eventId).run();
+  await c.env.DB.prepare("UPDATE payment_events SET outcome = ?, processed_at = ? WHERE id = ?").bind(outcome, nowIso(), eventId).run();
   return c.json({ ok: true });
 });
 

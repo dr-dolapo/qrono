@@ -1,4 +1,5 @@
 import type { Context } from "hono";
+import { isMobileClient } from "../auth/session";
 import type { AppEnv } from "../env";
 import { fail } from "../errors";
 import { newId } from "../ids";
@@ -20,8 +21,9 @@ export interface PlanRow {
   user_limit: number;
   monthly_price_kobo: number | null;
   annual_price_kobo: number | null;
-  flw_plan_id_monthly: string | null;
-  flw_plan_id_annual: string | null;
+  /** Paystack plan codes (PLN_…), created the first time a card subscription needs them. */
+  provider_plan_monthly: string | null;
+  provider_plan_annual: string | null;
   sort_order: number;
 }
 
@@ -38,8 +40,9 @@ export interface SubscriptionRow {
   pending_plan_id: PlanId | null;
   pending_billing_cycle: Cycle | null;
   payment_method: PaymentMethod | null;
-  flw_customer_email: string | null;
-  flw_subscription_id: string | null;
+  /** Who paid last; card renewals are matched to the team by it. */
+  payer_email: string | null;
+  provider_subscription_id: string | null;
   first_paid_at: string | null;
 }
 
@@ -130,6 +133,14 @@ const READ_ONLY_MESSAGES: Record<ReadOnlyReason, string> = {
 };
 
 /**
+ * What the phone apps show instead. App Store rules don't let an app point people to paying outside
+ * it, so these name no plan, price, Billing page or upgrade: they say what happened and who to ask.
+ * Old app builds get these too, since the server decides.
+ */
+const MOBILE_READ_ONLY_MESSAGE = "This team is view-only for now, so changes can't be made. Ask your team's Admin about it. Everything you've made is safe.";
+const mobileUserLimitMessage = (used: number) => `This team has room for ${used} people and they're all taken. Ask your team's Admin about it.`;
+
+/**
  * Stops planning when a team is read-only (PRD §11.2): creating, editing, sending for review,
  * approving and starting events, and inviting people. Viewing everything still works, and an
  * event that is already live runs to its end.
@@ -137,7 +148,8 @@ const READ_ONLY_MESSAGES: Record<ReadOnlyReason, string> = {
 export async function assertTeamCanPlan(c: Context<AppEnv>, teamId: string): Promise<void> {
   const sub = await loadSubscription(c.env.DB, teamId);
   const s = standing(sub);
-  if (s.state === "read_only") fail(402, READ_ONLY_MESSAGES[s.reason ?? "trial_ended"], { code: "read_only" });
+  if (s.state === "read_only")
+    fail(402, isMobileClient(c) ? MOBILE_READ_ONLY_MESSAGE : READ_ONLY_MESSAGES[s.reason ?? "trial_ended"], { code: "read_only" });
 }
 
 /** People counted against the plan's limit: active members plus email invites still waiting (guests don't count). */
@@ -167,6 +179,7 @@ export async function assertRoomFor(c: Context<AppEnv>, teamId: string, adding =
     if (again) used -= 1;
   }
   if (used + adding > plan.user_limit) {
+    if (isMobileClient(c)) fail(409, mobileUserLimitMessage(plan.user_limit), { code: "user_limit" });
     const what = sub.status === "trialing" ? "The free trial allows" : `The ${plan.name} plan allows`;
     fail(409, `${what} up to ${plan.user_limit} people, and this team has ${used}. An Admin can upgrade on the Billing page.`, {
       code: "user_limit",

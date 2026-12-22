@@ -9,8 +9,8 @@ import { Skeleton } from "../../components/Skeleton";
 import { billingChanged, forgetCheckout, pendingCheckout } from "../../billing";
 
 /**
- * Flutterwave sends the payer back here (?status=…&tx_ref=…&transaction_id=…). The API checks
- * the payment with Flutterwave itself before giving anything; this page only reports back.
+ * Paystack sends the payer back here (?reference=…; ?status=cancelled if they closed the checkout).
+ * The API checks the payment with Paystack itself before giving anything; this page only reports back.
  */
 export function BillingReturn() {
   const [params] = useSearchParams();
@@ -23,8 +23,8 @@ export function BillingReturn() {
     if (started.current) return;
     started.current = true;
     const status = params.get("status");
-    const txRef = params.get("tx_ref");
-    const transactionId = params.get("transaction_id") ?? undefined;
+    // Paystack comes back with ?reference=…&trxref=… (both the same).
+    const txRef = params.get("reference") ?? params.get("trxref");
     const pending = pendingCheckout();
     const teamId = pending?.txRef === txRef ? pending.teamId : currentTeam?.id;
 
@@ -37,7 +37,7 @@ export function BillingReturn() {
       setMessage({ kind: "error", text: "We couldn't tell which payment this was. If you paid, your receipt will arrive by email shortly." });
       return;
     }
-    api<BillingSummary & { outcome: string }>(`/teams/${teamId}/billing/confirm`, { body: { txRef, ...(transactionId && /^\d+$/.test(transactionId) ? { transactionId } : {}) } })
+    api<BillingSummary & { outcome: string }>(`/teams/${teamId}/billing/confirm`, { body: { txRef } })
       .then((res) => {
         forgetCheckout();
         if (res.outcome === "applied" || res.outcome === "duplicate") {
@@ -49,7 +49,7 @@ export function BillingReturn() {
         } else if (res.outcome === "not_successful") {
           setMessage({ kind: "error", text: "The payment didn't go through, so nothing was charged. You can try again from the Billing page." });
         } else {
-          setMessage({ kind: "info", text: "We're still confirming your payment with Flutterwave. This can take a few minutes; you'll get a receipt by email once it's done." });
+          setMessage({ kind: "info", text: "We're still confirming your payment with Paystack. This can take a few minutes; you'll get a receipt by email once it's done." });
         }
       })
       .catch((err) => {
@@ -58,7 +58,7 @@ export function BillingReturn() {
           text:
             err instanceof ApiError && err.status !== 502
               ? err.message
-              : "We're still confirming your payment with Flutterwave. This can take a few minutes; you'll get a receipt by email once it's done.",
+              : "We're still confirming your payment with Paystack. This can take a few minutes; you'll get a receipt by email once it's done.",
         });
       });
   }, [params, currentTeam, navigate, setCurrentTeam]);

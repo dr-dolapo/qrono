@@ -1,9 +1,7 @@
-import { router } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../../auth/AuthProvider";
-import { todayKey } from "../../calendar/dates";
 import { Button } from "../../components/Button";
 import { EventPreview } from "../../events/EventPreview";
 import { TimelineCard, startsIn } from "../../events/TimelineCard";
@@ -15,6 +13,7 @@ import { OfflineBanner } from "../../components/OfflineBanner";
 import { saveUpcoming } from "../../lib/prefetch";
 import { useCachedApi } from "../../lib/useCachedApi";
 import { useNow } from "../../lib/useNow";
+import { canPlan, type Team } from "../../program/regularServices";
 import { colors, font, radius, space } from "../../theme";
 import { dismissKeyboardOnSwipe } from "../../lib/keyboard";
 
@@ -30,9 +29,9 @@ export default function Events() {
   useEffect(() => {
     if (data) void saveUpcoming(data.events);
   }, [data, savedAt]);
-  // Admins and Planners can start a program from here.
-  const { data: teams } = useCachedApi<{ teams: { role: string; status: string }[] }>("/teams", "teams", () => 30 * 60_000);
-  const canCreate = (teams?.teams ?? []).some((t) => t.status === "active" && (t.role === "approver" || t.role === "admin"));
+  // Admins and Planners can start a program with the + (program/NewProgramMenu, drawn by the tabs layout).
+  const { data: teams } = useCachedApi<{ teams: Team[] }>("/teams", "teams", () => 30 * 60_000);
+  const canCreate = (teams?.teams ?? []).some(canPlan);
   const now = useNow(30_000);
   const [tab, setTab] = useState<Tab>("upcoming");
 
@@ -105,19 +104,6 @@ export default function Events() {
           )
         }
       />
-
-      {/* New program: bottom right, where a right thumb rests. */}
-      {canCreate && !layout.wide ? (
-        <Pressable
-          onPress={() => router.push({ pathname: "/events/new", params: { day: todayKey() } })}
-          style={({ pressed }) => [styles.add, pressed && { opacity: 0.85, transform: [{ scale: 0.96 }] }]}
-          accessibilityRole="button"
-          accessibilityLabel="New program"
-          hitSlop={8}
-        >
-          <Text style={styles.addText}>+</Text>
-        </Pressable>
-      ) : null}
       </View>
       {layout.wide ? (
         <View style={layout.landscape ? styles.previewSide : styles.previewBelow}>
@@ -149,24 +135,6 @@ const styles = StyleSheet.create({
   noPreviewText: { color: colors.muted, fontSize: 15, ...font("500") },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 18, paddingTop: space.sm, paddingBottom: space.md },
   title: { color: colors.text, fontSize: 30, ...font("800") },
-  // 50% bigger than the old header button (36 → 54), floating just above the tab bar.
-  add: {
-    position: "absolute",
-    right: 20,
-    bottom: 20,
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    backgroundColor: colors.accent,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: "#000",
-    shadowOpacity: 0.45,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 8,
-  },
-  addText: { color: "#fff", fontSize: 34, lineHeight: 38, marginTop: -3, ...font("400") },
   // Room at the bottom so the last card can scroll clear of the + button.
   content: { paddingHorizontal: 18, paddingTop: space.sm, paddingBottom: 96, flexGrow: 1 },
   empty: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: radius.lg, padding: space.lg, gap: space.sm },

@@ -6,21 +6,14 @@ import { TextField } from "../../components/TextField";
 import { ApiError, api } from "../../lib/api";
 import { useKeyboardHeight, dismissKeyboardOnSwipe } from "../../lib/keyboard";
 import { deviceTimeZone, fromZoned, toZoned } from "../../lib/time";
+import { canPlan, type Team } from "../../program/regularServices";
 import { WhenPicker } from "../../program/WhenPicker";
 import { colors, font } from "../../theme";
 
-interface Team {
-  id: string;
-  name: string;
-  timezone: string;
-  clockFormat: "12h" | "24h";
-  role: "approver" | "admin" | "member";
-  status: string;
-}
-
 /**
- * Admins and Planners start a program from the + on the Events tab: a name, a date and a
- * start time. Then straight into the program builder, where the items can be just titles.
+ * "Different program" from the + on the Events tab: a name, a date and a start time. (Regular
+ * services are planned from the + itself: program/NewProgramMenu.) Then straight into the
+ * program builder, where the items can be just titles.
  */
 /**
  * The start a new program opens with: 9 AM on a future day chosen on the Events tab, otherwise
@@ -54,7 +47,7 @@ export default function NewProgram() {
   useEffect(() => {
     api<{ teams: Team[] }>("/teams")
       .then(({ teams: all }) => {
-        const mine = all.filter((t) => t.status === "active" && (t.role === "approver" || t.role === "admin"));
+        const mine = all.filter(canPlan);
         setTeams(mine);
         setTeamId((id) => id ?? mine[0]?.id ?? null);
       })

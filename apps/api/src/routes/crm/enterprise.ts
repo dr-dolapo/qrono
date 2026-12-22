@@ -3,7 +3,7 @@ import { z } from "zod";
 import { newSecretToken, sha256Hex } from "../../auth/crypto";
 import { inBackground } from "../../auth/session";
 import { longDate, naira } from "../../billing/emails";
-import { FlutterwaveError, createCheckout, paymentsConfigured } from "../../billing/flutterwave";
+import { PaymentProviderError, createCheckout, paymentsConfigured } from "../../billing/paystack";
 import { TRIAL_DAYS, loadPlan, trialSubscription } from "../../billing/state";
 import type { AppEnv } from "../../env";
 import { fail } from "../../errors";
@@ -19,6 +19,13 @@ const DAY = 24 * 60 * 60 * 1000;
 export const MIN_CAMPUSES = 20;
 const bg = (c: Context<CrmEnv>, work: Promise<unknown>) => inBackground(c as unknown as Context<AppEnv>, work);
 
+/** A deal's commission, in percent (PRD §12.3: Enterprise is decided deal by deal). */
+const pct = z.number({ error: "Enter a percentage." }).min(0).max(100).multipleOf(0.01, { error: "Use at most two decimal places." });
+const commissionField = z
+  .object({ agentPct: pct, cityLeadPct: pct, headPct: pct })
+  .refine((v) => v.agentPct + v.cityLeadPct + v.headPct <= 100, { error: "The three shares add up to more than 100%." });
+const bp = (v: number) => Math.round(v * 100);
+
 const campusField = z.object({
   name: z.string().trim().min(2, { error: "Name each campus." }).max(80),
   contactFirstName: nameField("campus contact's first name"),
@@ -33,7 +40,7 @@ function requireBoss(c: Context<CrmEnv>): SalesUser {
   return s;
 }
 
-/** Sends (or re-sends) the yearly invoice: a Flutterwave payment link emailed to the organisation's contact. */
+/** Sends (or re-sends) the yearly invoice: a Paystack payment link emailed to the organisation's contact. */
 async function sendInvoice(c: Context<CrmEnv>, accountId: string, by: SalesUser) {
   const db = c.env.DB;
   const account = await db.prepare("SELECT * FROM enterprise_accounts WHERE id = ?").bind(accountId).first<{
@@ -45,16 +52,17 @@ async function sendInvoice(c: Context<CrmEnv>, accountId: string, by: SalesUser)
   let link: string;
   try {
     link = await createCheckout(c.env, {
-      txRef,
+      reference: txRef,
       amountKobo: account.annual_amount_kobo,
-      redirectUrl: `${c.env.APP_ORIGIN}/payment-received`,
-      customer: { email: account.contact_email, name: account.contact_name },
+      callbackUrl: `${c.env.APP_ORIGIN}/payment-received`,
+      cancelUrl: `${c.env.APP_ORIGIN}/payment-received?status=cancelled`,
+      email: account.contact_email,
       description: `Qrono Enterprise for ${account.name}: ${account.campus_count} campuses, 1 year`,
-      paymentOptions: "card,banktransfer,ussd",
-      meta: { enterprise_account_id: account.id, tx_ref: txRef },
+      channels: ["card", "bank_transfer", "ussd", "bank"],
+      metadata: { enterprise_account_id: account.id, payer_name: account.contact_name },
     });
   } catch (err) {
-    if (err instanceof FlutterwaveError) {
+    if (err instanceof PaymentProviderError) {
       console.error(err);
       fail(502, "We couldn't reach the payment provider. Please try again in a minute.", { code: "payment_provider" });
     }
@@ -84,6 +92,7 @@ async function listAccounts(db: D1Database) {
       id: string; name: string; contact_name: string; contact_email: string; contact_phone: string | null; campus_count: number; annual_amount_kobo: number;
       status: string; renews_at: string | null; activated_at: string | null; credited_name: string | null; invoice_link: string | null; invoice_sent_at: string | null;
       campuses_set_up: number; created_at: string;
+      commission_agent_bp: number | null; commission_city_lead_bp: number | null; commission_head_bp: number | null;
     }>();
   return results.map((e) => ({
     id: e.id,
@@ -96,6 +105,10 @@ async function listAccounts(db: D1Database) {
     renewsAt: e.renews_at,
     activatedAt: e.activated_at,
     creditedTo: e.credited_name?.trim() || null,
+    commission:
+      e.commission_agent_bp === null && e.commission_city_lead_bp === null && e.commission_head_bp === null
+        ? null
+        : { agentPct: (e.commission_agent_bp ?? 0) / 100, cityLeadPct: (e.commission_city_lead_bp ?? 0) / 100, headPct: (e.commission_head_bp ?? 0) / 100 },
     invoice: e.invoice_link ? { link: e.invoice_link, sentAt: e.invoice_sent_at } : null,
     createdAt: e.created_at,
   }));
@@ -113,7 +126,7 @@ export const crmEnterprise = new Hono<CrmEnv>()
   /**
    * CRM018: set up an organisation with at least 20 campuses. Each campus becomes its own Qrono team
    * (on a 7-day trial until the invoice is paid), with its contact as Admin. The yearly invoice goes
-   * to the organisation's contact as a Flutterwave payment link.
+   * to the organisation's contact as a Paystack payment link.
    */
   .post(
     "/enterprise",
@@ -124,6 +137,7 @@ export const crmEnterprise = new Hono<CrmEnv>()
         contactEmail: emailField,
         contactPhone: z.string().trim().max(30).optional().transform((v) => v || null),
         creditedToId: z.string().optional().nullable(),
+        commission: commissionField.optional().nullable(),
         campuses: z.array(campusField).min(MIN_CAMPUSES, { error: `Enterprise needs at least ${MIN_CAMPUSES} campuses.` }).max(300, { error: "Set up at most 300 campuses at a time." }),
       }),
     ),
@@ -147,10 +161,14 @@ export const crmEnterprise = new Hono<CrmEnv>()
       const accountId = newId();
       await db
         .prepare(
-          `INSERT INTO enterprise_accounts (id, name, contact_name, contact_email, contact_phone, campus_count, annual_amount_kobo, created_by, credited_to)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO enterprise_accounts (id, name, contact_name, contact_email, contact_phone, campus_count, annual_amount_kobo, created_by, credited_to,
+                                            commission_agent_bp, commission_city_lead_bp, commission_head_bp)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .bind(accountId, body.name, body.contactName, body.contactEmail, body.contactPhone, body.campuses.length, amount, boss.id, credited?.id ?? null)
+        .bind(
+          accountId, body.name, body.contactName, body.contactEmail, body.contactPhone, body.campuses.length, amount, boss.id, credited?.id ?? null,
+          body.commission ? bp(body.commission.agentPct) : null, body.commission ? bp(body.commission.cityLeadPct) : null, body.commission ? bp(body.commission.headPct) : null,
+        )
         .run();
 
       const trialEnds = longDate(new Date(Date.now() + TRIAL_DAYS * DAY).toISOString(), "Africa/Lagos");
@@ -236,6 +254,20 @@ export const crmEnterprise = new Hono<CrmEnv>()
       return c.json({ account: accounts.find((a) => a.id === accountId), invoiceError }, 201);
     },
   )
+
+  /** CRM025: the deal's commission percentages. Applies to payments from now on. */
+  .patch("/enterprise/:id/commission", json(z.object({ commission: commissionField.nullable() })), async (c) => {
+    const boss = requireBoss(c);
+    const { commission } = c.req.valid("json");
+    const res = await c.env.DB.prepare(
+      "UPDATE enterprise_accounts SET commission_agent_bp = ?, commission_city_lead_bp = ?, commission_head_bp = ?, updated_at = ? WHERE id = ?",
+    )
+      .bind(commission ? bp(commission.agentPct) : null, commission ? bp(commission.cityLeadPct) : null, commission ? bp(commission.headPct) : null, nowIso(), c.req.param("id"))
+      .run();
+    if (!res.meta.changes) fail(404, "Organisation not found.");
+    await audit(c.env.DB, boss.id, "enterprise_commission_set", "enterprise_account", c.req.param("id"), commission);
+    return c.json({ account: (await listAccounts(c.env.DB)).find((a) => a.id === c.req.param("id")) });
+  })
 
   /** Send the invoice again (a fresh payment link). */
   .post("/enterprise/:id/invoice", async (c) => {

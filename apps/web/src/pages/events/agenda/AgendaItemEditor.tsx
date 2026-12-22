@@ -10,6 +10,8 @@ export interface AgendaItemValues {
   /** Null: no length yet (drafts only). */
   durationMinutes: number | null;
   who: WhoRef[];
+  /** The people chosen, with their names, so a new item can be shown before it's saved. */
+  people: PickerPerson[];
 }
 
 /**
@@ -22,6 +24,7 @@ export function AgendaItemEditor({
   people,
   initial,
   initialWho = [],
+  startWith,
   needEmailForNew,
   onCreatePerson,
   onSave,
@@ -34,6 +37,8 @@ export function AgendaItemEditor({
   people: PickerPerson[];
   initial?: Task;
   initialWho?: PickerPerson[];
+  /** A new item to start from: what was typed before a save that didn't go through. */
+  startWith?: AgendaItemValues;
   needEmailForNew: boolean;
   onCreatePerson: (name: string, email: string | null) => Promise<PickerPerson>;
   onSave: (values: AgendaItemValues) => Promise<void>;
@@ -43,9 +48,9 @@ export function AgendaItemEditor({
   /** A draft: only the title is needed for now. */
   draft?: boolean;
 }) {
-  const [title, setTitle] = useState(initial?.title ?? "");
-  const [duration, setDuration] = useState<number | null>(initial?.durationMinutes ?? null);
-  const [who, setWho] = useState<PickerPerson[]>(initialWho);
+  const [title, setTitle] = useState(initial?.title ?? startWith?.title ?? "");
+  const [duration, setDuration] = useState<number | null>(initial?.durationMinutes ?? startWith?.durationMinutes ?? null);
+  const [who, setWho] = useState<PickerPerson[]>(startWith?.people ?? initialWho);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fields, setFields] = useState<Record<string, string>>({});
@@ -59,7 +64,7 @@ export function AgendaItemEditor({
     setError(null);
     setFields({});
     try {
-      await onSave({ title: title.trim(), durationMinutes: duration, who: who.map((p) => p.ref) });
+      await onSave({ title: title.trim(), durationMinutes: duration, who: who.map((p) => p.ref), people: who });
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message);

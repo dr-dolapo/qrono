@@ -6,7 +6,6 @@ import { StatusPill } from "../../../components/StatusPill";
 import { ApprovalPanel } from "../../../events/ApprovalPanel";
 import { PushdownScreen } from "../../../events/Pushdown";
 import { DraftEditor } from "../../../program/DraftEditor";
-import { RespondPanel } from "../../../events/RespondPanel";
 import type { EventDetail } from "../../../events/types";
 import { ApiError, api } from "../../../lib/api";
 import { removeCache } from "../../../lib/cache";
@@ -94,7 +93,6 @@ export default function EventScreen() {
             {event.description ? <Text style={styles.description}>{event.description}</Text> : null}
 
             <ApprovalPanel data={data} onApproved={setData} />
-            <RespondPanel data={data} myTaskCount={myTasks.length} onUpdated={setData} />
 
             <View style={styles.programHeader}>
               <Text style={styles.sectionTitle}>Program</Text>

@@ -80,17 +80,6 @@ export function GuestView() {
     };
   }, [token]);
 
-  async function respond(response: "acknowledged" | "declined", reason?: string) {
-    try {
-      const res = await api<{ me: GuestProgram["me"] }>(`/guest/${encodeURIComponent(token)}/response`, {
-        body: response === "declined" ? { response, reason } : { response },
-      });
-      setData((d) => (d ? { ...d, me: res.me } : d));
-    } catch (err) {
-      throw new Error(err instanceof ApiError ? (err.fields.reason ?? err.message) : "Something went wrong. Please try again.");
-    }
-  }
-
   if (loadError) {
     return (
       <main className="page guest">
@@ -139,11 +128,6 @@ export function GuestView() {
       messages={null}
       back={null}
       offline={offline && { savedAt: offline.savedAt ?? lastFresh }}
-      attendance={{
-        declined,
-        onDecline: (reason) => respond("declined", reason),
-        onAttend: () => respond("acknowledged"),
-      }}
     >
       <p className="pd-muted pd-footnote">This page is just for you; please don't share the link. It stops working when the event ends.</p>
     </Pushdown>

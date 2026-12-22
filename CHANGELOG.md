@@ -1,0 +1,53 @@
+# Changelog
+
+## [1.5.0](https://github.com/dr-dolapo/qrono/compare/v1.4.0...v1.5.0) (2026-12-22)
+
+
+### New
+
+* plan the next service from a pop-up on the + button ([081a9e7](https://github.com/dr-dolapo/qrono/commit/081a9e7e8b3ae5d86a17de7750b2bde935948401))
+
+## [1.4.0](https://github.com/dr-dolapo/qrono/compare/v1.3.0...v1.4.0) (2026-12-21)
+
+
+### New
+
+* regular services, planned one tap at a time ([7da4c3c](https://github.com/dr-dolapo/qrono/commit/7da4c3cb393086ab2e58b6a8c69a8d4757bcac6a))
+* regular services, planned one tap at a time ([dc11545](https://github.com/dr-dolapo/qrono/commit/dc1154580d8e203d64fae8c19e4294f7acb853aa))
+
+## [1.3.0](https://github.com/dr-dolapo/qrono/compare/v1.2.1...v1.3.0) (2026-12-17)
+
+
+### New
+
+* unlimited guests on every plan, shown on every pricing card ([1e5b30c](https://github.com/dr-dolapo/qrono/commit/1e5b30c1300772d91289128bde0c5092c2b917f8))
+* unlimited guests on every plan, shown on every pricing card ([af3f2bf](https://github.com/dr-dolapo/qrono/commit/af3f2bfc3b015f341a05eb043a83290aa055dfdf))
+
+
+### Fixed
+
+* welcome cards no longer show above the glass ([5fe6252](https://github.com/dr-dolapo/qrono/commit/5fe62523125d655ef64a4a4deabe48b69a80c0f1))
+
+## [1.2.1](https://github.com/dr-dolapo/qrono/compare/v1.2.0...v1.2.1) (2026-12-16)
+
+
+### Fixed
+
+* no billing call to action in the phone apps ([96018e1](https://github.com/dr-dolapo/qrono/commit/96018e1d9e2ebfd4f890bca41c9caf4cfb7e7d05))
+* no billing call to action in the phone apps ([f087dfb](https://github.com/dr-dolapo/qrono/commit/f087dfbf538e7077bb54698fd3a293e9bf974279))
+
+## [1.2.0](https://github.com/dr-dolapo/qrono/compare/v1.1.0...v1.2.0) (2026-12-16)
+
+
+### New
+
+* mobile Profile as grouped lists with a fix-it card ([39f67a4](https://github.com/dr-dolapo/qrono/commit/39f67a4a39bb8a7a975b0975e93b9ffeb5ba412e))
+* mobile Profile as grouped lists with a fix-it card ([5e69fbd](https://github.com/dr-dolapo/qrono/commit/5e69fbd14b8e4b47446cb375d017a1ca0da51968))
+
+## [1.1.0](https://github.com/dr-dolapo/qrono/compare/v1.0.0...v1.1.0) (2026-12-16)
+
+
+### New
+
+* one release version for web, API, Console and the phone apps ([331d628](https://github.com/dr-dolapo/qrono/commit/331d6281b0c9b421e3da5b8d7132c3215beaa7c7))
+* one release version for web, API, Console and the phone apps ([5e696d6](https://github.com/dr-dolapo/qrono/commit/5e696d65881cc1fcbb15b43730aca4833e97635f))

@@ -1,9 +1,10 @@
+import { RegularServicesSettings } from "./RegularServicesSettings";
 import { Switch } from "@base-ui/react/switch";
 import clsx from "clsx";
 import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { NavLink, Navigate, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
-import { ApiError, api, type Member, type SettingsResponse, type TeamSettings } from "../../api";
+import { ApiError, api, serviceWord, type Member, type SettingsResponse, type TeamSettings } from "../../api";
 import { useAuth } from "../../auth/AuthContext";
 import { AppShell } from "../../components/AppShell";
 import { Alert } from "../../components/Form";
@@ -29,6 +30,7 @@ const SECTIONS = [
   { id: "you", label: "Your settings", group: "You" },
   { id: "profile", label: "Team profile", group: "Team" },
   { id: "time", label: "Time and region", group: "Team" },
+  { id: "services", label: "Regular services", group: "Team" },
   { id: "defaults", label: "Program defaults", group: "Team" },
   { id: "approval", label: "Approval", group: "Team" },
   { id: "reminders", label: "Reminders", group: "Team" },
@@ -202,7 +204,7 @@ export function SettingsPage() {
       const res = await api<{ settings: TeamSettings }>(`/teams/${teamId}/settings`, { method: "PATCH", body: patch });
       setData((d) => (d ? { ...d, settings: res.settings, remindersEnabled: res.settings.remindersEnabled } : d));
       // The name, time zone, clock and week start are part of the signed-in team.
-      if ("name" in patch || "timezone" in patch || "clockFormat" in patch || "weekStart" in patch) await refresh();
+      if ("name" in patch || "organisationType" in patch || "timezone" in patch || "clockFormat" in patch || "weekStart" in patch) await refresh();
       toast.success(message);
     } catch (err) {
       const msg = err instanceof ApiError ? (Object.values(err.fields)[0] ?? err.message) : "Couldn't save that setting.";
@@ -254,7 +256,7 @@ export function SettingsPage() {
                       to={`/admin/settings/${x.id}`}
                       className={({ isActive }) => clsx("settings-nav-item", isActive && "active", x.id === "danger" && "is-danger")}
                     >
-                      {x.label}
+                      {x.id === "services" ? `Regular ${serviceWord(data?.settings?.organisationType)}s` : x.label}
                     </NavLink>
                   ))}
               </div>
@@ -281,6 +283,16 @@ export function SettingsPage() {
                 {active === "profile" && (
                   <Section id="profile" title="Team profile" help="Shown on emails about your programs and on the page guests open from their email.">
                     <TextSetting label="Team name" value={s.name} maxLength={80} onSave={(name) => save({ name }, "Team name saved")} />
+                    <Choice
+                      label="Kind of organisation"
+                      value={s.organisationType ?? "church"}
+                      options={[
+                        { value: "church", label: "Church" },
+                        { value: "company", label: "Company or organisation" },
+                        { value: "other", label: "Something else" },
+                      ]}
+                      onChange={(organisationType) => save({ organisationType })}
+                    />
                     <LogoField logo={s.logo} teamName={s.name} onChange={(logo) => save({ logo }, logo ? "Logo saved" : "Logo removed")} />
                     <TextSetting
                       label="Usual venue"
@@ -289,6 +301,16 @@ export function SettingsPage() {
                       maxLength={120}
                       onSave={(v) => save({ defaultVenue: v || null }, "Venue saved")}
                     />
+                  </Section>
+                )}
+
+                {active === "services" && (
+                  <Section
+                    id="services"
+                    title={`Regular ${serviceWord(s.organisationType)}s`}
+                    help="Offered first when someone creates an event. Several times on one day are planned as one program. Changing these doesn't change events already planned."
+                  >
+                    <RegularServicesSettings teamId={teamId} organisationType={s.organisationType} />
                   </Section>
                 )}
 

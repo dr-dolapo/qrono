@@ -139,14 +139,20 @@ describe("editing an approved event", () => {
     expect(sent.some((e) => e.to === "chi@example.com")).toBe(false);
   });
 
-  it("tells everyone when the event moves", async () => {
+  it("locks the name, description and start time once approved", async () => {
+    for (const change of [{ name: "Renamed" }, { startAt: "2030-06-01T10:00:00.000Z" }, { description: "New words" }]) {
+      const res = await ada.request("PATCH", `/api/events/${eventId}`, change);
+      expect(res.status).toBe(409);
+      expect(res.json.code).toBe("event_locked");
+    }
+  });
+
+  it("a delay moves the event, and guest links last until the new end", async () => {
     const endBefore = (await ada.get(`/api/events/${eventId}`)).json.event.endAt as string;
-    await ada.request("PATCH", `/api/events/${eventId}`, { startAt: "2030-06-01T10:00:00.000Z" });
+    const res = await ada.post(`/api/events/${eventId}/delay`, { startAt: "2030-06-01T10:00:00.000Z" });
+    expect(res.status).toBe(200);
     const endAfter = new Date(Date.parse(endBefore) + 3_600_000).toISOString();
-    const before = t.emails.length;
     await quietPeriodPasses();
-    expect(t.emails.slice(before).map((e) => e.to).sort()).toEqual(["chi@example.com", "dayo@example.com", "funmi@example.com"]);
-    // Guest links now last until the new end time (plus the late-running allowance).
     const links = t.sqlite.prepare("SELECT expires_at FROM guest_access_links WHERE revoked_at IS NULL").all() as { expires_at: string }[];
     expect(links.every((l) => l.expires_at === guestLinkExpiry(endAfter))).toBe(true);
   });

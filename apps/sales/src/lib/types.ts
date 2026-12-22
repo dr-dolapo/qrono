@@ -74,6 +74,8 @@ export interface Dashboard {
   counts: Record<Stage, number>;
   conversion: { trialsStarted: number; paid: number; rate: number | null };
   revenue: { monthKobo: number; totalKobo: number };
+  /** Commission earned this month (PRD §12.3). Older servers may not send it. */
+  commission?: { monthKobo: number; month: string };
   trialsEndingSoon: { id: string; name: string; trialEndsAt: string }[];
   waitingForContact: { id: string; name: string; since: string }[];
   followUps: { id: string; body: string | null; dueAt: string; overdue: boolean; prospect: { id: string; name: string } }[];
@@ -98,7 +100,7 @@ export interface Person {
 }
 
 /** ₦4,500 */
-export const naira = (kobo: number) => `₦${(kobo / 100).toLocaleString("en-NG", { maximumFractionDigits: 0 })}`;
+export const naira = (kobo: number) => `${kobo < 0 ? "−" : ""}₦${(Math.abs(kobo) / 100).toLocaleString("en-NG", { maximumFractionDigits: 0 })}`;
 
 /** "Mon 14 Dec" (adds the year when it isn't this year). */
 export function shortDate(iso: string): string {

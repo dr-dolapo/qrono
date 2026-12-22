@@ -48,7 +48,9 @@ export default function Home() {
           <View style={{ flexDirection: "row", gap: space.sm }}>
             {[
               { n: naira(data.revenue.monthKobo), l: "Credited this month" },
-              { n: naira(data.revenue.totalKobo), l: "Credited in total" },
+              data.commission
+                ? { n: naira(data.commission.monthKobo), l: "Commission this month" }
+                : { n: naira(data.revenue.totalKobo), l: "Credited in total" },
               { n: rate, l: `Trials paid (${data.conversion.paid}/${data.conversion.trialsStarted})` },
             ].map((x) => (
               <View key={x.l} style={{ flex: 1, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: space.md }}>

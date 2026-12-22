@@ -1,6 +1,6 @@
 # Qrono — Product Requirements Document
 
-*Cleaned-up version of the original Qrono PRD spreadsheet, updated with the decisions made since: platforms, tech stack, permissions matrix, QR031–QR058, broadcast rules, data model, single-stage v1, React Native for mobile, and (December 2026) **pricing and billing** (section 11) and the **field sales CRM** (section 12). Open questions are tracked in section 13, and post-v1 items in section 14.*
+*Cleaned-up version of the original Qrono PRD spreadsheet, updated with the decisions made since: platforms, tech stack, permissions matrix, QR031–QR058, broadcast rules, data model, single-stage v1, React Native for mobile, and (December 2026) **pricing and billing** (section 11) and the **field sales CRM** (section 12), and the **internal Console** for Qrono staff (section 13, planned 14 December 2026). Open questions are tracked in section 14, and post-v1 items in section 15.*
 
 ---
 
@@ -21,6 +21,7 @@ Qrono ships on these surfaces in the first version:
 | **Mobile web (guest view)** | The web app in a phone browser, opened from a link | Unregistered participants, e.g. guest speakers | Guests don't have to download the app. They're told about the event by **email**, and the link opens their program and tasks in the phone browser, where they can acknowledge or decline. Each link is personal and expires after the event. No live broadcasts. |
 | **CRM web** | React + Vite, at **crm.qrono.co.uk**. Mobile-first, works on phones and laptops. | Field Sales Agents, City Leads, Head of Sales (Qrono's own sales team) | The field sales CRM (section 12): leads, visits, follow-ups, starting trials, claims, dashboards and sales-team management. |
 | **CRM Android app ("Qrono Sales")** | React Native (Expo), Android only. Installed from a download link for now; later through the existing Google Play Console to the sales team only (closed testing track) | Field Sales Agents | The same CRM as the web, built for agents in the field. Logging leads, visits and notes works offline and syncs when back online. |
+| **Console** *(planned)* | React + Vite, at **console.qrono.co.uk**. Desktop browser. | Qrono's own staff (the product owner at launch) | The internal back office (section 13): find any team, user, event or payment, see a team's account at a glance, and take support, billing and operations actions, every one recorded. |
 
 **Why:** during a live event most people have their phones on them, so the participant experience has to be native on mobile. The command centre needs a big screen and a stable setup, and running it in a browser avoids building separate desktop apps. Most Field Sales Agents work from Android phones, often with patchy signal, so they get a dedicated offline-capable app as well as the mobile web.
 
@@ -33,13 +34,13 @@ Qrono ships on these surfaces in the first version:
 | Layer | Choice | Used for |
 |---|---|---|
 | **Mobile apps** | **React Native + Expo** (TypeScript, iOS and Android) | The participant app on the App Store and Play Store, and the separate Android CRM app ("Qrono Sales"). Built in the cloud with EAS Build, so iOS builds don't need a Mac. Small JavaScript fixes can go out the same day with EAS Update, without waiting for store review. |
-| **Web frontend** | **React + Vite** | Two web apps in the same repo: (1) the Qrono app: command centre, Admin screens (events, team, sign-up, billing) and the guest mobile web view; (2) the CRM at crm.qrono.co.uk. |
+| **Web frontend** | **React + Vite** | Web apps in the same repo: (1) the Qrono app: command centre, Admin screens (events, team, sign-up, billing) and the guest mobile web view; (2) the CRM at crm.qrono.co.uk; (3) the internal Console at console.qrono.co.uk (planned, section 13). |
 | **Web hosting** | Cloudflare Workers (static assets) | Serves both React apps |
 | **API** | Cloudflare Workers (TypeScript) | One API for the mobile apps, the web app and the CRM. Qrono customers and sales staff use separate logins and separate permissions. |
 | **Database** | Cloudflare D1 | The main data store (sections 10, 11.7 and 12.11). One database, so a payment in Qrono shows up in the CRM straight away. |
 | **Live events** | Cloudflare Durable Objects (WebSockets + alarms) | One live "room" per event: current task, auto-progression timers, broadcast delivery, 3-minute snooze re-alerts. Keeps every phone and the command centre in sync. |
 | **Background jobs** | Cloudflare Queues + Cron Triggers | Sending notifications without slowing down the app; daily trial-expiry checks; nightly CRM metric snapshots |
-| **Payments** | **Flutterwave** (v3 API) | Hosted checkout in naira (card, bank transfer, USSD), payment plans for card subscriptions that renew automatically, payment links for Enterprise invoices and for renewals by transfer or USSD, and webhooks that tell Qrono when a payment succeeds or fails. Every payment is checked with Flutterwave's verify-transaction endpoint before Qrono acts on it. |
+| **Payments** | **Paystack** (Qrono's own business on the Paystack login; moved from Flutterwave in December 2026) | Hosted checkout in naira (card, bank transfer, USSD, bank), plans for card subscriptions that renew automatically, payment links for Enterprise invoices and for renewals by transfer or USSD, and signed webhooks that tell Qrono when a payment succeeds or a card subscription stops. Every payment is checked with Paystack's verify-transaction endpoint before Qrono acts on it. |
 | **Email** | Cloudflare Email Service | Invites, review requests, guest links, approval emails, trial reminders, receipts, and CRM emails. *Currently in public beta, and needs the Workers paid plan.* |
 | **Push notifications** | Expo push notifications (`expo-notifications` in the app, the Expo Push API called from Workers) | One API for both Android and iPhone; Expo passes messages on to Apple and Google. Not a Cloudflare service; Cloudflare has no push offering. Also used for CRM follow-up reminders. |
 | **Logins** | Built in the Workers API (with an auth library) | Email and password, email verification, password reset and sessions. Cloudflare has no user-login service for customer apps. |
@@ -170,7 +171,7 @@ Draft → Review → Approved → Live → Past
 
 ## 8. Event formats
 
-**v1 supports single-stage events only.** Multi-stage events (mixed and parallel, below) are moved to Later (section 14).
+**v1 supports single-stage events only.** Multi-stage events (mixed and parallel, below) are moved to Later (section 15).
 
 **Single-stage:** one stage (e.g. Radisson Blu, Adire Hall) with a linear agenda.
 > Opening (5m) → Introductions (15m) → Presentation (7m) → Keynote (35m) → Q&A (10m) → Award (7m) → Close (3m)
@@ -512,6 +513,13 @@ The Admin's view of replies (QR042) comes from these receipts.
 | `sent_at`, `read_at` | timestamp, nullable | |
 | `status` | enum: `queued`, `sent`, `failed` | |
 
+**Inbox notes go out of date** *(built 16 December 2026)*. Each note about an event shows until when it matters, and moves to Archived as "Passed" once that time comes, so it stops counting towards the Inbox number:
+- "Due to start": until the event goes live, or its end time.
+- "You're on the program", part changed or removed, "Program approved", "Tomorrow is ready": until the event starts.
+- "Sent back to you": until the program is sent again, or the event starts.
+- An approval waiting for you: until the event starts.
+- Notes not about an event (a reported message, support access), join requests and invitations don't go out of date.
+
 ### 10.8 How the records connect
 
 ```
@@ -559,16 +567,16 @@ Prices are set in the database, not in code, so they can change without a releas
 
 ### 11.3 Paying, renewals and changes
 
-- Payment is through **Flutterwave** hosted checkout, on Flutterwave's v3 API (QR051). The Approver chooses how to pay:
-  - **Card, renewing automatically:** the team is put on a Flutterwave payment plan, which charges the card on each renewal date. Flutterwave payment plans only work with cards. Card details are held by Flutterwave, never by Qrono.
+- Payment is through **Paystack** hosted checkout (QR051). The Approver chooses how to pay:
+  - **Card, renewing automatically:** the team is put on a Paystack plan, which charges the card on each renewal date. Only cards can renew by themselves. Card details are held by Paystack, never by Qrono.
   - **Bank transfer, USSD or card, each time:** a payment link is emailed 7 days before each renewal.
-- Qrono never trusts the browser coming back from checkout, or a webhook, on its own: every payment is checked with Flutterwave's verify endpoint (status, amount and currency) before anything is given, and each Flutterwave transaction is only ever counted once.
+- Qrono never trusts the browser coming back from checkout, or a webhook, on its own: every payment is checked with Paystack's verify endpoint (status, amount and currency) before anything is given, and each transaction is only ever counted once.
 - **Renewing early** (pay-by-link): the new period carries on from the end of the current one.
 - **Failed renewal:** the team has a **3-day grace period** with full access (`past_due`). The Approvers get an email with a pay link (QR057): straight away for pay-by-link teams, or 6 hours after the renewal date for card teams (to give the card charge time to come through). After 3 days without payment the team becomes read-only. Paying late carries on from the missed renewal date.
 - **Upgrade** (Starter → Standard, or monthly → yearly): takes effect straight away. The new plan is paid in full now, and the value of the unused time on the old plan is added to the new period as extra time.
 - **Downgrade** (Standard → Starter, or yearly → monthly): takes effect at the next renewal, and can be undone until then. A card subscription is stopped straight away (so the old price isn't charged again), and the renewal is paid by emailed link.
 - **Cancel:** the team keeps access until the end of the paid period, then becomes read-only (QR054). A card subscription is stopped straight away. A cancellation can be undone until the period ends.
-- If Flutterwave stops a card subscription itself (for example after three failed charges), the team is switched to renewing by emailed link.
+- If Paystack stops a card subscription itself (for example after the card keeps failing), the team is switched to renewing by emailed link.
 - Every successful payment creates a **Payment** record and an emailed receipt. These records drive FSA revenue attribution (section 12.3).
 
 ### 11.4 User limits
@@ -579,16 +587,16 @@ Prices are set in the database, not in code, so they can change without a releas
 
 ### 11.5 Billing page (web, Approvers)
 
-At **/admin/billing**: current plan, renewal or trial end date, people used out of the limit, the plans with monthly and yearly prices, the choice of how to pay, cancel or undo, and past payments (QR050–QR054). Receipts are emailed to the Approvers. Admins (shown in the app as Planners) can see the plan and usage but not change them; Members don't see billing.
+At **/admin/billing**: current plan, renewal or trial end date, people used out of the limit, the plans with monthly and yearly prices, the choice of how to pay, cancel or undo, and past payments (QR050–QR054). *Since 15 December 2026 the plans are laid out like a pricing page: a headline, a "How many people plan and run your events?" counter (starting at the team's own count) that highlights the plan that fits, a Monthly/Yearly switch (yearly shown as a monthly figure), and Starter, Standard and Enterprise cards with what each includes. Enterprise's card says "Talk to us". Past 12 people the page says a single church that size needs to talk to us, as no plan fits between 12 people and 20 campuses. A row of customers' logos is planned once there are logos to show (reminder set for February 2027). The headline ("Run every service on time.") and the line under it are only on the public pricing page, qrono.co.uk/pricing, which has the same counter, switch and cards; its buttons go to sign-up.* Receipts are emailed to the Approvers. Admins (shown in the app as Planners) can see the plan and usage but not change them; Members don't see billing.
 
 ### 11.6 Enterprise (sales-assisted)
 
 - Enterprise is not offered at self sign-up. The **Head of Sales** sets it up in the CRM: organisation name, contact, number of campuses (at least 20) and the campus names.
 - Qrono creates an **EnterpriseAccount**, one Qrono team per campus (each on the Enterprise plan with 20 users), and invites each campus's named contact as its Approver.
-- One yearly invoice for all campuses is sent as a Flutterwave payment link. Campuses get access once it is paid. Before then they are on a 7-day trial like any new team.
+- One yearly invoice for all campuses is sent as a Paystack payment link. Campuses get access once it is paid. Before then they are on a 7-day trial like any new team.
 - Campuses added mid-year are billed pro rata to the renewal date.
 - An Enterprise deal is credited to the FSA chosen by the Head of Sales, if any.
-- **Reminder trigger:** the first time any EnterpriseAccount becomes `active`, Qrono emails the product owner (dolapo@qrono.co.uk) a reminder to plan the Enterprise head-office overview (section 14). The recipient address is a setting (`PRODUCT_OWNER_EMAIL`), not hard-coded.
+- **Reminder trigger:** the first time any EnterpriseAccount becomes `active`, Qrono emails the product owner (dolapo@qrono.co.uk) a reminder to plan the Enterprise head-office overview (section 15). The recipient address is a setting (`PRODUCT_OWNER_EMAIL`), not hard-coded.
 
 ### 11.7 Billing data model
 
@@ -600,7 +608,7 @@ At **/admin/billing**: current plan, renewal or trial end date, people used out 
 | `name` | text | |
 | `user_limit` | int | 12 for trial, 4, 12, 20 (per campus) |
 | `monthly_price_kobo`, `annual_price_kobo` | int, nullable | Monthly is empty for Enterprise |
-| `flw_plan_id_monthly`, `flw_plan_id_annual` | text, nullable | The matching payment plans in Flutterwave |
+| `provider_plan_monthly`, `provider_plan_annual` | text, nullable | The matching Paystack plan codes |
 | `active` | boolean | |
 
 **Subscription**: one per team.
@@ -617,7 +625,7 @@ At **/admin/billing**: current plan, renewal or trial end date, people used out 
 | `current_period_start`, `current_period_end` | timestamp, nullable | |
 | `pending_plan_id`, `pending_billing_cycle` | nullable | A downgrade waiting for the next renewal |
 | `payment_method` | enum: `card_auto`, `pay_link`, nullable | Card on a payment plan, or a link emailed before each renewal |
-| `flw_customer_email`, `flw_subscription_id` | text, nullable | The payer's email on Flutterwave, used to match card renewals |
+| `payer_email`, `provider_subscription_id` | text, nullable | The payer's email, used to match card renewals |
 | `first_paid_at` | timestamp, nullable | Starts the 12-month attribution window (12.3) |
 
 **Payment**
@@ -629,8 +637,8 @@ At **/admin/billing**: current plan, renewal or trial end date, people used out 
 | `plan_id`, `billing_cycle` | | What was paid for |
 | `amount_kobo` | int | |
 | `currency` | text | `NGN` |
-| `tx_ref` | text, unique | Qrono's own reference, sent to Flutterwave at checkout |
-| `flw_transaction_id` | text, unique | Flutterwave's ID; stops a payment being counted twice |
+| `tx_ref` | text, unique | Qrono's own reference, sent to Paystack at checkout |
+| `provider_transaction_id` | text, unique | The provider's ID (`paystack:<id>`; older payments have Flutterwave's); stops a payment being counted twice |
 | `credited_to` | → SalesUser, nullable | The sales agent this payment counts for, if it fell inside their 12-month window (12.3) |
 | `status` | enum: `succeeded`, `failed`, `refunded` | |
 | `paid_at` | timestamp | |
@@ -647,11 +655,11 @@ At **/admin/billing**: current plan, renewal or trial end date, people used out 
 | `renews_at` | timestamp, nullable | |
 | `created_by` | → SalesUser | Head of Sales |
 
-**BillingCheckout**: a checkout started on the Billing page: `tx_ref` (Qrono's reference, sent to Flutterwave), team, plan, cycle, payment method, kind (`new`, `renewal`, `upgrade`), amount and status (`pending`, `paid`, `failed`).
+**BillingCheckout**: a checkout started on the Billing page: `tx_ref` (Qrono's reference, sent to Paystack), team, plan, cycle, payment method, kind (`new`, `renewal`, `upgrade`), amount and status (`pending`, `paid`, `failed`).
 
 **BillingNotice**: each billing email already sent (trial reminders, renewal and overdue notices), so none goes twice.
 
-**FlutterwaveEvent**: every webhook received (checked against the secret hash in the `verif-hash` header), kept for audit and so none is processed twice.
+**PaymentEvent** (`payment_events`): every webhook received (checked against Paystack's signature), kept for audit, with the provider and what Qrono did about it.
 | Field | Type | Notes |
 |---|---|---|
 | `id` | ID | |
@@ -680,7 +688,7 @@ The CRM is the tool Qrono's own sales team uses to find, convert and keep custom
 - **Leaders sell too.** City Leads are usually promoted FSAs, and both City Leads and the Head of Sales can keep selling. Everyone in the sales team therefore has an **agent code** and **their own pipeline**, and is credited for their own sales exactly like an FSA. Their dashboard shows two views: *My sales* and *My team* (or *National* for the Head of Sales).
 - **Promotion** (FSA → City Lead, or City Lead → Head of Sales) keeps the person's agent code, leads, credited revenue and history. Their FSAs and cities are then assigned to them.
 - **Who approves claims:** an FSA's claims go to their City Lead. A City Lead's own claims go to the Head of Sales. The Head of Sales's own claims are approved automatically, with an entry in the audit log, because nobody is above them.
-- Deactivating an account ends its sessions straight away. The person's leads are reassigned by the Head of Sales. Revenue already credited stays with them in reports.
+- Deactivating an account ends its sessions straight away. The person's leads, and the churches credited to them, move to whoever the Head of Sales chooses (the unassigned pool if no one). Revenue and commission already credited stay with them in reports.
 - FSAs can work **anywhere in the country**. Credit follows the FSA, and the church's city is recorded for reporting.
 
 ### 12.2 Agent codes
@@ -702,7 +710,38 @@ The CRM is the tool Qrono's own sales team uses to find, convert and keep custom
 - Once credited, a team can only be moved to another FSA by the **Head of Sales**, with a reason, and the change is logged.
 - **Revenue credited to the FSA:** every successful payment made by the team in the **12 months after its first payment**, including renewals and upgrades. Refunds are subtracted.
 - Enterprise deals are credited to the FSA chosen by the Head of Sales when setting up the deal.
-- v1 tracks credited revenue only. **Commission is calculated and paid outside the system** for now.
+- The CRM works out **commission** from credited payments (below). Paying it out happens outside Qrono.
+
+#### Commission, January to December 2027
+
+*Decided 10 December 2026.* This structure covers payments made from **1 January 2027 to 31 December 2027** (Lagos time). Nothing is paid under it for payments after that; a new structure takes over from January 2028.
+
+**Splits** (percent of the payment's net amount):
+
+| Payment | Agent (FSA) | City Lead | Head of Sales | Qrono keeps |
+|---|---|---|---|---|
+| Monthly plan, 1st month | 85% | 5% | 10% | 0% |
+| Monthly plan, 2nd month | 50% | 5% | 10% | 35% |
+| Monthly plan, 3rd month onwards | 10% | 5% | 10% | 75% |
+| Yearly plan, first year | 30% | 10% | 15% | 45% |
+| Enterprise | Set per deal by the Head of Sales | | | |
+
+**Rules**
+- **Net amount:** what the church paid, less the payment provider's fee, less VAT (7.5%, treated as included in the price).
+- **Counting months:** a monthly church's first payment in 2027 is its 1st month, even if it first paid in 2026. Each later monthly payment is the next month. Commission on monthly churches continues for as long as they pay, until 31 December 2027.
+- **Yearly plans:** the 30/10/15 split is paid on the first year only. A yearly renewal earns no commission.
+- **Switching plans:** the new plan's rates apply, with no fresh 1st month. Monthly → yearly: the yearly payment gets the yearly split. Yearly → monthly: monthly payments are paid at the 3rd-month rates.
+- **Upgrades** (Starter → Standard, charged as a part payment): paid at the same split as that month's payment.
+- **Who earns:** the **agent** credited with the church (12.3), that agent's **City Lead**, and the **Head of Sales**.
+  - When a City Lead or the Head of Sales makes the sale themselves, they earn both the agent share and their own leader share. A City Lead's own sale earns 85% + 5% in the 1st month, for example.
+  - When the Head of Sales sells, no City Lead is involved, so the City Lead share stays with Qrono.
+  - An agent with no City Lead: the City Lead share stays with Qrono.
+- **Churches with no agent** (self sign-ups with no code and no approved claim): the agent share stays with Qrono. The City Lead covering the church's city earns 5%, and the Head of Sales earns 10%. If no City Lead covers the city, that 5% stays with Qrono.
+- **Enterprise:** the Head of Sales sets the agent, City Lead and Head of Sales percentages when setting up the deal. A deal with none set pays no commission.
+- **Refunds:** commission on a refunded payment is taken back on the next monthly statement. A church that simply stops paying doesn't trigger a clawback: the commission already earned stays.
+- **Leavers:** when someone leaves, the churches credited to them move to whoever takes over their leads, and commission on later payments goes to that person. Commission already earned stays with the leaver. A City Lead's share follows the agent's current City Lead.
+- **Late credit:** when a claim is approved or the Head of Sales moves a church's credit, commission on its payments is worked out again, except in months already marked paid.
+- **Statements and payout:** commission is worked out as each payment arrives. Each person sees a monthly statement in the CRM, and City Leads also see their agents' statements. The Head of Sales sees everyone's statements, exports them to CSV and marks each person's month as paid. Payouts are made once a month, for the month before, outside Qrono.
 
 ### 12.4 Pipeline
 
@@ -800,7 +839,12 @@ Every dashboard can be filtered by date range, and lists can be exported to CSV 
 | CRM017 | Head of Sales | move a team's credit from one FSA to another, with a reason | mistakes and disputes can be fixed, with a record |
 | CRM018 | Head of Sales | set up an Enterprise deal with its campuses and send the invoice | large denominations can be onboarded |
 | CRM019 | Head of Sales | issue a new agent code to an FSA | a misused code can be stopped |
-| CRM020 | City Lead or Head of Sales | export lists to CSV | I can do my own analysis or work out commission |
+| CRM020 | City Lead or Head of Sales | export lists to CSV | I can do my own analysis |
+| CRM021 | Anyone in the sales team | see my commission statement for each month, payment by payment | I know what I've earned and why |
+| CRM022 | City Lead | see my agents' commission statements | I can answer their questions |
+| CRM023 | Head of Sales | see everyone's monthly commission, export it and mark each person's month as paid | payouts are easy and recorded |
+| CRM024 | Head of Sales | record a refund made in Paystack | the commission on it is taken back on the next statement |
+| CRM025 | Head of Sales | set commission percentages on an Enterprise deal | each deal is paid as agreed |
 
 ### 12.11 CRM data model
 
@@ -889,6 +933,24 @@ Every dashboard can be filtered by date range, and lists can be exported to CSV 
 | `credited_revenue_kobo` | int | |
 | `trials_started`, `trials_converted` | int | |
 
+**CommissionLine**: one person's commission on one payment (12.3, Commission).
+| Field | Type | Notes |
+|---|---|---|
+| `id` | ID | |
+| `payment_id` | → Payment | |
+| `sales_user_id` | → SalesUser | |
+| `share` | enum: `agent`, `city_lead`, `head_of_sales` | Someone who holds two shares on one payment gets two lines |
+| `kind` | enum: `earned`, `clawback` | A clawback is negative and falls in the month the refund was recorded |
+| `basis` | enum: `month_1`, `month_2`, `month_3_plus`, `annual`, `enterprise` | Which row of the table was used |
+| `net_kobo` | int | The payment's net amount (after the payment fee and VAT) |
+| `rate_bp` | int | Percentage in basis points (85% = 8500) |
+| `amount_kobo` | int | |
+| `month` | text | Statement month, `YYYY-MM`, Lagos time |
+
+**CommissionPayout**: a person's month marked as paid by the Head of Sales (`month`, `sales_user_id`, `amount_kobo`, `marked_by`, `marked_at`).
+
+Payment also records `kind` (`new`, `renewal`, `upgrade`), `fee_kobo` (the payment provider's fee), and `refunded_at` / `refunded_by`. EnterpriseAccount records the deal's three commission percentages.
+
 **RetiredAgentCode**: codes that were replaced, so they're never issued again (12.2).
 
 **AuditLog**: every sensitive CRM action (account changes, code reissues, claim decisions, trial extensions, attribution changes).
@@ -904,14 +966,144 @@ SalesUser (Head of Sales)
 
 ### 12.12 Build order
 
-1. **Pricing and billing:** *(Built 7 December 2026.)* plans, Flutterwave, trials, read-only, user limits, billing page, and the "How did you hear about us?" question with code entry. Lets Qrono charge whether or not the sales team is ready.
+1. **Pricing and billing:** *(Built 7 December 2026.)* plans, payments (Flutterwave, moved to Paystack on 11 December 2026), trials, read-only, user limits, billing page, and the "How did you hear about us?" question with code entry. Lets Qrono charge whether or not the sales team is ready.
 2. **CRM web, part 1:** sales accounts, agent codes, leads and activities, FSA-started trials, attribution, and the FSA dashboard. *Built 7 December 2026. The first Head of Sales (aniete@qrono.co.uk) is created by the database migration and sets a password with “Forgot password?”. Self sign-ups already appear in the CRM: in the agent's pipeline when they used a code, otherwise unassigned.*
 3. **CRM web, part 2:** claims, the unassigned pool, City Lead and Head of Sales dashboards, Enterprise set-up, nightly snapshots, CSV export. *Built 7 December 2026, with trial extensions (up to 7 days at a time, decided 7 Dec 2026), credit changes by the Head of Sales, and the first-Enterprise reminder going to dolapo@qrono.co.uk. Enterprise renewals (the second year's invoice) and adding campuses mid-year are still to do.*
 4. **Qrono Sales Android app**, with offline lead and activity logging. *Built 7 December 2026 (`apps/sales`). Handed out as an APK download link first (decided 7 Dec 2026), Google Play closed testing later. Push notifications for follow-ups (CRM006) are still to do.*
+5. **Commission, 2027:** commission worked out on each payment, monthly statements, payouts marked paid, refunds and Enterprise percentages. *Built 10 December 2026. Commission this month also shows on the CRM dashboard and in the Qrono Sales app.*
 
 ---
 
-## 13. Open questions & gaps
+## 13. Internal Console (Qrono staff)
+
+*Planned 14 December 2026. All four phases are built: sign-in, the audit log, search, the Team, Person, Payments, Operations, Numbers, Data requests and Staff pages, the safe actions, support access and view as customer.*
+
+The Console is Qrono's back office: the place where Qrono's own staff find a customer, see where their account stands, and fix things for them. It runs at **console.qrono.co.uk**, separate from the customer app and from the sales CRM.
+
+### 13.1 Decisions
+
+- **A separate app** at console.qrono.co.uk, not part of the CRM. The CRM is for the sales team, and sales staff never see inside a church's team (12.9). The Console reaches much further, so it gets its own logins and a stricter door.
+- **Built in-house** on the existing stack: a React + Vite app, routes under `/api/console` on the same API Worker, and the same D1 database. Off-the-shelf admin tools were ruled out: D1 can't be connected to directly, they're paid per seat, and customer data would leave Cloudflare.
+- **The product owner is the only user at launch.** Staff roles are built in from the start, so adding a person later means creating their account, not building anything.
+- **Customer content is closed by default.** Staff see account data (plan, members, usage, payments, what was sent). Agendas, chat, comments and broadcasts can only be seen with time-limited support access (13.4).
+
+### 13.2 Staff and roles
+
+Staff have **Console accounts** (StaffUser), separate from customer accounts and from CRM accounts. A person can hold several roles.
+
+| Role | Can |
+|---|---|
+| **Owner** | Everything below, plus creating and removing staff accounts and changing their roles |
+| **Support** | Search and view teams and users; resend emails (verification, invites, set-password links); revoke a user's sign-ins; open support access (13.4) |
+| **Billing** | Everything Support can view, plus payments and webhooks; re-check a payment with Paystack; extend a trial or a paid period; give a free plan for a set time; record a refund |
+| **Ops** | Webhook, job, email and push health; end a live event that's stuck; re-run a background job |
+
+At launch only the Owner account exists (the product owner, dolapo@qrono.co.uk).
+
+### 13.3 Security
+
+> **For now (decided 14 December 2026):** while the Owner is the only user, Cloudflare Access and two-step sign-in are **switched off**; staff sign in with email and password. Both are built and come back with a setting. **Turn them back on by 14 March 2027, or as soon as 5 staff can sign in, whichever comes first.** The Owner sees this on the Console's Home, and the product owner gets a weekly reminder email from then until both are on.
+
+- **A door before the door.** Cloudflare Access (Zero Trust, free for up to 50 people) sits in front of console.qrono.co.uk, so only listed staff emails ever reach the login page.
+- **Two-step sign-in is required:** email and password, then a code from an authenticator app (TOTP). Recovery codes are shown once when it's set up.
+- **Short sessions:** sign-ins last 12 hours, and end after 30 minutes without use. Removing a staff account ends its sessions straight away.
+- **Every action is recorded** in a staff audit log that can't be edited or deleted from the Console: who, what, on which team or user, the reason they typed, before and after, and when. Viewing a team or user is recorded too.
+- **Actions use Qrono's own code paths**, the same functions a customer's click runs (for example, applying a payment or extending a trial), never hand edits to the database. Every action asks for a reason.
+- **"View as customer" is read-only.** It shows what a team's Approver would see, with a banner, nothing can be changed, and it's recorded. Staff never sign in as a customer.
+- The Console's API routes check the staff session and role on every call; nothing is trusted from the browser.
+
+### 13.4 Support access to customer content
+
+- Seeing inside a team (event agendas, chat, task comments, broadcasts) needs **support access**: the staff member chooses the team, types a reason (for example a support request) and picks how long, **up to 24 hours**.
+- It's recorded in the audit log, and the team's **Approvers get an Inbox note** saying Qrono support looked at their team, when and why (see 14, open question 18).
+- Access ends by itself when the time is up, and can be ended early.
+- Payment card details are never visible: Paystack holds them, not Qrono.
+- This follows the **Nigeria Data Protection Act (NDPA)**: access to personal data is limited to what the task needs, has a purpose, and leaves a record.
+
+### 13.5 Screens
+
+| Screen | Shows | Actions |
+|---|---|---|
+| **Search** | One box for a team name, a person's email or name, an event, a Paystack reference or a payment ID; recent searches | |
+| **Team** | Name, type, city, sign-up date and how they heard about Qrono; plan, status (trial, active, past due, read-only), renewal or trial end, payment method; people used out of the limit; members and pending invites; events by status (counts, names and dates only); payments; billing emails sent; the credited sales agent; the audit history for this team | Extend trial or period, give a free plan, resend an invite, view as customer, open support access |
+| **User** | Name, email (verified or not), teams and roles, recent sign-ins, devices for push, emails sent to them | Resend verification, send a password-reset link, revoke sign-ins |
+| **Payments** | Payments by day; checkouts still pending; payments that didn't match a team; every webhook from Paystack with what Qrono did about it | Re-check a payment with Paystack (and apply it if it went through), record a refund |
+| **Operations** | Live events that look stuck (live past their end time, or no activity); when each background job last ran; emails and push notifications that failed | End a stuck event, re-run a job |
+| **Numbers** | Sign-ups, trials started and converted, paying teams by plan, monthly recurring revenue, cancellations, from the nightly snapshots | |
+| **Staff** *(Owner)* | Staff accounts, roles and last sign-in; the full audit log | Add, change or remove staff |
+
+### 13.6 User stories (Console)
+
+| Code | As a… | I want to… | So that… |
+|---|---|---|---|
+| CON001 | Staff member | find a team, person, event or payment from one search box | I can help a customer quickly |
+| CON002 | Staff member | see a team's plan, status, usage, members, payments and emails on one page | I understand their situation without asking them |
+| CON003 | Staff member | see what a team's Approver sees, without changing anything | I can follow what the customer describes |
+| CON004 | Support | resend a verification, invite or set-password email, or a password-reset link | a customer who lost an email can get in |
+| CON005 | Support | revoke a user's sign-ins | a lost or shared device stops having access |
+| CON006 | Support | open time-limited support access to a team's events and chat, with a reason | I can fix a problem inside their program, and they know I looked |
+| CON007 | Billing | re-check a payment with Paystack and apply it if it went through | a customer who paid but wasn't upgraded gets access |
+| CON008 | Billing | extend a trial or a paid period, or give a free plan for a set time, with a reason | goodwill and special deals are possible and recorded |
+| CON009 | Billing | see pending, failed and unmatched payments and every Paystack webhook | nothing gets stuck unnoticed |
+| CON010 | Ops | see live events that look stuck and end them | a forgotten event doesn't stay live for days |
+| CON011 | Ops | see when each background job last ran and what failed to send | I notice problems before customers do |
+| CON012 | Owner | see sign-ups, trial conversion, revenue and cancellations | I know how Qrono is doing |
+| CON013 | Owner | add staff, give them roles, and remove them | the right people have the right access |
+| CON014 | Owner | see every staff action in an audit log | the team is accountable and customers are protected |
+| CON015 | Owner | handle a customer's request to export or delete their data | Qrono meets the NDPA |
+
+### 13.7 Data model (Console)
+
+**StaffUser**: a member of Qrono's own staff.
+| Field | Type | Notes |
+|---|---|---|
+| `id` | ID | |
+| `first_name`, `last_name` | text | |
+| `email` | text, unique | Login; must also be on the Cloudflare Access list |
+| `password_hash` | text | |
+| `totp_secret` | text, encrypted | For two-step sign-in |
+| `recovery_codes_hash` | text | One-time codes, stored as hashes |
+| `roles` | set: `owner`, `support`, `billing`, `ops` | |
+| `status` | enum: `active`, `removed` | |
+| `last_sign_in_at` | timestamp, nullable | |
+
+**StaffSession**: a signed-in Console session (`staff_user_id`, `expires_at`, `last_used_at`, `ip`, `user_agent`).
+
+**StaffAuditLog**: every staff action and view. Never edited or deleted from the Console.
+| Field | Type | Notes |
+|---|---|---|
+| `id` | ID | |
+| `staff_user_id` | → StaffUser | |
+| `action` | text | e.g. `team.view`, `trial.extend`, `payment.recheck`, `support_access.open` |
+| `subject_type`, `subject_id` | text | The team, user, event or payment |
+| `reason` | text, nullable | Required for every action that changes something |
+| `before`, `after` | JSON, nullable | What changed |
+| `created_at` | timestamp | |
+
+**SupportAccess**: a time-limited window into one team's content.
+| Field | Type | Notes |
+|---|---|---|
+| `id` | ID | |
+| `staff_user_id` | → StaffUser | |
+| `team_id` | → Team | |
+| `reason` | text | |
+| `starts_at`, `ends_at` | timestamp | At most 24 hours apart |
+| `ended_early_at` | timestamp, nullable | |
+
+### 13.8 Build order
+
+0. **Foundations:** StaffUser with the Owner account, two-step sign-in, sessions, Cloudflare Access on console.qrono.co.uk, the staff audit log, and the empty Console app deploying from GitHub Actions. *Built 14 December 2026 (`apps/console`, `/api/console`). The Console stays shut until Cloudflare Access is set up (docs/DEPLOYMENT.md).*
+1. **Seeing:** search, the Team and User pages, Payments, and Operations (read only). *Built 14 December 2026, with the Staff page. Each page shows only to the roles that use it (Payments: Billing; Operations: Ops; Staff and the audit log: Owners). Every search and every Team or Person page opened is recorded. Background jobs now record each run in `job_runs` for Operations.*
+2. **Safe actions:** resend emails, revoke sign-ins, re-check a payment, extend a trial or period, give a free plan, end a stuck event. Each asks for a reason and is recorded. *Built 14 December 2026: resend an invite (with a fresh link), resend verification, send a password-reset link, sign someone out everywhere (Support); extend a trial or paid period, give Starter or Standard free for up to a year, re-check a Paystack reference (Billing); end an event still live an hour after its end (Ops). Not yet: re-running a job, failed-email and push logs (Qrono doesn't keep a send log yet), and recording refunds (still done from the CRM).*
+3. **Deeper access:** view as customer, support access (13.4), the Numbers page, and NDPA data export and deletion requests. *Built 14 December 2026.*
+   - **Support access** (Support): 1 to 24 hours, with a reason, for the staff member who opened it only. The team's Admins get an Inbox note (and an email, since the web app has no Inbox) saying who, for how long and why. It ends by itself or early; an Owner can end anyone's.
+   - **View as customer** is a read-only view inside the Console of the team's events and each program (stages, items, people, comments, broadcasts), with a banner. It needs your own open support access, and every page opened is recorded. Staff never sign in as the customer.
+   - **Numbers** (Owners): monthly recurring revenue, paying teams by plan, trial conversion (self sign-ups whose trial ended in the last 90 days), teams leaving, new teams and first payments per week (12 weeks), money in per month, and the CRM's latest pipeline snapshot. Worked out live from accounts and payments.
+   - **Data requests** (Owners): from a person's page, download a JSON copy of everything Qrono holds about them, or delete their account (the same deletion as Settings, typing their email to confirm). Each records how they asked. A deletion waits while they're the last Admin of a team with other people. The Data requests page lists them with a 30-day due date.
+
+---
+
+## 14. Open questions & gaps
 
 1. ~~**Admin split**~~: *Resolved.* There is no super admin; the Approver fills that role (see 6.1).
 2. ~~**Permissions matrix**~~: *Resolved* (see 6.1).
@@ -921,19 +1113,21 @@ SalesUser (Head of Sales)
 6. ~~**Pricing tiers**~~: *Resolved.* Trial, Starter, Standard and Enterprise (section 11.1).
 7. ~~**Broadcasts**~~: *Resolved.* Stories QR038–QR042; Snooze lasts 3 minutes; broadcasts are sent by push; QR039 is in v1.
 8. ~~**Unregistered participants**~~: *Resolved.* Notified by email, with access through a personal link to the mobile web view that expires after the event. They can acknowledge or decline there but get no broadcasts (QR044–QR046).
-9. ~~**Ideas not yet specified**~~: *Moved to Later* (see section 14).
+9. ~~**Ideas not yet specified**~~: *Moved to Later* (see section 15).
 10. ~~**Platform split**~~: *Resolved.* Creating and editing events, signing up, team management and billing are web only. Approving events works on both web and mobile (see 1.1).
 11. ~~**Command centre screen**~~: *Resolved.* It is for people on stage and backstage, not the audience, though the audience may glimpse it (see 1.1).
 12. ~~**SMS provider**~~: *Resolved.* Not needed in v1. Invites are by email and shareable link; text invites (QR008) move to Later.
 13. ~~**Email in beta**~~: *Resolved.* Keep Cloudflare Email Service for launch, beta and all.
-14. **Defaults assumed, to confirm:** monthly and yearly cycles for Starter and Standard; no card for the trial and read-only after it; trial on Standard limits; guests not counted toward user limits; 3-day grace period after a failed renewal. *(Payment provider resolved: **Flutterwave**, v3 API.)*
-15. **Commission:** *Pending.* The product owner will share the commission structure by the end of the week of 7 December 2026. Until then the CRM tracks credited revenue only.
+14. **Defaults assumed, to confirm:** monthly and yearly cycles for Starter and Standard; no card for the trial and read-only after it; trial on Standard limits; guests not counted toward user limits; 3-day grace period after a failed renewal. *(Payment provider resolved: **Paystack**, in its own business on the Paystack login; Flutterwave was used until 11 December 2026.)*
+15. ~~**Commission**~~: *Resolved (10 December 2026).* The structure for January to December 2027 is in 12.3, and the CRM works it out with monthly statements.
 16. ~~**City Lead coverage**~~: *Resolved.* A City Lead can cover several cities; a city has at most one City Lead. City Leads and the Head of Sales can also sell (12.1).
 17. ~~**Enterprise campus overview**~~: *Resolved for v1.* No head-office overview yet; it moves to Later, and Qrono sends a reminder when the first Enterprise account is activated (11.6).
+18. ~~**Telling a church about support access**~~: *Built as proposed (14 December 2026):* the team's Approvers get an Inbox note and an email saying who looked, for how long and why.
+19. **Console domain and access list:** console.qrono.co.uk, with Cloudflare Access allowing only listed staff emails. *(Proposed 14 December 2026.)*
 
 ---
 
-## 14. Later (not in v1)
+## 15. Later (not in v1)
 
 - Screen-only event mode
 - Custom countdown video for an event
@@ -941,10 +1135,13 @@ SalesUser (Head of Sales)
 - Multi-stage events: breakouts and parallel programs across several halls (section 8), including broadcasts to one stage
 - More complex approval mandates (e.g. "At least 2 to sign", signing order)
 - Team invites by text message (QR008), with an SMS provider that delivers well in Nigeria (e.g. Termii)
-- Commission calculation and payouts to FSAs and City Leads in the CRM (structure to come; see 13.15)
+- Paying commission out from inside Qrono (v1 shows statements; payouts happen outside)
+- The commission structure from January 2028
 - An Enterprise head-office view across all campuses (to be planned when the first Enterprise account is activated)
 - Self-service Enterprise sign-up
 - An iPhone version of the Qrono Sales app
+- Console: a second staff member's approval for the riskiest actions (deleting a team, refunds over a set amount)
+- Console: customer support inbox (tickets) linked to teams
 
 ---
 

@@ -19,6 +19,7 @@ test("fills in production values and keeps everything else", () => {
     APP_ENV: "production",
     APP_ORIGIN: ok.appOrigin,
     CRM_ORIGIN: "https://crm.qrono.co.uk",
+    CONSOLE_ORIGIN: "https://console.qrono.co.uk",
     PRODUCT_OWNER_EMAIL: "dolapo@qrono.co.uk",
     EMAIL_MODE: "log",
     MAIL_FROM: "Qrono <no-reply@example.com>",
@@ -26,6 +27,21 @@ test("fills in production values and keeps everything else", () => {
   assert.deepEqual(out.durable_objects, before.durable_objects);
   assert.deepEqual(out.migrations, before.migrations);
   assert.equal(out.main, before.main);
+});
+
+test("adds Cloudflare Access for the Console only when both values are set", () => {
+  assert.equal(readJsonc(productionApiConfig(dev, { ...ok, consoleAccessTeam: "qrono" })).vars.CONSOLE_ACCESS_TEAM, undefined);
+  const aud = "4714c1358e65fe4b408ad6d432a5f878f08194bdb4752441fd56faefa9b2b6f2";
+  const out = readJsonc(productionApiConfig(dev, { ...ok, consoleAccessTeam: "qrono", consoleAccessAud: aud }));
+  assert.equal(out.vars.CONSOLE_ACCESS_TEAM, "qrono");
+  assert.equal(out.vars.CONSOLE_ACCESS_AUD, aud);
+  assert.throws(() => productionApiConfig(dev, { ...ok, consoleAccessTeam: "https://qrono.cloudflareaccess.com", consoleAccessAud: aud }), /CONSOLE_ACCESS_TEAM/);
+  assert.throws(() => productionApiConfig(dev, { ...ok, consoleAccessTeam: "qrono", consoleAccessAud: "not a tag" }), /CONSOLE_ACCESS_AUD/);
+});
+
+test("turns on two-step sign-in for the Console only when asked", () => {
+  assert.equal(readJsonc(productionApiConfig(dev, ok)).vars.CONSOLE_TWO_STEP, undefined);
+  assert.equal(readJsonc(productionApiConfig(dev, { ...ok, consoleTwoStep: "on" })).vars.CONSOLE_TWO_STEP, "on");
 });
 
 test("keeps the API off the public internet (only reachable through the web app)", () => {

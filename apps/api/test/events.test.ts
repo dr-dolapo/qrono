@@ -165,7 +165,7 @@ describe("agenda (stages, tasks, timing)", () => {
       ["Introductions", "09:05"],
       ["Keynote", "09:20"],
     ]);
-    expect(detail.schedule).toEqual({ endsAt: "2036-12-01T09:55:00.000Z", overrunMinutes: 0 });
+    expect(detail.schedule).toEqual({ endsAt: "2036-12-01T09:55:00.000Z", overrunMinutes: 0, endedAt: null });
 
     // Move the keynote first.
     const intro = detail.tasks[1].id;

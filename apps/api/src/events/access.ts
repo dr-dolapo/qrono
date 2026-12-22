@@ -18,6 +18,10 @@ export interface EventRow {
   progression_mode: "auto" | "manual";
   /** The start before any delay (null if never delayed). */
   delayed_from?: string | null;
+  /** The regular service it was planned from, if any. */
+  regular_service_id?: string | null;
+  /** Services on one day planned as one program share this. */
+  service_group_id?: string | null;
   created_by: string;
   created_at: string;
   updated_at: string;

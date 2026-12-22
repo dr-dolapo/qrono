@@ -115,7 +115,7 @@ On GitHub, go to **Actions → Mobile build → Run workflow**, then choose:
 | Platform | Profile | What you get |
 |---|---|---|
 | `android` | `preview` | An APK to install straight onto Android phones. The download link and QR code are on expo.dev under **Builds**. |
-| `android` | `production` | An App Bundle for Google Play. |
+| `android` | `production` | An App Bundle, sent to Google Play's **production** track when it finishes and released to customers once Google's review passes. |
 | `ios` | `production` | An iPhone build, uploaded to App Store Connect automatically. It appears in **TestFlight** about 15 minutes after the build finishes. |
 
 The job starts the build and finishes. The build itself takes about 10–20 minutes on
@@ -123,8 +123,11 @@ expo.dev. Store builds point at `https://app.qrono.co.uk` (set per profile in `e
 
 ### Updates without reinstalling
 
-Every merge to `main` that changes the app is published as an over-the-air update to
-installed builds. The app downloads it in the background (on launch and whenever it
+Every merge to `main` that changes the app is published as an over-the-air update to the
+**test** builds (the `preview` channel). **Customers' builds (`production`) only get releases**:
+merging a "Release Qrono x.y.z" pull request sends that version to iPhone and Android in one go,
+and says in the run's summary if the native code changed, so new store builds are needed. Store
+builds are only ever started by hand (Mobile build), for both platforms together (see `docs/RELEASES.md`). The app downloads it in the background (on launch and whenever it
 comes back to the foreground) and shows **"A new version of Qrono is ready. Restart"**.
 
 An update only reaches builds made from the **same native code**. The runtime version
@@ -132,8 +135,6 @@ is a fingerprint of the native parts (see `app.config.js`). If a change adds or 
 a native module, older builds don't get it: run **Mobile build** again and install the
 new build. To check, compare the runtime version on an update and a build on expo.dev.
 
-> Before the public App Store / Play launch, consider releasing `production` updates by
-> hand instead of on every merge, so testers see changes before customers do.
 
 ### One-time setup
 
@@ -144,6 +145,24 @@ new build. To check, compare the runtime version on an update and a build on exp
   accounts → Generate new private key) on expo.dev: **project → Credentials → Android →
   FCM V1 service account key**. It is a secret: never commit it.
 - The first Android build creates the app's signing key on Expo's servers.
+
+**Google Play** (so production builds go to the store by themselves)
+1. In Google Cloud, open the Firebase project `qrono-fd89f` (a Firebase project is a Google
+   Cloud project; Play no longer needs a project linked to it). Turn on the **Google Play
+   Android Developer API**, then create a **service account** and a **JSON key** for it,
+   following Expo's guide: "Creating a Google Service Account key".
+2. In **Play Console → Users and permissions**, invite the service account's email and give
+   it access to Qrono with permission to **release to production** (and manage testing tracks).
+3. On expo.dev: **project → Credentials → Android → uk.co.qrono.app → Service credentials →
+   Google service account key for Expo Submit**, upload the JSON key. It's a secret: never
+   commit it or paste it anywhere else.
+4. The app's store listing, content rating and other setup tasks in Play Console must be
+   complete, or Google holds the release as a draft.
+
+Builds started with the `production` profile are then submitted with `--auto-submit` to the
+production track as a completed release (`eas.json → submit.production.android`). Google
+reviews it, then it goes out to everyone. To slow that down later, set `releaseStatus` to
+`draft` (you press Release in Play Console) or `track` to `internal`.
 
 **iOS** (needs Admin access on the Apple Developer account)
 1. In App Store Connect, create the app: name **Qrono**, bundle ID `uk.co.qrono.app`. Done:
@@ -163,8 +182,10 @@ new build. To check, compare the runtime version on an update and a build on exp
 npm install -g eas-cli
 eas build --profile preview --platform android
 eas submit --platform all          # upload the latest store builds
-eas update --channel production    # a JavaScript-only fix to installed store builds
 ```
+
+Don't publish to the `production` channel by hand: customers' phones get updates from releases,
+so every update carries a version number (`docs/RELEASES.md`).
 
 ## App icon
 

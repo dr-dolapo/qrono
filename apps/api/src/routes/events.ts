@@ -36,7 +36,13 @@ const eventFields = z.object({
   progressionMode: progressionMode.optional(),
 });
 /** Creating can name a time zone (other clients, imports); the web app always uses the team's. */
-const newEventFields = eventFields.extend({ timezone: timezoneField.optional() });
+const newEventFields = eventFields.extend({
+  timezone: timezoneField.optional(),
+  /** More services the same day with the same program (9:00 and 11:00 after a 7:00 start). */
+  alsoAt: z.array(isoDate).max(5, { error: "Use at most 6 services on one day." }).optional(),
+  /** The regular service this is planned from. */
+  regularServiceId: z.string().min(1).optional(),
+});
 
 const stageFields = z.object({
   name: z.string({ error: "Enter a stage name." }).trim().min(1, { error: "Enter a stage name." }).max(80, { error: "Use at most 80 characters." }),
@@ -141,22 +147,39 @@ export const teamEvents = new Hono<AppEnv>()
       .bind(teamId)
       .first<{ timezone: string; default_progression: "auto" | "manual" }>();
     const timeZone = body.timezone ?? team?.timezone ?? "UTC";
-    checkStart(body.startAt, timeZone);
-    // Until the agenda has items, the event "ends" a minute after it starts.
-    const endAt = new Date(Date.parse(body.startAt) + 60_000).toISOString();
-    const id = newId();
-    await c.env.DB.batch([
-      c.env.DB.prepare(
-        `INSERT INTO events (id, team_id, name, description, start_at, end_at, timezone, progression_mode, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).bind(id, teamId, body.name, body.description || null, body.startAt, endAt, timeZone, body.progressionMode ?? team?.default_progression ?? "manual", me.user_id),
-      c.env.DB.prepare("INSERT INTO event_status_changes (id, event_id, from_status, to_status, changed_by) VALUES (?, ?, NULL, 'draft', ?)").bind(
-        newId(),
-        id,
-        me.user_id,
-      ),
-    ]);
-    return c.json({ event: { id } }, 201);
+    const starts = [...new Set([body.startAt, ...(body.alsoAt ?? [])])].sort();
+    for (const start of starts) checkStart(start, timeZone);
+    if (body.regularServiceId) {
+      const own = await c.env.DB.prepare("SELECT 1 FROM regular_services WHERE id = ? AND team_id = ?").bind(body.regularServiceId, teamId).first();
+      if (!own) fail(400, "That regular service isn't on this team.");
+    }
+    // Several services that day: one event each, planned together as one program.
+    const groupId = starts.length > 1 ? newId() : null;
+    const ids = starts.map(() => newId());
+    await c.env.DB.batch(
+      starts.flatMap((start, i) => [
+        c.env.DB.prepare(
+          `INSERT INTO events (id, team_id, name, description, start_at, end_at, timezone, progression_mode, created_by, regular_service_id, service_group_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ).bind(
+          ids[i],
+          teamId,
+          body.name,
+          body.description || null,
+          start,
+          // Until the agenda has items, the event "ends" a minute after it starts.
+          new Date(Date.parse(start) + 60_000).toISOString(),
+          timeZone,
+          body.progressionMode ?? team?.default_progression ?? "manual",
+          me.user_id,
+          body.regularServiceId ?? null,
+          groupId,
+        ),
+        c.env.DB.prepare("INSERT INTO event_status_changes (id, event_id, from_status, to_status, changed_by) VALUES (?, ?, NULL, 'draft', ?)").bind(newId(), ids[i], me.user_id),
+      ]),
+    );
+    const id = ids[0]!;
+    return c.json({ event: { id }, eventIds: ids }, 201);
   });
 
 // ───────────── Event-level routes ─────────────
@@ -173,9 +196,17 @@ export const events = new Hono<AppEnv>()
   .patch("/:eventId", json(eventFields.partial()), async (c) => {
     const { event } = await loadEditableEvent(c, c.req.param("eventId"));
     const body = c.req.valid("json");
-    if (event.status === "live") {
-      if (body.startAt && body.startAt !== event.start_at) {
-        fail(409, "The event has already started, so its start time can't change.", { fields: { startAt: "The event has already started." } });
+    // Once approved, the event's details are locked: everyone has been told the name and time.
+    // Only a delay (from the live controls) can move the start after that.
+    if (event.status !== "draft" && event.status !== "review") {
+      const changes =
+        (body.name !== undefined && body.name !== event.name) ||
+        (body.startAt !== undefined && body.startAt !== event.start_at) ||
+        (body.description !== undefined && (body.description || null) !== event.description);
+      if (changes) {
+        fail(409, "This event is approved, so its name, description and start time can't change. To start later, delay it from the live controls.", {
+          code: "event_locked",
+        });
       }
     }
     if (body.startAt && body.startAt !== event.start_at) checkStart(body.startAt, event.timezone);
@@ -196,6 +227,16 @@ export const events = new Hono<AppEnv>()
     // Moves every item, and the end time, to follow the new start.
     await resyncSchedule(c, event.id);
     await afterPlanEdit(c, event);
+    // For all services: the name, description and how it runs; each keeps its own start.
+    if (forAll(c)) {
+      for (const sib of await siblingsOf(c, event)) {
+        if (sib.status !== "draft" && sib.status !== "review" && (next.name !== sib.name || next.description !== sib.description)) continue;
+        await c.env.DB.prepare("UPDATE events SET name = ?, description = ?, progression_mode = ?, updated_at = ? WHERE id = ?")
+          .bind(next.name, next.description, next.progressionMode, nowIso(), sib.id)
+          .run();
+        await afterPlanEdit(c, sib);
+      }
+    }
     return c.json(await eventDetail(c, await loadEvent(c, event.id)));
   })
 
@@ -322,22 +363,45 @@ export const events = new Hono<AppEnv>()
     const assignees = body.who ? await resolveWho(c, event, body.who) : await checkAssignees(c, event.id, body.assigneeIds ?? []);
     const max = await c.env.DB.prepare("SELECT COALESCE(MAX(sort_order), -1) AS m FROM tasks WHERE event_id = ?").bind(event.id).first<{ m: number }>();
     const id = newId();
+    // Added for every service in a group: the copies share a link.
+    const siblings = forAll(c) ? await siblingsOf(c, event) : [];
+    const linkKey = event.service_group_id && forAll(c) ? newId() : null;
     await c.env.DB.batch([
       c.env.DB.prepare(
-        `INSERT INTO tasks (id, event_id, stage_id, title, description, sort_order, planned_start_at, duration_minutes, duration_set)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).bind(id, event.id, body.stageId ?? null, body.title, body.description || null, (max?.m ?? -1) + 1, event.start_at, length ?? PLACEHOLDER_LENGTH, length === null ? 0 : 1),
+        `INSERT INTO tasks (id, event_id, stage_id, title, description, sort_order, planned_start_at, duration_minutes, duration_set, link_key)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).bind(id, event.id, body.stageId ?? null, body.title, body.description || null, (max?.m ?? -1) + 1, event.start_at, length ?? PLACEHOLDER_LENGTH, length === null ? 0 : 1, linkKey),
       ...assignmentStatements(c, id, assignees),
     ]);
     await resyncSchedule(c, event.id);
     await afterPlanEdit(c, event);
+    if (linkKey && siblings.length) {
+      const people = await portableWho(c, id);
+      for (const sib of siblings) {
+        if (length === null && sib.status !== "draft") continue;
+        const sibAssignees = await placePortable(c, sib, people);
+        const sibMax = await c.env.DB.prepare("SELECT COALESCE(MAX(sort_order), -1) AS m FROM tasks WHERE event_id = ?").bind(sib.id).first<{ m: number }>();
+        const sibTask = newId();
+        await c.env.DB.batch([
+          c.env.DB.prepare(
+            `INSERT INTO tasks (id, event_id, stage_id, title, description, sort_order, planned_start_at, duration_minutes, duration_set, link_key)
+             VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)`,
+          ).bind(sibTask, sib.id, body.title, body.description || null, (sibMax?.m ?? -1) + 1, sib.start_at, length ?? PLACEHOLDER_LENGTH, length === null ? 0 : 1, linkKey),
+          ...assignmentStatements(c, sibTask, sibAssignees),
+        ]);
+        await resyncSchedule(c, sib.id);
+        await afterPlanEdit(c, sib);
+      }
+    }
     return c.json({ taskId: id, ...(await eventDetail(c, await loadEvent(c, event.id))) }, 201);
   })
 
   .patch("/:eventId/tasks/:taskId", json(taskFields.partial()), async (c) => {
     const { event } = await loadEditableEvent(c, c.req.param("eventId"));
     const taskId = c.req.param("taskId");
-    const task = await c.env.DB.prepare("SELECT id, status FROM tasks WHERE id = ? AND event_id = ?").bind(taskId, event.id).first<{ id: string; status: string }>();
+    const task = await c.env.DB.prepare("SELECT id, status, link_key, own_fields FROM tasks WHERE id = ? AND event_id = ?")
+      .bind(taskId, event.id)
+      .first<{ id: string; status: string; link_key: string | null; own_fields: string | null }>();
     if (!task) fail(404, "Task not found.");
     if (task.status === "done" || task.status === "skipped") fail(409, "This task has already happened, so it can't be changed.", { code: "task_finished" });
     const body = c.req.valid("json");
@@ -372,14 +436,22 @@ export const events = new Hono<AppEnv>()
       const assignees = body.who ? await resolveWho(c, event, body.who) : await checkAssignees(c, event.id, body.assigneeIds!);
       statements.push(c.env.DB.prepare("DELETE FROM task_assignments WHERE task_id = ?").bind(taskId), ...assignmentStatements(c, taskId, assignees));
     }
+    const changed = changedFields(body);
+    if (task!.link_key && !forAll(c) && changed.length) {
+      // Changed for this service only: changes for all services leave these alone from now on.
+      const own = new Set([...parseOwn(task!.own_fields), ...changed]);
+      statements.push(c.env.DB.prepare("UPDATE tasks SET own_fields = ? WHERE id = ?").bind(JSON.stringify([...own]), taskId));
+    }
     await c.env.DB.batch(statements);
     await resyncSchedule(c, event.id);
     await afterPlanEdit(c, event);
+    if (task!.link_key && forAll(c)) await patchSiblings(c, event, taskId, task!.link_key, body);
     return c.json(await eventDetail(c, await loadEvent(c, event.id)));
   })
 
   .delete("/:eventId/tasks/:taskId", async (c) => {
     const { event } = await loadEditableEvent(c, c.req.param("eventId"));
+    const linked = await c.env.DB.prepare("SELECT link_key FROM tasks WHERE id = ? AND event_id = ?").bind(c.req.param("taskId"), event.id).first<{ link_key: string | null }>();
     const res = await c.env.DB.prepare("DELETE FROM tasks WHERE id = ? AND event_id = ? AND status = 'upcoming'").bind(c.req.param("taskId"), event.id).run();
     if (!res.meta.changes) {
       const exists = await c.env.DB.prepare("SELECT 1 FROM tasks WHERE id = ? AND event_id = ?").bind(c.req.param("taskId"), event.id).first();
@@ -388,6 +460,14 @@ export const events = new Hono<AppEnv>()
     }
     await resyncSchedule(c, event.id);
     await afterPlanEdit(c, event);
+    if (linked?.link_key && forAll(c)) {
+      for (const sib of await siblingsOf(c, event)) {
+        const gone = await c.env.DB.prepare("DELETE FROM tasks WHERE event_id = ? AND link_key = ? AND status = 'upcoming'").bind(sib.id, linked.link_key).run();
+        if (!gone.meta.changes) continue;
+        await resyncSchedule(c, sib.id);
+        await afterPlanEdit(c, sib);
+      }
+    }
     return c.json(await eventDetail(c, await loadEvent(c, event.id)));
   })
 
@@ -409,18 +489,27 @@ export const events = new Hono<AppEnv>()
       .bind(source.id)
       .all<{ title: string; description: string | null; duration_minutes: number; duration_set: number }>();
     if (results.length === 0) fail(409, "That program has no agenda items to copy.");
-    await db.batch(
-      results.map((t, i) =>
-        db
-          .prepare(
-            `INSERT INTO tasks (id, event_id, stage_id, title, description, sort_order, planned_start_at, duration_minutes, duration_set)
-             VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?)`,
-          )
-          .bind(newId(), event.id, t.title, t.description, i, event.start_at, t.duration_minutes, t.duration_set),
-      ),
-    );
-    await resyncSchedule(c, event.id);
-    await afterPlanEdit(c, event);
+    // For all services in a group: each empty one gets the same items, linked.
+    const targets = [event, ...(forAll(c) ? await siblingsOf(c, event) : [])];
+    const keys = results.map(() => (event.service_group_id && forAll(c) ? newId() : null));
+    for (const target of targets) {
+      if (target.id !== event.id) {
+        const has = await db.prepare("SELECT COUNT(*) AS n FROM tasks WHERE event_id = ?").bind(target.id).first<{ n: number }>();
+        if (has && has.n > 0) continue;
+      }
+      await db.batch(
+        results.map((t, i) =>
+          db
+            .prepare(
+              `INSERT INTO tasks (id, event_id, stage_id, title, description, sort_order, planned_start_at, duration_minutes, duration_set, link_key)
+               VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)`,
+            )
+            .bind(newId(), target.id, t.title, t.description, i, target.start_at, t.duration_minutes, t.duration_set, keys[i]),
+        ),
+      );
+      await resyncSchedule(c, target.id);
+      await afterPlanEdit(c, target);
+    }
     return c.json(await eventDetail(c, await loadEvent(c, event.id)), 201);
   })
 
@@ -443,6 +532,7 @@ export const events = new Hono<AppEnv>()
     await c.env.DB.batch(taskIds.map((id, i) => c.env.DB.prepare("UPDATE tasks SET sort_order = ? WHERE id = ?").bind(i, id)));
     await resyncSchedule(c, event.id);
     await afterPlanEdit(c, event);
+    if (forAll(c)) await reorderSiblings(c, event);
     return c.json(await eventDetail(c, await loadEvent(c, event.id)));
   });
 
@@ -546,10 +636,8 @@ async function resolveWho(c: Ctx, event: EventRow, who: WhoRef[]): Promise<strin
           continue;
         }
       }
-      // An approved program invites new people straight away, so they need an email first.
-      if (isPublished(event.status) && !contact!.email) {
-        bad(`Add an email for ${contact!.name} first. This program is already approved, so they're invited straight away.`);
-      }
+      // No email is fine, even after approval: the Planner knows who's taking part. Without one,
+      // they simply aren't sent the program.
       const existing = await db
         .prepare("SELECT id FROM event_participants WHERE event_id = ? AND (contact_id = ? OR (user_id IS NULL AND ? <> '' AND guest_email = ?))")
         .bind(event.id, contact!.id, contact!.email ?? "", contact!.email ?? "")
@@ -576,3 +664,179 @@ function assignmentStatements(c: Ctx, taskId: string, participantIds: string[]) 
   );
 }
 
+
+// ───────────── Services planned together ─────────────
+//
+// Several services on one day (7:00, 9:00 and 11:00) are separate events sharing a
+// service_group_id. Editing with ?for=all changes every service; each part has a link_key
+// shared by its copies. Editing one service alone records what it changed (own_fields),
+// and later changes for all services leave those alone.
+
+/** Whether this edit is for every service in the group. */
+const forAll = (c: Ctx) => c.req.query("for") === "all";
+
+type OwnField = "title" | "description" | "duration" | "who";
+function parseOwn(raw: string | null): OwnField[] {
+  if (!raw) return [];
+  try {
+    const list = JSON.parse(raw);
+    return Array.isArray(list) ? list.filter((x): x is OwnField => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+function changedFields(body: Partial<z.infer<typeof taskFields>>): OwnField[] {
+  const out: OwnField[] = [];
+  if (body.title !== undefined) out.push("title");
+  if (body.description !== undefined) out.push("description");
+  if (body.durationMinutes !== undefined) out.push("duration");
+  if (body.who !== undefined || body.assigneeIds !== undefined) out.push("who");
+  return out;
+}
+
+/** The other services in this event's group that can still be changed, earliest first. */
+async function siblingsOf(c: Ctx, event: EventRow): Promise<EventRow[]> {
+  if (!event.service_group_id) return [];
+  const { results } = await c.env.DB.prepare(
+    "SELECT * FROM events WHERE service_group_id = ? AND id <> ? AND team_id = ? AND status NOT IN ('live', 'past') ORDER BY start_at",
+  )
+    .bind(event.service_group_id, event.id, event.team_id)
+    .all<EventRow>();
+  return results;
+}
+
+type Portable = WhoRef | { guest: { name: string; email: string | null } };
+
+/** Who runs a task, in a form that can be placed on another service. */
+async function portableWho(c: Ctx, taskId: string): Promise<Portable[]> {
+  const { results } = await c.env.DB.prepare(
+    `SELECT p.user_id, p.contact_id, p.guest_name, p.guest_email
+       FROM task_assignments a JOIN event_participants p ON p.id = a.participant_id
+      WHERE a.task_id = ? ORDER BY a.roll_call_order`,
+  )
+    .bind(taskId)
+    .all<{ user_id: string | null; contact_id: string | null; guest_name: string | null; guest_email: string | null }>();
+  return results.map((p) =>
+    p.user_id ? { userId: p.user_id } : p.contact_id ? { contactId: p.contact_id } : { guest: { name: p.guest_name ?? "Guest", email: p.guest_email || null } },
+  );
+}
+
+/** Places those people on another service, adding them to it where needed. */
+async function placePortable(c: Ctx, event: EventRow, people: Portable[]): Promise<string[]> {
+  const ids: string[] = [];
+  for (const ref of people) {
+    if (!("guest" in ref)) {
+      ids.push(...(await resolveWho(c, event, [ref])));
+      continue;
+    }
+    const existing = await c.env.DB.prepare(
+      "SELECT id FROM event_participants WHERE event_id = ? AND user_id IS NULL AND ((? <> '' AND guest_email = ?) OR (? = '' AND guest_name = ?))",
+    )
+      .bind(event.id, ref.guest.email ?? "", ref.guest.email ?? "", ref.guest.email ?? "", ref.guest.name)
+      .first<{ id: string }>();
+    if (existing) {
+      ids.push(existing.id);
+      continue;
+    }
+    const id = newId();
+    await c.env.DB.prepare("INSERT INTO event_participants (id, event_id, guest_name, guest_email, response) VALUES (?, ?, ?, ?, 'acknowledged')")
+      .bind(id, event.id, ref.guest.name, ref.guest.email ?? "")
+      .run();
+    ids.push(id);
+  }
+  return [...new Set(ids)];
+}
+
+/** A change for all services: copy it to each service's linked part, except what that service changed for itself. */
+async function patchSiblings(c: Ctx, event: EventRow, taskId: string, linkKey: string, body: Partial<z.infer<typeof taskFields>>) {
+  const db = c.env.DB;
+  const changed = changedFields(body);
+  if (!changed.length) return;
+  const source = await db.prepare("SELECT title, description, duration_minutes, duration_set FROM tasks WHERE id = ?").bind(taskId).first<{
+    title: string;
+    description: string | null;
+    duration_minutes: number;
+    duration_set: number;
+  }>();
+  if (!source) return;
+  const people = changed.includes("who") ? await portableWho(c, taskId) : [];
+  for (const sib of await siblingsOf(c, event)) {
+    const t = await db
+      .prepare("SELECT id, status, own_fields FROM tasks WHERE event_id = ? AND link_key = ?")
+      .bind(sib.id, linkKey)
+      .first<{ id: string; status: string; own_fields: string | null }>();
+    if (!t || t.status !== "upcoming") continue;
+    const own = new Set(parseOwn(t.own_fields));
+    const apply = changed.filter((f) => !own.has(f));
+    if (!apply.length) continue;
+    // A published service can't lose an item's length.
+    if (apply.includes("duration") && !source.duration_set && sib.status !== "draft") continue;
+    const statements: D1PreparedStatement[] = [
+      db
+        .prepare(
+          `UPDATE tasks SET
+             title = CASE WHEN ? THEN ? ELSE title END,
+             description = CASE WHEN ? THEN ? ELSE description END,
+             duration_minutes = CASE WHEN ? THEN ? ELSE duration_minutes END,
+             duration_set = CASE WHEN ? THEN ? ELSE duration_set END,
+             updated_at = ?
+           WHERE id = ?`,
+        )
+        .bind(
+          apply.includes("title") ? 1 : 0,
+          source.title,
+          apply.includes("description") ? 1 : 0,
+          source.description,
+          apply.includes("duration") ? 1 : 0,
+          source.duration_minutes,
+          apply.includes("duration") ? 1 : 0,
+          source.duration_set,
+          nowIso(),
+          t.id,
+        ),
+    ];
+    if (apply.includes("who")) {
+      const ids = await placePortable(c, sib, people);
+      statements.push(db.prepare("DELETE FROM task_assignments WHERE task_id = ?").bind(t.id), ...assignmentStatements(c, t.id, ids));
+    }
+    await db.batch(statements);
+    await resyncSchedule(c, sib.id);
+    await afterPlanEdit(c, sib);
+  }
+}
+
+/**
+ * After reordering for all services: each service's linked parts follow the new order.
+ * A part only one service has stays right after the part it followed.
+ */
+async function reorderSiblings(c: Ctx, event: EventRow) {
+  const db = c.env.DB;
+  const { results: source } = await db
+    .prepare("SELECT link_key FROM tasks WHERE event_id = ? AND link_key IS NOT NULL ORDER BY sort_order, created_at")
+    .bind(event.id)
+    .all<{ link_key: string }>();
+  const order = source.map((r) => r.link_key);
+  for (const sib of await siblingsOf(c, event)) {
+    const { results } = await db
+      .prepare("SELECT id, link_key, status FROM tasks WHERE event_id = ? ORDER BY sort_order, created_at")
+      .bind(sib.id)
+      .all<{ id: string; link_key: string | null; status: string }>();
+    if (results.some((t) => t.status !== "upcoming")) continue;
+    const head: string[] = [];
+    const after = new Map<string, string[]>();
+    let last: string | null = null;
+    for (const t of results) {
+      if (t.link_key) {
+        last = t.link_key;
+        after.set(t.link_key, [t.id]);
+      } else if (last) after.get(last)!.push(t.id);
+      else head.push(t.id);
+    }
+    const known = order.filter((k) => after.has(k));
+    const rest = [...after.keys()].filter((k) => !order.includes(k));
+    const ids = [...head, ...[...known, ...rest].flatMap((k) => after.get(k)!)];
+    await db.batch(ids.map((id, i) => db.prepare("UPDATE tasks SET sort_order = ? WHERE id = ?").bind(i, id)));
+    await resyncSchedule(c, sib.id);
+    await afterPlanEdit(c, sib);
+  }
+}

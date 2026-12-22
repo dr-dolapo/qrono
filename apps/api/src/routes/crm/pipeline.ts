@@ -1,3 +1,4 @@
+import { lagosMonth } from "../../crm/commission";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { hashPassword, newSecretToken } from "../../auth/crypto";
@@ -440,11 +441,16 @@ export const crmPipeline = new Hono<CrmEnv>()
             )?.n ?? 0,
           };
 
+    // What they've earned in commission this month (PRD §12.3).
+    const commissionMonth = await c.env.DB.prepare("SELECT COALESCE(SUM(amount_kobo), 0) AS n FROM commission_lines WHERE sales_user_id = ? AND month = ?")
+      .bind(s.id, lagosMonth(now))
+      .first<{ n: number }>();
     return c.json({
       me: { agentCode: s.agentCode, firstName: s.firstName, role: s.role },
       counts: myCounts,
       conversion: { trialsStarted: withTeams.length, paid: converted, rate: withTeams.length ? converted / withTeams.length : null },
       revenue: { monthKobo: revenue?.month ?? 0, totalKobo: revenue?.total ?? 0 },
+      commission: { monthKobo: commissionMonth?.n ?? 0, month: lagosMonth(now) },
       trialsEndingSoon,
       waitingForContact,
       followUps: followUps.map((f) => ({ id: f.id, body: f.body, dueAt: f.due_at, overdue: Date.parse(f.due_at) < now, prospect: { id: f.prospect_id, name: f.prospect_name } })),

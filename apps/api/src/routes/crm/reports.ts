@@ -166,7 +166,7 @@ async function buildReport(c: Context<CrmEnv>, s: SalesUser) {
 }
 
 /** CSV with quoting, and a leading ' on cells a spreadsheet would treat as a formula. */
-function csv(rows: (string | number | null | undefined)[][]): string {
+export function csv(rows: (string | number | null | undefined)[][]): string {
   const cell = (v: string | number | null | undefined) => {
     let s = v === null || v === undefined ? "" : String(v);
     if (/^[=+\-@]/.test(s)) s = `'${s}`;

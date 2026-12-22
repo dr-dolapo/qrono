@@ -1,12 +1,12 @@
-# Deploys Qrono to Cloudflare whenever main changes (or when run by hand).
-# One-time setup is in docs/DEPLOYMENT.md.
+# Deploys Qrono to Cloudflare. Releases do this (release.yml, when a "Release Qrono x.y.z"
+# pull request is merged); you can also run it by hand: Actions → Deploy → Run workflow.
+# One-time setup is in docs/DEPLOYMENT.md; how releases work is in docs/RELEASES.md.
 #
 #   checks → database migrations → API Worker → web Worker → health check
 name: Deploy
 
 on:
-  push:
-    branches: [main]
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -55,6 +55,10 @@ jobs:
           EMAIL_MODE: ${{ vars.EMAIL_MODE }}
           MAIL_FROM: ${{ vars.MAIL_FROM }}
           CRM_ORIGIN: ${{ vars.CRM_ORIGIN }}
+          CONSOLE_ORIGIN: ${{ vars.CONSOLE_ORIGIN }}
+          CONSOLE_ACCESS_TEAM: ${{ vars.CONSOLE_ACCESS_TEAM }}
+          CONSOLE_ACCESS_AUD: ${{ vars.CONSOLE_ACCESS_AUD }}
+          CONSOLE_TWO_STEP: ${{ vars.CONSOLE_TWO_STEP }}
         run: node scripts/deploy/prepare.mjs
 
       - name: Apply database migrations
@@ -82,19 +86,39 @@ jobs:
           rm -f apns.json
 
       # Payments (PRD §11). Without these the Billing page shows that payments are being switched on.
-      - name: Give the API the Flutterwave keys
+      - name: Give the API the Paystack keys
         working-directory: apps/api
         env:
-          FLW_SECRET_KEY: ${{ secrets.FLW_SECRET_KEY }}
-          FLW_WEBHOOK_HASH: ${{ secrets.FLW_WEBHOOK_HASH }}
+          PAYSTACK_SECRET_KEY: ${{ secrets.PAYSTACK_SECRET_KEY }}
+          PAYSTACK_WEBHOOK_SECRET: ${{ secrets.PAYSTACK_WEBHOOK_SECRET }}
         run: |
-          if [ -z "$FLW_SECRET_KEY" ] || [ -z "$FLW_WEBHOOK_HASH" ]; then
-            echo "::warning::FLW_SECRET_KEY or FLW_WEBHOOK_HASH is missing: payments are switched off (see docs/DEPLOYMENT.md)."
+          # Payments moved from Flutterwave to Paystack: the old keys go (quietly, if already gone).
+          npx wrangler secret delete FLW_SECRET_KEY --force >/dev/null 2>&1 || true
+          npx wrangler secret delete FLW_WEBHOOK_HASH --force >/dev/null 2>&1 || true
+          if [ -z "$PAYSTACK_SECRET_KEY" ]; then
+            echo "::warning::PAYSTACK_SECRET_KEY is missing: payments are switched off (see docs/DEPLOYMENT.md)."
             exit 0
           fi
-          node -e 'require("fs").writeFileSync("flw.json", JSON.stringify({FLW_SECRET_KEY: process.env.FLW_SECRET_KEY.trim(), FLW_WEBHOOK_HASH: process.env.FLW_WEBHOOK_HASH.trim()}))'
-          npx wrangler secret bulk flw.json
-          rm -f flw.json
+          if [ -z "$PAYSTACK_WEBHOOK_SECRET" ]; then
+            echo "::warning::PAYSTACK_WEBHOOK_SECRET is missing: webhooks are checked with the older X-Paystack-Signature only (see docs/DEPLOYMENT.md)."
+          fi
+          node -e 'const k = { PAYSTACK_SECRET_KEY: process.env.PAYSTACK_SECRET_KEY.trim() }; if (process.env.PAYSTACK_WEBHOOK_SECRET) k.PAYSTACK_WEBHOOK_SECRET = process.env.PAYSTACK_WEBHOOK_SECRET.trim(); require("fs").writeFileSync("paystack.json", JSON.stringify(k))'
+          npx wrangler secret bulk paystack.json
+          rm -f paystack.json
+
+      # The staff Console (PRD §13) seals authenticator secrets with CONSOLE_KEY. It's made here
+      # the first time (random, never shown) and kept from then on: changing it would mean everyone
+      # setting up two-step sign-in again.
+      - name: Give the API the Console key (first time only)
+        working-directory: apps/api
+        run: |
+          if npx wrangler secret list 2>/dev/null | grep -q '"CONSOLE_KEY"'; then
+            echo "CONSOLE_KEY is already set."
+          else
+            node -e 'require("fs").writeFileSync("console-key.json", JSON.stringify({ CONSOLE_KEY: require("crypto").randomBytes(32).toString("base64url") }))'
+            npx wrangler secret bulk console-key.json
+            rm -f console-key.json
+          fi
 
       - name: Build and deploy the web app
         run: |
@@ -113,6 +137,33 @@ jobs:
       - name: Warn if the CRM didn't deploy
         if: steps.crm.outcome == 'failure'
         run: echo "::warning title=crm.qrono.co.uk not deployed::The app deployed, but the sales CRM didn't. Check that qrono.co.uk is a zone on this Cloudflare account with no other DNS record on crm (see the log above)."
+
+      # console.qrono.co.uk: the staff Console (PRD §13), behind Cloudflare Access. Kept apart from
+      # the app: if the domain can't be attached, Qrono itself still deploys.
+      - name: Build and deploy the staff Console (console.qrono.co.uk)
+        id: console
+        continue-on-error: true
+        run: |
+          npm run build -w apps/console
+          cd apps/console && npx wrangler deploy
+
+      - name: Warn if the Console didn't deploy, and say which extra protection is off
+        if: always()
+        env:
+          CONSOLE_ACCESS_TEAM: ${{ vars.CONSOLE_ACCESS_TEAM }}
+          CONSOLE_ACCESS_AUD: ${{ vars.CONSOLE_ACCESS_AUD }}
+          CONSOLE_TWO_STEP: ${{ vars.CONSOLE_TWO_STEP }}
+          CONSOLE_OUTCOME: ${{ steps.console.outcome }}
+        run: |
+          if [ "$CONSOLE_OUTCOME" = "failure" ]; then
+            echo "::warning title=console.qrono.co.uk not deployed::The app deployed, but the Console didn't. Check that qrono.co.uk is a zone on this Cloudflare account with no other DNS record on console (see the log above)."
+          fi
+          if [ -z "$CONSOLE_ACCESS_TEAM" ] || [ -z "$CONSOLE_ACCESS_AUD" ]; then
+            echo "::notice title=Console without Cloudflare Access::Staff sign in at console.qrono.co.uk without Cloudflare Access in front. Turn it back on by 14 March 2027 or at 5 staff (docs/DEPLOYMENT.md, 'The staff Console')."
+          fi
+          if [ "$CONSOLE_TWO_STEP" != "on" ]; then
+            echo "::notice title=Console without two-step sign-in::Staff sign in with email and password only. Turn it back on with the CONSOLE_TWO_STEP = on variable by 14 March 2027 or at 5 staff."
+          fi
 
       # qrono.co.uk: landing page, Terms, Privacy Policy, Support. Static files only.
       # Kept apart from the app: if the domain isn't set up yet, the app still deploys.
@@ -156,7 +207,7 @@ jobs:
           EMAIL_MODE: ${{ steps.prepare.outputs.email_mode }}
         run: |
           {
-            echo "### Qrono is live"
+            echo "### Qrono $(node -p "require('./package.json').version") is live"
             echo ""
             echo "**$APP_ORIGIN**"
             echo ""

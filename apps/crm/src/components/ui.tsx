@@ -116,6 +116,7 @@ const NAV: NavItem[] = [
   { to: "/", label: "Home", icon: "M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z", end: true, who: "all", tab: true },
   { to: "/prospects", label: "Prospects", icon: "M4 6h16M4 12h16M4 18h10", end: false, who: "all", tab: true },
   { to: "/claims", label: "Claims", icon: "M9 12l2 2 4-4M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z", end: false, who: "all", tab: true },
+  { to: "/commission", label: "Commission", icon: "M12 3v18M16.5 7.5c-.8-1.3-2.5-2-4.5-2-2.5 0-4.5 1.2-4.5 3.2 0 4.6 9 2.4 9 7 0 2-2 3.3-4.5 3.3-2.2 0-4-.9-4.8-2.4", end: false, who: "all", tab: false },
   { to: "/pool", label: "Unassigned", icon: "M4 7h16M6 7v12h12V7M9 4h6", end: false, who: "leaders", tab: false },
   { to: "/reports", label: "Reports", icon: "M4 20V10M10 20V4M16 20v-7M22 20H2", end: false, who: "leaders", tab: false },
   { to: "/enterprise", label: "Enterprise", icon: "M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6", end: false, who: "boss", tab: false },

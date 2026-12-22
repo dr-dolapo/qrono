@@ -1,5 +1,13 @@
+import * as Application from "expo-application";
+import Constants from "expo-constants";
+import { Platform } from "react-native";
 import { QRONO_URL } from "../config";
 import { reportOnline } from "./connectivity";
+
+/** This app's release (it changes with over-the-air updates too) and its store build number. */
+export const RELEASE = Constants.expoConfig?.version ?? "0.0.0";
+export const BUILD = Application.nativeBuildVersion ?? null;
+const CLIENT = `${Platform.OS === "ios" ? "ios" : "android"} ${RELEASE}${BUILD ? ` (${BUILD.replace(/[^0-9A-Za-z.]/g, "").slice(0, 20)})` : ""}`;
 
 /** An error from the Qrono API, with a message that's safe to show the user. */
 export class ApiError extends Error {
@@ -57,8 +65,9 @@ async function request<T>(
 
   const headers: Record<string, string> = {
     Accept: "application/json",
-    // Tells the API to hand back a session token instead of a browser cookie.
-    "X-Qrono-Client": "mobile",
+    // Which app and release is asking ("ios 1.1.0 (45)"), for support; it also tells the API to
+    // hand back a session token instead of a browser cookie.
+    "X-Qrono-Client": CLIENT,
   };
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
   const sentToken = authToken;

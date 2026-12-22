@@ -6,6 +6,9 @@ import { fail } from "../errors";
 import { loadEvent } from "../events/access";
 import { assertTeamCanPlan } from "../billing/state";
 import type { CommandResult, LiveAction } from "../live/commands";
+import { z } from "zod";
+import { eventDetail, resyncSchedule } from "../events/detail";
+import { json } from "../validation";
 
 /** Send a command to the event's live room (the LiveEvent Durable Object). */
 export async function liveCommand(
@@ -54,6 +57,29 @@ export const live = new Hono<AppEnv>()
   })
 
   /** Start early, move to the next task (and undo that straight after), or end the event (QR028, QR029). Admins and Planners only. */
+  /**
+   * Add time to the item on now (Admins and Planners): the planner taps +1, +5 or +10, and the
+   * total goes out once, five seconds after the last tap. The item gets longer, so its countdown,
+   * the items after it and the event's end all move with it. Not emailed: screens just update.
+   */
+  .post("/:eventId/live/add-time", json(z.object({ minutes: z.number().int().min(1, "Add at least a minute.").max(120, "Add up to 2 hours at a time.") })), async (c) => {
+    const access = await loadEvent(c, c.req.param("eventId"));
+    if (!access.canManage) fail(403, "Only Admins and Planners can run the event.");
+    const { event } = access;
+    if (event.status !== "live") fail(409, "Time can only be added while the event is live.", { code: "event_not_live" });
+    const { minutes } = c.req.valid("json");
+    const db = c.env.DB;
+    const current = await db
+      .prepare("SELECT t.id FROM events e JOIN tasks t ON t.id = e.current_task_id AND t.status = 'in_progress' WHERE e.id = ?")
+      .bind(event.id)
+      .first<{ id: string }>();
+    if (!current) fail(409, "Nothing is on right now.", { code: "nothing_on" });
+    await db.prepare("UPDATE tasks SET duration_minutes = COALESCE(duration_minutes, 0) + ? WHERE id = ?").bind(minutes, current!.id).run();
+    await resyncSchedule(c, event.id);
+    await liveCommand(c, event.id, "edited", currentUser(c).id);
+    return c.json(await eventDetail(c, await loadEvent(c, event.id)));
+  })
+
   .post("/:eventId/live/:action{start|next|undo|end}", async (c) => {
     const access = await loadEvent(c, c.req.param("eventId"));
     if (!access.canManage) fail(403, "Only Admins and Planners can run the event.");

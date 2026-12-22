@@ -60,7 +60,6 @@ export function TimelineCard({
   onPress?: () => void;
 }) {
   const past = e.status === "past";
-  const needsReply = e.myResponse === "pending" && (e.status === "approved" || e.status === "live");
   const stage = e.awaitingMyApproval ? { label: "Needs your approval", bg: STAGE.review.bg, fg: STAGE.review.fg } : STAGE[e.status];
   const faces = (e.faces ?? []).slice(0, 3);
   const extra = (e.participantCount ?? 0) - faces.length;
@@ -117,9 +116,7 @@ export function TimelineCard({
           </View>
         ) : null}
       </View>
-      {needsReply ? (
-        <Text style={styles.attention}>Please confirm you can take part</Text>
-      ) : mine ? (
+      {mine ? (
         <View style={styles.mine}>
           <Text style={styles.mineText} numberOfLines={1}>
             {past ? "You were on" : "You're on"}: {mine.title}
@@ -151,5 +148,4 @@ const styles = StyleSheet.create({
   more: { color: colors.muted, fontSize: 12, marginLeft: 6, ...font("600") },
   mine: { alignSelf: "flex-start", maxWidth: "100%", marginTop: 10, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 8, backgroundColor: "#2a1d45" },
   mineText: { color: "#e9d8ff", fontSize: 13, ...font("700") },
-  attention: { color: colors.warningText, fontSize: 14, marginTop: 10, ...font("600") },
 });
