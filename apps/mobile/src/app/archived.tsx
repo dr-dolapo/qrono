@@ -1,4 +1,5 @@
 import { router } from "expo-router";
+import { useEffect } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { dayHeading, dayOf } from "../calendar/dates";
@@ -26,7 +27,23 @@ const OUTCOME: Record<ArchiveOutcome, { label: string; yes: boolean; mark?: stri
 
 /** Inbox items you've dealt with, newest first, grouped by day. Kept for 60 days. */
 export default function Archived() {
+  return (
+    <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
+      <ArchivedList />
+    </SafeAreaView>
+  );
+}
+
+/**
+ * The Archived list. `embedded`: iPad, in a column beside the Inbox, with no back button.
+ * `version` changes when the Inbox does, so a note that's just been dealt with or gone out of
+ * date shows up here at once.
+ */
+export function ArchivedList({ embedded = false, version }: { embedded?: boolean; version?: string }) {
   const { data, error, loading, refreshing, refresh } = useApi<{ items: ArchivedItem[]; keepDays: number }>("/me/inbox/archive?expired=1");
+  useEffect(() => {
+    if (version !== undefined) void refresh();
+  }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
   const keepDays = data?.keepDays ?? 60;
 
   const sections: { key: string; title: string; data: ArchivedItem[] }[] = [];
@@ -38,12 +55,14 @@ export default function Archived() {
   }
 
   return (
-    <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
+    <View style={{ flex: 1 }}>
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={10} style={styles.back} accessibilityRole="button" accessibilityLabel="Back to Inbox">
-          <Text style={styles.backText}>‹ Inbox</Text>
-        </Pressable>
-        <Text style={styles.title} accessibilityRole="header">
+        {embedded ? null : (
+          <Pressable onPress={() => router.back()} hitSlop={10} style={styles.back} accessibilityRole="button" accessibilityLabel="Back to Inbox">
+            <Text style={styles.backText}>‹ Inbox</Text>
+          </Pressable>
+        )}
+        <Text style={[styles.title, embedded && { fontSize: 22 }]} accessibilityRole="header">
           Archived
         </Text>
         {sections.length ? <Text style={styles.sub}>Everything you've approved, answered or dismissed.</Text> : null}
@@ -73,7 +92,7 @@ export default function Archived() {
         ListFooterComponent={<Text style={styles.note}>Archived items are cleared after {keepDays} days.</Text>}
         ListFooterComponentStyle={styles.footer}
       />
-    </SafeAreaView>
+    </View>
   );
 }
 

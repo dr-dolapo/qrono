@@ -9,6 +9,11 @@ import { colors, font, space } from "../theme";
 
 /** People I've blocked in event chats: their messages are hidden for me. Unblock here. */
 export default function Blocked() {
+  return <BlockedView />;
+}
+
+/** `embedded`: iPad, in the right-hand pane of Profile, with no back button. */
+export function BlockedView({ embedded = false }: { embedded?: boolean }) {
   const [blocked, setBlocked] = useState<{ userId: string; name: string }[] | null>(null);
   const load = useCallback(() => {
     loadBlocked()
@@ -18,9 +23,9 @@ export default function Blocked() {
   useFocusEffect(load);
 
   return (
-    <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
+    <SafeAreaView style={styles.safe} edges={embedded ? [] : ["top", "left", "right", "bottom"]}>
       <ScrollView {...dismissKeyboardOnSwipe} contentContainerStyle={styles.content}>
-        <SubHeader title="Blocked people" onBack={() => router.back()} />
+        {embedded ? <Text style={{ color: colors.text, fontSize: 22, ...font("700") }} accessibilityRole="header">Blocked people</Text> : <SubHeader title="Blocked people" onBack={() => router.back()} />}
         <Text style={styles.muted}>Their messages in event chats are hidden for you. Hold a message in an event chat to block its sender.</Text>
         {!blocked ? <ActivityIndicator color={colors.muted} /> : null}
         {blocked?.length === 0 ? <Text style={styles.muted}>You haven't blocked anyone.</Text> : null}

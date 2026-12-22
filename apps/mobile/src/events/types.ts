@@ -69,6 +69,10 @@ export interface EventDetail {
     startAt: string;
     endAt: string;
     assigneeIds: string[];
+    /** Shared by this part's copies in the other services of a group. */
+    linkKey?: string | null;
+    /** What this service changed for itself ("title", "description", "duration", "who"). */
+    ownFields?: string[];
   }[];
   participants: { id: string; name: string; kind: "member" | "guest"; userId: string | null; contactId: string | null; email: string | null }[];
 }

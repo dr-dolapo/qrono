@@ -41,6 +41,8 @@ export function ItemSheet(props: {
   onDelete(): Promise<void>;
   onClose(): void;
   inline?: boolean;
+  /** A day with several services: who this edit is for, e.g. "all 3 services" or "the 9:00 service". */
+  scope?: { label: string; all: boolean } | null;
 }) {
   const { detail, task, people } = props;
   const insets = useSafeAreaInsets();
@@ -131,8 +133,21 @@ export function ItemSheet(props: {
   // One scrolling line: the common lengths first, then the rest.
   const lengths = [...QUICK, ...ALL.filter((m) => !QUICK.includes(m))];
 
+  const own = task?.ownFields ?? [];
+  const OWN_WORDS: Record<string, string> = { title: "title", description: "notes", duration: "length", who: "who runs it" };
   const content = (
     <>
+            {props.scope ? (
+              <View style={styles.scopeWrap}>
+                <Text style={styles.scopeTag}>Editing for {props.scope.label}</Text>
+                {!props.scope.all && own.length ? (
+                  <Text style={styles.scopeNote}>
+                    This service has its own {own.map((f) => OWN_WORDS[f] ?? f).join(" and ")} here. Changes on All leave {own.length > 1 ? "them" : "it"} as {own.length > 1 ? "they are" : "it is"}.
+                  </Text>
+                ) : null}
+                {!props.scope.all && task && !task.linkKey ? <Text style={styles.scopeNote}>Only this service has this part.</Text> : null}
+              </View>
+            ) : null}
             <View style={styles.titleRow}>
               <TextInput
                 value={title}
@@ -317,6 +332,9 @@ const initials = (name: string) =>
 export const whoBody = (who: TeamPerson[]) => (who.length ? { who: who.map(whoRef) } : { assigneeIds: [] });
 
 const styles = StyleSheet.create({
+  scopeWrap: { gap: 8, marginBottom: 10 },
+  scopeTag: { alignSelf: "flex-start", color: "#dcbcfa", backgroundColor: "rgba(179,108,240,0.16)", fontSize: 12, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, overflow: "hidden", ...font("600") },
+  scopeNote: { color: "#e9d9a6", backgroundColor: "#1c1606", borderColor: "#4d3a07", borderWidth: 1, borderRadius: 12, padding: 10, fontSize: 13, lineHeight: 18, overflow: "hidden", ...font("400") },
   scrim: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "flex-end" },
   // iPad panel beside the agenda.
   panel: { flex: 1, backgroundColor: "#0b0b10", borderTopLeftRadius: 22, borderTopRightRadius: 22, borderWidth: 1, borderBottomWidth: 0, borderColor: "#1b1d24", paddingHorizontal: 20, paddingTop: 18, gap: 14, overflow: "hidden" },

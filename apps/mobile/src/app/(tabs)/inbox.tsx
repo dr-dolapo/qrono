@@ -2,6 +2,8 @@ import { router, useLocalSearchParams } from "expo-router";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useLayout } from "../../lib/layout";
+import { ArchivedList } from "../archived";
 import { ArchiveIcon, InboxLargeIcon, SparkleIcon } from "../../components/TabIcons";
 import { useInbox } from "../../inbox/InboxProvider";
 import type { InboxAction, InboxData, InboxItem } from "../../inbox/types";
@@ -75,16 +77,24 @@ export default function Inbox() {
     }
   }
 
+  // iPad in landscape: Archived is a column on the right, so a note visibly moves across.
+  const { wide, landscape } = useLayout();
+  const sideBySide = wide && landscape;
+
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
+      <View style={sideBySide ? styles.wideRow : { flex: 1 }}>
+      <View style={sideBySide ? styles.wideInbox : { flex: 1 }}>
       <View style={styles.header}>
         <Text style={styles.title} accessibilityRole="header">
           Inbox
         </Text>
-        <Pressable onPress={() => router.push("/archived")} style={({ pressed }) => [styles.archivedButton, pressed && styles.pressed]} accessibilityRole="button">
-          <ArchiveIcon color={colors.text} size={20} />
-          <Text style={styles.archivedText}>Archived</Text>
-        </Pressable>
+        {sideBySide ? null : (
+          <Pressable onPress={() => router.push("/archived")} style={({ pressed }) => [styles.archivedButton, pressed && styles.pressed]} accessibilityRole="button">
+            <ArchiveIcon color={colors.text} size={20} />
+            <Text style={styles.archivedText}>Archived</Text>
+          </Pressable>
+        )}
       </View>
       {items.length > 0 ? (
         <View style={styles.subline}>
@@ -120,7 +130,14 @@ export default function Inbox() {
         }
       />
       </Handled.Provider>
-      {toast ? (
+      </View>
+      {sideBySide ? (
+        <View style={styles.wideArchived}>
+          <ArchivedList embedded version={`${items.map((i) => i.key).join(",")}|${toast ?? ""}`} />
+        </View>
+      ) : null}
+      </View>
+      {toast && !sideBySide ? (
         <View style={styles.toast} accessibilityLiveRegion="polite" accessibilityRole="alert">
           <Text style={styles.toastText}>{toast} Moved to Archived.</Text>
           <Pressable
@@ -330,6 +347,10 @@ function ActionButton({ label, primary, busy, disabled, onPress }: { label: stri
 }
 
 const styles = StyleSheet.create({
+  // iPad landscape: Inbox and Archived side by side.
+  wideRow: { flex: 1, flexDirection: "row" },
+  wideInbox: { flex: 1.25 },
+  wideArchived: { flex: 1, borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: "#1b1d24" },
   safe: { flex: 1, backgroundColor: "transparent" },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space.xl, paddingTop: space.sm, paddingBottom: space.md },
   title: { color: colors.text, fontSize: 30, ...font("800") },

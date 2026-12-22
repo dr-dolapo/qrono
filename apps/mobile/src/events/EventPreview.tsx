@@ -17,6 +17,8 @@ export function EventPreview({ event, now }: { event: MyEvent; now: number }) {
   const tz = event.timezone;
   const startsLater = Date.parse(event.startAt) > now && event.status !== "past" && event.status !== "live";
   const meId = data?.me.participant?.id ?? null;
+  const approvedBy = data && (data.event.status === "approved" || data.event.status === "live") ? data.approvers.filter((a) => a.approvedAt).sort((a, b) => b.approvedAt!.localeCompare(a.approvedAt!))[0] : undefined;
+  const approval = approvedBy ? { name: approvedBy.name, at: formatTime(approvedBy.approvedAt!, tz) } : null;
   return (
     <View style={styles.pane}>
       <View style={styles.head}>
@@ -29,6 +31,20 @@ export function EventPreview({ event, now }: { event: MyEvent; now: number }) {
             {event.name}
           </Text>
           <Text style={styles.meta}>{formatRange(event.startAt, event.endAt, tz)}</Text>
+          {data?.group ? (
+            <Text style={styles.meta}>
+              One of {data.group.services.length} services: {data.group.services.map((s) => formatTime(s.startAt, tz)).join(", ")}
+            </Text>
+          ) : null}
+          {approval ? (
+            // The stamp, settled: who approved it and when (it lands with a bump only when you approve).
+            <View style={styles.stamp} accessible accessibilityLabel={`Approved by ${approval.name} at ${approval.at}`}>
+              <Text style={styles.stampWord}>APPROVED</Text>
+              <Text style={styles.stampBy}>
+                {approval.name} · {approval.at}
+              </Text>
+            </View>
+          ) : null}
         </View>
         <Pressable
           onPress={() => router.push({ pathname: "/events/[id]", params: { id: event.id, team: event.team.name } })}
@@ -80,6 +96,9 @@ export function EventPreview({ event, now }: { event: MyEvent; now: number }) {
 }
 
 const styles = StyleSheet.create({
+  stamp: { alignSelf: "flex-start", marginTop: 6, paddingVertical: 4, paddingHorizontal: 10, borderWidth: 2, borderColor: "#b77cf2", borderRadius: 10, backgroundColor: "rgba(164,75,233,0.1)", transform: [{ rotate: "-4deg" }] },
+  stampWord: { color: "#c99af5", fontSize: 14, letterSpacing: 1.5, ...font("800") },
+  stampBy: { color: "#c99af5", fontSize: 11, ...font("600") },
   pane: { flex: 1, minWidth: 0 },
   head: { flexDirection: "row", alignItems: "flex-start", gap: space.lg, paddingHorizontal: space.xl, paddingTop: space.sm, paddingBottom: space.lg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#1b1d24" },
   pillRow: { flexDirection: "row", alignItems: "center", gap: space.md },

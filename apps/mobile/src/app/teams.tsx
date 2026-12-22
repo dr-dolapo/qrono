@@ -8,12 +8,17 @@ import { colors, font, space } from "../theme";
 
 /** Your teams and your role on each, and whether each one sends you reminder emails. */
 export default function Teams() {
+  return <TeamsView />;
+}
+
+/** `embedded`: iPad, in the right-hand pane of Profile, with no back button. */
+export function TeamsView({ embedded = false }: { embedded?: boolean }) {
   const { teams, error, setReminders } = useMyTeams();
 
   return (
-    <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
+    <SafeAreaView style={styles.safe} edges={embedded ? [] : ["top", "left", "right", "bottom"]}>
       <ScrollView {...dismissKeyboardOnSwipe} contentContainerStyle={styles.content}>
-        <SubHeader title="Teams" onBack={() => router.back()} />
+        {embedded ? <Text style={{ color: colors.text, fontSize: 22, ...font("700") }} accessibilityRole="header">Teams</Text> : <SubHeader title="Teams" onBack={() => router.back()} />}
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {!teams && !error ? <ActivityIndicator color={colors.muted} /> : null}
         {teams?.length === 0 ? <Text style={styles.muted}>You're not on a team yet.</Text> : null}
