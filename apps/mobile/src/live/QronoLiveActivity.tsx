@@ -111,4 +111,5 @@ function QronoLive(card: LiveCard, env: LiveActivityEnvironment) {
 }
 
 /** iOS only. Creating it registers the layout, so cards started by push can be drawn too. */
-export const QronoLiveActivity = Platform.OS === "ios" ? createLiveActivity<LiveCard>(ACTIVITY_NAME, QronoLive) : null;
+// Not on iPad: iPads don't show Live Activities (no lock-screen card, no Dynamic Island).
+export const QronoLiveActivity = Platform.OS === "ios" && !Platform.isPad ? createLiveActivity<LiveCard>(ACTIVITY_NAME, QronoLive) : null;

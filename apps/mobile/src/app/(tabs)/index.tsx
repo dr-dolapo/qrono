@@ -3,7 +3,9 @@ import { ActivityIndicator, RefreshControl, SectionList, StyleSheet, Text, View 
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../../auth/AuthProvider";
 import { Button } from "../../components/Button";
+import { EventPreview } from "../../events/EventPreview";
 import { TimelineCard, startsIn } from "../../events/TimelineCard";
+import { useLayout } from "../../lib/layout";
 import { DashedLine, NothingHere, TabSwitch, timelineDay, timelineSections, timelineStyles as tl, type Tab } from "../../events/Timeline";
 import type { MyEvent } from "../../events/types";
 import { VerifyEmailBanner } from "../../events/VerifyEmailBanner";
@@ -37,12 +39,20 @@ export default function Events() {
   const sections = useMemo(() => timelineSections(events, tab), [events, tab]);
   const next = useMemo(() => (tab === "upcoming" ? sections.flatMap((s) => s.data).find((e) => e.status !== "live") : undefined), [sections, tab]);
 
+  // iPad: the timeline sits beside (landscape) or above (portrait) a preview of the chosen event.
+  const layout = useLayout();
+  const [focus, setFocus] = useState<string | null>(null);
+  const shown = useMemo(() => sections.flatMap((s) => s.data), [sections]);
+  const focused = layout.wide ? (shown.find((e) => e.id === focus) ?? shown[0] ?? null) : null;
+
   const unverified = user && !user.emailVerified;
   const blockedByEmail = error?.code === "email_unverified";
 
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
       <OfflineBanner savedAt={savedAt} />
+      <View style={layout.wide ? (layout.landscape ? styles.wideRow : styles.wideColumn) : styles.fill}>
+      <View style={layout.wide ? (layout.landscape ? styles.listSide : styles.listTop) : styles.fill}>
       <View style={styles.header}>
         <Text style={styles.title} accessibilityRole="header">
           Events
@@ -67,7 +77,12 @@ export default function Events() {
         renderItem={({ item }) => (
           <View style={tl.item}>
             <DashedLine />
-            <TimelineCard event={item} countdown={item.id === next?.id ? startsIn(item.startAt, now) : null} />
+            <TimelineCard
+              event={item}
+              countdown={item.id === next?.id ? startsIn(item.startAt, now) : null}
+              selected={!!focused && focused.id === item.id}
+              onPress={layout.wide ? () => setFocus(item.id) : undefined}
+            />
           </View>
         )}
         SectionSeparatorComponent={() => <View style={{ height: 4 }} />}
@@ -89,12 +104,35 @@ export default function Events() {
           )
         }
       />
+      </View>
+      {layout.wide ? (
+        <View style={layout.landscape ? styles.previewSide : styles.previewBelow}>
+          {focused ? (
+            <EventPreview key={focused.id} event={focused} now={now} />
+          ) : (
+            <View style={styles.noPreview}>
+              <Text style={styles.noPreviewText}>{tab === "past" ? "Past programs will show here." : "Choose a program to see it here."}</Text>
+            </View>
+          )}
+        </View>
+      ) : null}
+      </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: "transparent" },
+  fill: { flex: 1 },
+  // iPad: timeline and preview.
+  wideRow: { flex: 1, flexDirection: "row" },
+  wideColumn: { flex: 1 },
+  listSide: { width: 470, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: "#1b1d24" },
+  listTop: { height: "46%", borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#1b1d24" },
+  previewSide: { flex: 1, paddingTop: space.lg },
+  previewBelow: { flex: 1, paddingTop: space.lg },
+  noPreview: { flex: 1, alignItems: "center", justifyContent: "center", padding: space.xl },
+  noPreviewText: { color: colors.muted, fontSize: 15, ...font("500") },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 18, paddingTop: space.sm, paddingBottom: space.md },
   title: { color: colors.text, fontSize: 30, ...font("800") },
   // Room at the bottom so the last card can scroll clear of the + button.

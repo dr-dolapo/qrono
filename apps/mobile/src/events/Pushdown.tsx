@@ -17,6 +17,7 @@ import { sendOrQueue } from "../lib/outbox";
 import { formatDuration, formatTime } from "../lib/time";
 import { useNow } from "../lib/useNow";
 import { useKeyboardHeight, dismissKeyboardOnSwipe } from "../lib/keyboard";
+import { useLayout } from "../lib/layout";
 import { DelaySheet } from "./DelaySheet";
 import { SlideControl, UndoToast, runLive, sliderStep } from "./LiveControls";
 import { useLiveEvent } from "../live/useLiveEvent";
@@ -58,6 +59,11 @@ export function PushdownScreen({
 }) {
   useKeepAwake();
   const insets = useSafeAreaInsets();
+  // iPad: landscape puts the countdown on the left and the program on the right; a wide portrait
+  // window keeps the countdown on top with the program and the team chat side by side below it.
+  const layout = useLayout();
+  const sideBySide = layout.landscape;
+  const chatBeside = layout.wide && !layout.landscape;
   const eventId = data.event.id;
   const chat = useChat(eventId);
   const { state: liveState, clockOffset, connection } = useLiveEvent(eventId, (msg) => {
@@ -136,24 +142,32 @@ export function PushdownScreen({
     setTab(t);
     if (t === "messages") chat.markSeen();
   };
-  // While the chat is open, new messages count as seen, and it scrolls to the newest.
+  // With the chat beside the program (iPad portrait), Messages isn't a tab of its own.
+  useEffect(() => {
+    if (chatBeside && tab === "messages") setTab(me ? "me" : "all");
+  }, [chatBeside, tab, me]);
+  const chatShown = tab === "messages" || chatBeside;
+  // While the chat is showing, new messages count as seen, and it scrolls to the newest.
   const scroller = useRef<ScrollViewInstance>(null);
+  const chatScroller = useRef<ScrollViewInstance>(null);
   const count = chat.chat.messages.length;
   const { markSeen } = chat;
   useEffect(() => {
-    if (tab !== "messages") return;
+    if (!chatShown) return;
     markSeen();
-    const t = setTimeout(() => scroller.current?.scrollToEnd({ animated: true }), 50);
+    const t = setTimeout(() => (chatBeside ? chatScroller : scroller).current?.scrollToEnd({ animated: true }), 50);
     return () => clearTimeout(t);
-  }, [tab, count, markSeen]);
+  }, [chatShown, chatBeside, count, markSeen]);
   const keyboard = useKeyboardHeight();
   const latest = [...chat.chat.messages].reverse().find((m) => !m.mine && !m.removed);
   // On Messages the pushdown draws up to just the caption and the time left, so the chat has
   // room; going back to Me or All it opens out again. The text grows and shrinks with it.
-  const expand = useRef(new Animated.Value(tab === "messages" ? 0 : 1)).current;
+  // On an iPad there's room for everything, so it never draws up.
+  const folded = tab === "messages" && !layout.wide;
+  const expand = useRef(new Animated.Value(folded ? 0 : 1)).current;
   useEffect(() => {
-    Animated.timing(expand, { toValue: tab === "messages" ? 0 : 1, duration: 280, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
-  }, [tab, expand]);
+    Animated.timing(expand, { toValue: folded ? 0 : 1, duration: 280, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
+  }, [folded, expand]);
 
   // Offline, the change shows straight away and is sent when the connection is back.
   async function respond(response: "acknowledged" | "declined", reason: string | null) {
@@ -216,16 +230,23 @@ export function PushdownScreen({
   }
 
   return (
-    <View style={[styles.screen, { backgroundColor: tone.bg }]}>
+    <View style={[styles.screen, { backgroundColor: tone.bg }, sideBySide && styles.screenRow]}>
       <Stack.Screen options={{ headerShown: false }} />
       <StatusBar style={face.tone === "amber" ? "dark" : "light"} />
 
+      <View style={sideBySide ? [styles.pane, { width: Math.min(600, layout.width * 0.48) }] : undefined}>
       <View style={{ paddingTop: insets.top }}>
         {/* Offline: a slim strip in a darker shade of the pushdown, so the colour still runs to the top. */}
         <OfflineBanner savedAt={savedAt} following={following} tint="rgba(0,0,0,0.25)" color={tone.fg} />
       </View>
       <Animated.View
-        style={[styles.top, { paddingTop: 8, paddingBottom: expand.interpolate({ inputRange: [0, 1], outputRange: [40, 48] }) }, celebrate && { paddingBottom: 100 }]}
+        style={[
+          styles.top,
+          { paddingTop: 8, paddingBottom: expand.interpolate({ inputRange: [0, 1], outputRange: [40, 48] }) },
+          layout.wide && styles.topWide,
+          sideBySide && styles.topSide,
+          celebrate && { paddingBottom: 100 },
+        ]}
         onLayout={(e) => setTop({ y: e.nativeEvent.layout.y, width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}
       >
         <View style={styles.topRow}>
@@ -249,7 +270,8 @@ export function PushdownScreen({
             </Text>
           </Fold>
         ) : null}
-        <Countdown face={face} now={now} fg={tone.fg} sub={tone.sub} expand={expand} />
+        <View style={sideBySide ? styles.centre : undefined}>
+        <Countdown face={face} now={now} fg={tone.fg} sub={tone.sub} expand={expand} zoom={sideBySide ? 1.6 : layout.wide ? 1.4 : 1} />
         {step || canDelay ? (
           <Fold open={expand} height={CONTROLS_FOLD}>
           <View style={[styles.controls, { marginTop: 14 }]}>
@@ -272,12 +294,25 @@ export function PushdownScreen({
           </View>
           </Fold>
         ) : null}
+        </View>
         {/* Drawn before the sheet, so the sheet hides its lower half. */}
         {playing ? <Horn key={`horn-${round}`} /> : celebrate && reduceMotion ? <Horn still /> : null}
       </Animated.View>
+      {sideBySide && !keyboard ? <Switcher tab={tab} hasMe={!!me} unread={unread && tab !== "messages"} onChange={open} bottom={insets.bottom + 24} /> : null}
+      </View>
 
-      <View style={styles.sheet}>
-        <ScrollView {...dismissKeyboardOnSwipe} ref={scroller} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.sheetContent, { paddingBottom: tab !== "messages" ? 110 + insets.bottom : keyboard ? keyboard + 76 : 190 + insets.bottom }]}>
+      <View style={[styles.sheet, sideBySide && styles.sheetSide, chatBeside && styles.sheetRow]}>
+        <ScrollView
+          {...dismissKeyboardOnSwipe}
+          ref={scroller}
+          style={chatBeside ? { flex: 1 } : undefined}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={[
+            styles.sheetContent,
+            layout.wide && styles.sheetContentWide,
+            { paddingBottom: tab !== "messages" ? (sideBySide ? 40 + insets.bottom : 110 + insets.bottom) : keyboard ? keyboard + 76 : sideBySide ? 100 + insets.bottom : 190 + insets.bottom },
+          ]}
+        >
           {tab === "me" ? (
             <MeTab ran={ran} starts={starts} tasks={input.tasks} mine={mine} tz={tz} input={input} latest={latest ? { body: latest.body ?? "", sentBy: latest.sender.name, sentAt: latest.sentAt } : null} onOpenMessages={() => open("messages")} />
           ) : tab === "all" ? (
@@ -286,8 +321,20 @@ export function PushdownScreen({
             <ChatTab eventId={eventId} chat={chat.chat} tz={tz} onChanged={() => void chat.reload()} onRetry={chat.retry} />
           )}
         </ScrollView>
-        {tab === "messages" && chat.chat.canSend ? <Composer bottom={keyboard ? keyboard + 8 : insets.bottom + 80} onSend={chat.send} /> : null}
-        {keyboard ? null : <Switcher tab={tab} hasMe={!!me} unread={unread && tab !== "messages"} onChange={open} bottom={insets.bottom + 12} />}
+        {chatBeside ? (
+          // iPad portrait: the team chat always beside the program.
+          <View style={styles.chatSide}>
+            <Text style={[styles.label, { marginBottom: 12 }]}>Team chat</Text>
+            <ScrollView {...dismissKeyboardOnSwipe} ref={chatScroller} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: keyboard ? keyboard + 76 : 90 + insets.bottom }}>
+              <ChatTab eventId={eventId} chat={chat.chat} tz={tz} onChanged={() => void chat.reload()} onRetry={chat.retry} />
+            </ScrollView>
+            {chat.chat.canSend ? <Composer bottom={keyboard ? keyboard + 8 : insets.bottom + 16} onSend={chat.send} /> : null}
+          </View>
+        ) : null}
+        {tab === "messages" && !chatBeside && chat.chat.canSend ? <Composer bottom={keyboard ? keyboard + 8 : sideBySide ? insets.bottom + 16 : insets.bottom + 80} onSend={chat.send} /> : null}
+        {keyboard || sideBySide ? null : (
+          <Switcher tab={tab} hasMe={!!me} unread={unread && tab !== "messages" && !chatBeside} noMessages={chatBeside} onChange={open} bottom={insets.bottom + 12} />
+        )}
       </View>
 
       {playing && mouth ? (
@@ -328,9 +375,9 @@ function RoundButton({ label, color, onPress, children }: { label: string; color
   );
 }
 
-function Countdown({ face, now, fg, sub, expand }: { face: Face; now: number; fg: string; sub: string; expand: Animated.Value }) {
+function Countdown({ face, now, fg, sub, expand, zoom = 1 }: { face: Face; now: number; fg: string; sub: string; expand: Animated.Value; zoom?: number }) {
   const big = formatFace(face, now);
-  const size = big.length <= 5 ? 96 : big.length <= 6 ? 84 : big.length <= 9 ? 56 : 44;
+  const size = Math.round((big.length <= 5 ? 96 : big.length <= 6 ? 84 : big.length <= 9 ? 56 : 44) * zoom);
   const full = Math.round(size * 1.05);
   // Drawn up (Messages tab): the countdown is scaled down as a whole, like zooming a picture,
   // rather than re-sized letter by letter, so it never reflows or gets cut off mid-animation.
@@ -372,7 +419,7 @@ function Countdown({ face, now, fg, sub, expand }: { face: Face; now: number; fg
   );
 }
 
-function Switcher({ tab, hasMe, unread, onChange, bottom }: { tab: Tab; hasMe: boolean; unread: boolean; onChange(t: Tab): void; bottom: number }) {
+function Switcher({ tab, hasMe, unread, onChange, bottom, noMessages = false }: { tab: Tab; hasMe: boolean; unread: boolean; onChange(t: Tab): void; bottom: number; noMessages?: boolean }) {
   const seg = (key: Tab, label: string, content: React.ReactNode) => {
     const on = tab === key;
     return (
@@ -395,8 +442,8 @@ function Switcher({ tab, hasMe, unread, onChange, bottom }: { tab: Tab; hasMe: b
         {hasMe ? seg("me", "Me", text("me", "Me")) : null}
         {hasMe ? <View style={styles.divider} /> : null}
         {seg("all", "All", text("all", "All"))}
-        <View style={styles.divider} />
-        {seg(
+        {noMessages ? null : <View style={styles.divider} />}
+        {noMessages ? null : seg(
           "messages",
           unread ? "Messages, unread" : "Messages",
           <View>
@@ -578,6 +625,16 @@ const styles = StyleSheet.create({
   delay: { height: 60, paddingHorizontal: 20, borderRadius: 30, alignItems: "center", justifyContent: "center", marginTop: 6 },
   delayText: { fontSize: 15, ...font("700") },
   screen: { flex: 1 },
+  // iPad layouts.
+  screenRow: { flexDirection: "row" },
+  pane: { height: "100%" },
+  topWide: { paddingHorizontal: 40 },
+  topSide: { flex: 1, paddingBottom: 110 },
+  centre: { flex: 1, justifyContent: "center" },
+  sheetSide: { marginTop: 0, borderTopRightRadius: 0, borderBottomLeftRadius: 32 },
+  sheetRow: { flexDirection: "row" },
+  sheetContentWide: { paddingHorizontal: 28 },
+  chatSide: { width: 360, borderLeftWidth: 1, borderLeftColor: "#1b1d24", paddingTop: 26, paddingHorizontal: 18 },
   top: { paddingHorizontal: 20 },
   topRow: { flexDirection: "row", justifyContent: "space-between" },
   round: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
