@@ -1,5 +1,4 @@
 import { Menu } from "@base-ui/react/menu";
-import { Popover } from "@base-ui/react/popover";
 import clsx from "clsx";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
@@ -9,7 +8,6 @@ import { billingDate, daysUntil, useBilling } from "../billing";
 import { Avatar } from "./Avatar";
 import { Icon } from "./Icon";
 import { Logo } from "./Logo";
-import { VERSION } from "../version";
 
 /** Call after creating, editing or deleting an event so the Events timeline refetches. */
 export function refreshComingUp() {
@@ -32,33 +30,6 @@ function NewVersionBar() {
         Reload
       </button>
     </div>
-  );
-}
-
-function HelpMenu() {
-  return (
-    <Popover.Root>
-      <Popover.Trigger className="top-icon" aria-label="Help">
-        <Icon name="help" size={18} />
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Positioner sideOffset={8} align="end" className="popover-positioner">
-          <Popover.Popup className="popover popover-wide">
-            <Popover.Title className="popover-title">How Qrono works</Popover.Title>
-            <ol className="help-steps">
-              <li><strong>Plan.</strong> Create an event, then add each item: what, how long, and who.</li>
-              <li><strong>Review.</strong> Send the program to an Admin. Nobody is emailed yet.</li>
-              <li><strong>Approve.</strong> Everyone on the program gets their part by email, and anyone new is invited to the team.</li>
-              <li><strong>Run it.</strong> Open the live view or command centre on the day to move through the items.</li>
-            </ol>
-            <p className="help-version">
-              Qrono {VERSION} ·{" "}
-              <a href={`mailto:support@qrono.co.uk?subject=${encodeURIComponent(`Help with Qrono ${VERSION} (web)`)}&body=${encodeURIComponent(`\n\n—\nQrono ${VERSION}, web\n${navigator.userAgent}`)}`}>Contact support</a>
-            </p>
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
-    </Popover.Root>
   );
 }
 
@@ -110,7 +81,7 @@ function BillingBanner({ teamId, isAdmin }: { teamId: string; isAdmin: boolean }
 }
 
 /**
- * The signed-in admin area: a top menu (logo, Events, People, Settings, then New event, help,
+ * The signed-in admin area: a top menu (logo, Events, People, Settings, then
  * team and account), the page, and an optional right rail.
  */
 export function AppShell({
@@ -167,12 +138,6 @@ export function AppShell({
             )}
           </nav>
           <span className="topbar-grow" />
-          {canSeeBilling && (
-            <Link to="/admin/events/new" className="top-new" aria-label="New event">
-              <Icon name="plus" size={16} /> <span>New event</span>
-            </Link>
-          )}
-          <HelpMenu />
           {currentTeam &&
             (activeTeams.length > 1 ? (
               <Menu.Root>

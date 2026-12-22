@@ -10,9 +10,31 @@ import { Notice } from "../../components/Notice";
  */
 export function MissingEmails({ detail, reloadPeople, reloadEvent }: { detail: EventDetail; reloadPeople: () => void; reloadEvent: () => void }) {
   const missing = detail.participants.filter((p) => !p.email && p.contactId);
-  if (!missing.length) return null;
+  // Closed for this event and these people; someone new without an email brings it back.
+  const key = `qrono:missing-emails-closed:${detail.event.id}`;
+  const who = missing.map((p) => p.id).sort().join(",");
+  const [closed, setClosed] = useState(() => {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  });
+  if (!missing.length || closed === who) return null;
+  const close = () => {
+    setClosed(who);
+    try {
+      localStorage.setItem(key, who);
+    } catch {
+      // Private browsing: closed until the page reloads.
+    }
+  };
   return (
-    <Notice kind="info" title={`${missing.map((p) => p.name).join(", ")} ${missing.length === 1 ? "has" : "have"} no email`}>
+    <Notice
+      kind="info"
+      title={`${missing.map((p) => p.name).join(", ")} ${missing.length === 1 ? "has" : "have"} no email`}
+      onClose={close}
+    >
       <p className="missing-lead">Without one they won't be sent the program or their part, so someone will need to tell them when they're on.</p>
       <ul className="missing-list">
         {missing.map((p) => (
