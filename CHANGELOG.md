@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.5.1](https://github.com/dr-dolapo/qrono/compare/v1.5.0...v1.5.1) (2026-12-22)
+
+
+### Fixed
+
+* web tidy-ups: close the missing-emails box, simpler top menu, chat box ([0074f09](https://github.com/dr-dolapo/qrono/commit/0074f092dedd80927099ec706fb6c1734a1bc934))
+* web tidy-ups: close the missing-emails box, simpler top menu, chat box ([ca6bb7e](https://github.com/dr-dolapo/qrono/commit/ca6bb7eea5faa48f2865b9cade60c677b3a98f88))
+
 ## [1.5.0](https://github.com/dr-dolapo/qrono/compare/v1.4.0...v1.5.0) (2026-12-22)
 
 
