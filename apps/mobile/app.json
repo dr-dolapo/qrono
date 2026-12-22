@@ -20,7 +20,7 @@
     },
     "ios": {
       "bundleIdentifier": "uk.co.qrono.app",
-      "supportsTablet": false,
+      "supportsTablet": true,
       "config": {
         "usesNonExemptEncryption": false
       },
