@@ -7,10 +7,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CalendarIcon, InboxIcon, ProfileIcon } from "../../components/TabIcons";
 import { InboxProvider, useInbox } from "../../inbox/InboxProvider";
 import { NewProgramMenu } from "../../program/NewProgramMenu";
-import { router } from "expo-router";
-import { todayKey } from "../../calendar/dates";
 import { useLayout } from "../../lib/layout";
-import { useCachedApi } from "../../lib/useCachedApi";
+import { NewProgramPopover } from "../../program/NewProgramPopover";
 import { backdrop, font } from "../../theme";
 
 const LOGO = require("../../../assets/icon.png");
@@ -96,9 +94,6 @@ function TabsFrame() {
   const tab = useRef(path);
   if (path === "/" || path === "/inbox" || path === "/profile") tab.current = path;
   const { wide } = useLayout();
-  // Admins and Planners can start a program from the top menu (iPad).
-  const { data: teams } = useCachedApi<{ teams: { role: string; status: string }[] }>("/teams", "teams", () => 30 * 60_000);
-  const canCreate = (teams?.teams ?? []).some((t) => t.status === "active" && (t.role === "approver" || t.role === "admin"));
   if (wide) {
     // iPad: a menu across the top in place of the bottom bar, with New program on the right.
     return (
@@ -117,16 +112,8 @@ function TabsFrame() {
             </TabTrigger>
           </View>
           <View style={{ flex: 1 }} />
-          {canCreate ? (
-            <Pressable
-              onPress={() => router.push({ pathname: "/events/new", params: { day: todayKey() } })}
-              style={({ pressed }) => [styles.newButton, pressed && styles.pressed]}
-              accessibilityRole="button"
-            >
-              <Text style={styles.newPlus}>+</Text>
-              <Text style={styles.newText}>New program</Text>
-            </Pressable>
-          ) : null}
+          {/* Opens a menu with the next services; straight to the form when there are none. */}
+          <NewProgramPopover top={insets.top + 64} right={Math.max(insets.right, 24)} />
         </TabList>
         <View style={styles.cardWide}>
           <TabSlot style={styles.slot} />
@@ -185,9 +172,6 @@ const styles = StyleSheet.create({
   topItem: { flexDirection: "row", alignItems: "center", gap: 8, height: 40, paddingHorizontal: 14, borderRadius: 10 },
   topOn: { backgroundColor: "#22232b" },
   topLabel: { fontSize: 16, ...font("500") },
-  newButton: { flexDirection: "row", alignItems: "center", gap: 6, height: 40, paddingHorizontal: 16, borderRadius: 10, backgroundColor: "#ffffff" },
-  newPlus: { color: "#111", fontSize: 20, lineHeight: 22, marginTop: -2, ...font("600") },
-  newText: { color: "#111", fontSize: 15, ...font("700") },
   cardWide: { ...backdrop },
   bar: { flexDirection: "row", paddingTop: BAR_TOP, paddingHorizontal: 12, backgroundColor: "transparent" },
   tab: { flex: 1, alignItems: "center", gap: LABEL_GAP },

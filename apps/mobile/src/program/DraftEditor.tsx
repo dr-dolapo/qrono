@@ -66,6 +66,11 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
   const params = useLocalSearchParams<{ for?: string }>();
   const group = data.group ?? null;
   const scopeAll = !!group && params.for !== "one";
+  const scope = group
+    ? scopeAll
+      ? { label: `all ${group.services.length} services`, all: true }
+      : { label: `the ${formatTime(data.event.startAt, data.event.timezone)} service`, all: false }
+    : null;
   const q = (url: string) => (scopeAll ? `${url}${url.includes("?") ? "&" : "?"}for=all` : url);
   /** Sending or publishing on All: the other services at the same stage follow. */
   async function toAll(action: "/submit" | "/publish", body: object) {
@@ -540,8 +545,9 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
             alsoEditing={others.find((o) => o.taskId === openId)?.name.split(" ")[0] ?? null}
             onAddGuest={addGuest}
             onSave={saveItem}
-            onDelete={() => change(() => api<EventDetail>(`${path}/tasks/${encodeURIComponent(openId!)}`, { method: "DELETE" }))}
+            onDelete={() => change(() => api<EventDetail>(q(`${path}/tasks/${encodeURIComponent(openId!)}`), { method: "DELETE" }))}
             onClose={() => open(null)}
+            scope={scope}
           />
         </View>
       ) : null}
@@ -559,6 +565,7 @@ export function DraftEditor({ data, onUpdated, refresh, savedAt }: { data: Event
         onSave={saveItem}
         onDelete={() => change(() => api<EventDetail>(q(`${path}/tasks/${encodeURIComponent(openId!)}`), { method: "DELETE" }))}
         onClose={() => open(null)}
+        scope={scope}
       />
       <DetailsSheet
         visible={details}

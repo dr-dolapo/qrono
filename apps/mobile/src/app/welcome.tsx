@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "
 import { AccessibilityInfo, Animated, Easing, Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { webUrl } from "../config";
+import { useLayout } from "../lib/layout";
 import { colors, font } from "../theme";
 
 /**
@@ -15,6 +16,11 @@ import { colors, font } from "../theme";
  * the title and the buttons.
  */
 export default function Welcome() {
+  // iPad: the buttons are always showing, on a glass panel beside (or under) the cards.
+  return useLayout().wide ? <WideWelcome /> : <PhoneWelcome />;
+}
+
+function PhoneWelcome() {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
@@ -154,6 +160,100 @@ export default function Welcome() {
           <Text style={styles.note}>New accounts are set up on qrono.co.uk, then you log in here.</Text>
         </Animated.View>
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * iPad: the cards fill the screen (the phone's set, repeated across), and a fixed glass panel
+ * holds the title and both buttons: on the right in landscape, where a right thumb rests,
+ * centred along the bottom in portrait. Nothing to tap open first.
+ */
+function WideWelcome() {
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const { landscape } = useLayout();
+  const [still, setStill] = useState(false);
+  const [solid, setSolid] = useState(false);
+  const blurTarget = useRef<ComponentRef<typeof View>>(null);
+  useEffect(() => {
+    void AccessibilityInfo.isReduceMotionEnabled().then(setStill);
+    void AccessibilityInfo.isReduceTransparencyEnabled().then(setSolid);
+    const subs = [
+      AccessibilityInfo.addEventListener("reduceMotionChanged", setStill),
+      AccessibilityInfo.addEventListener("reduceTransparencyChanged", setSolid),
+    ];
+    return () => subs.forEach((s) => s.remove());
+  }, []);
+
+  const k = 1.15;
+  const tileW = 390 * k;
+  const tileH = 470 * k;
+  const cols = Math.ceil(width / tileW) + 1;
+  const rows = Math.ceil(height / tileH) + 1;
+  const panel = landscape
+    ? { right: Math.max(insets.right, 0) + 36, top: insets.top + 36, bottom: insets.bottom + 36, width: 440 }
+    : { left: (width - Math.min(520, width - 72)) / 2, bottom: insets.bottom + 36, width: Math.min(520, width - 72), height: 440 };
+
+  return (
+    <View style={styles.screen}>
+      <BlurTargetView ref={blurTarget} style={[StyleSheet.absoluteFill, styles.heroBackground]}>
+        <View style={StyleSheet.absoluteFill} accessible={false} importantForAccessibility="no-hide-descendants">
+          {Array.from({ length: rows * cols }, (_, n) => {
+            const r = Math.floor(n / cols);
+            const c = n % cols;
+            // Every other row shifts half a tile, so the copies don't line up.
+            const x = c * tileW - (r % 2 ? tileW / 2 : 0);
+            const y = insets.top + 10 + r * tileH;
+            return CARDS.map((card, i) => (
+              <Drift key={`${n}-${i}`} still={still} delay={(card.delay + n * 0.7) % 3} left={x + card.left * k} top={y + card.top * k} rotate={card.rotate} scale={card.scale * k}>
+                {card.body}
+              </Drift>
+            ));
+          })}
+        </View>
+      </BlurTargetView>
+      <View style={[styles.widePanel, panel]}>
+        <View style={styles.paneClip}>
+          {solid ? (
+            <View style={[StyleSheet.absoluteFill, styles.paneSolid]} />
+          ) : (
+            <BlurView
+              intensity={PANE_INTENSITY + 15}
+              tint={Platform.OS === "ios" ? "systemUltraThinMaterialDark" : "dark"}
+              blurMethod="dimezisBlurViewSdk31Plus"
+              blurTarget={blurTarget}
+              style={StyleSheet.absoluteFill}
+            />
+          )}
+          <View style={[StyleSheet.absoluteFill, styles.paneSheen]} />
+          <Image source={require("../../assets/glass-grain.png")} resizeMode="repeat" style={[StyleSheet.absoluteFill, styles.paneGrain]} accessible={false} />
+          <View style={styles.paneHighlight} />
+        </View>
+        <View style={styles.wideBody}>
+          <View style={[styles.brand, { alignSelf: "flex-start" }]}>
+            <Image source={require("../../assets/splash-icon.png")} style={styles.mark} accessibilityIgnoresInvertColors accessible={false} />
+            <Text style={styles.brandText}>Qrono</Text>
+          </View>
+          <Text style={[styles.title, styles.wideTitle]} accessibilityRole="header">
+            Run your meetings{"\n"}
+            <Glow text="on time" />
+          </Text>
+          <Text style={[styles.pitch, styles.widePitch]}>Plan your program together, then keep every speaker, host and crew member on cue.</Text>
+          <Pressable onPress={() => router.push("/login")} accessibilityRole="button" style={({ pressed }) => [styles.primary, pressed && styles.pressed]}>
+            <Text style={styles.primaryText}>Log in</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => void WebBrowser.openBrowserAsync(webUrl("/signup"))}
+            accessibilityRole="button"
+            accessibilityHint="Opens the Qrono sign-up page in your browser"
+            style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}
+          >
+            <Text style={styles.secondaryText}>Create an account</Text>
+          </Pressable>
+          <Text style={[styles.note, styles.widePitch]}>New accounts are set up on qrono.co.uk, then you log in here.</Text>
+        </View>
+      </View>
     </View>
   );
 }
@@ -306,6 +406,11 @@ const styles = StyleSheet.create({
   paneGrain: { width: undefined, height: undefined, opacity: 0.08 },
   paneHighlight: { position: "absolute", top: 0, left: 24, right: 24, height: 1, backgroundColor: "rgba(255,255,255,0.28)" },
   cardsClip: { position: "absolute", left: 0, right: 0, bottom: 0, overflow: "hidden" },
+  // iPad: the fixed glass panel and what's on it.
+  widePanel: { position: "absolute", borderRadius: 34, boxShadow: "0px 30px 80px rgba(0, 0, 0, 0.45)" },
+  wideBody: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, padding: 36, justifyContent: "flex-end", gap: 14 },
+  wideTitle: { textAlign: "left", fontSize: 44, lineHeight: 46, marginTop: 6, marginBottom: 4 },
+  widePitch: { textAlign: "left" },
   cards: { position: "absolute", left: 0, right: 0 },
   card: {
     position: "absolute",

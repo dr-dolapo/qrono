@@ -6,6 +6,9 @@ import { ActivityIndicator, Alert, Image, Linking, Platform, Pressable, ScrollVi
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LiveUpdates } from "../../../modules/qrono-live-updates/src";
 import { useAuth } from "../../auth/AuthProvider";
+import { useLayout } from "../../lib/layout";
+import { TeamsView } from "../teams";
+import { BlockedView } from "../blocked";
 import { Button } from "../../components/Button";
 import { ApiError, BUILD, RELEASE, api } from "../../lib/api";
 import { dismissKeyboardOnSwipe } from "../../lib/keyboard";
@@ -26,11 +29,15 @@ export default function Profile() {
   const { teams, error } = useMyTeams();
   const status = useNotificationStatus();
   const [checking, setChecking] = useState(false);
+  // iPad: like Settings, the list on the left and the chosen row's screen on the right.
+  const { wide } = useLayout();
+  const [pane, setPane] = useState<"notifications" | "teams" | "blocked">("notifications");
+  const go = (to: "teams" | "blocked") => (wide ? setPane(to) : router.push(`/${to}`));
 
   if (!user) return null;
   const initials = `${user.firstName[0] ?? ""}${user.lastName[0] ?? ""}`.toUpperCase();
   const reminders = remindersSummary(teams);
-  const platform = Platform.OS === "ios" ? "iPhone" : "Android";
+  const platform = Platform.OS === "ios" ? (Platform.isPad ? "iPad" : "iPhone") : "Android";
   // What support needs to know: the release (the same number on iPhone, Android and web), then
   // the store build and which over-the-air update is running.
   const detail = [`${platform} build ${BUILD ?? "—"}`, Updates.updateId ? `update ${Updates.updateId.slice(0, 8)}` : "no updates yet"].join(" · ");
@@ -70,7 +77,8 @@ export default function Profile() {
 
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
-      <ScrollView {...dismissKeyboardOnSwipe} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <View style={wide ? styles.wideRow : { flex: 1 }}>
+      <ScrollView {...dismissKeyboardOnSwipe} style={wide ? styles.wideList : undefined} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text style={ui.title} accessibilityRole="header">
           Profile
         </Text>
@@ -117,7 +125,7 @@ export default function Profile() {
             />
           ) : null}
           {reminders ? (
-            <Row icon="mail" label="Reminder emails" right={<Value text={reminders} />} onPress={() => router.push("/teams")} last />
+            <Row icon="mail" label="Reminder emails" right={<Value text={reminders} />} onPress={() => go("teams")} last />
           ) : null}
         </Group>
 
@@ -126,9 +134,9 @@ export default function Profile() {
             icon="team"
             label="Teams"
             right={teams ? <Value text={String(teams.length)} /> : error ? undefined : <ActivityIndicator color={colors.muted} size="small" />}
-            onPress={() => router.push("/teams")}
+            onPress={() => go("teams")}
           />
-          <Row icon="shield" label="Blocked people" onPress={() => router.push("/blocked")} last />
+          <Row icon="shield" label="Blocked people" onPress={() => go("blocked")} last />
         </Group>
 
         <Group title="Help">
@@ -168,6 +176,29 @@ export default function Profile() {
           </Pressable>
         </View>
       </ScrollView>
+      {wide ? (
+        <View style={styles.widePane}>
+          {pane === "teams" ? (
+            <TeamsView embedded />
+          ) : pane === "blocked" ? (
+            <BlockedView embedded />
+          ) : (
+            <ScrollView contentContainerStyle={styles.content}>
+              <Text style={styles.paneTitle} accessibilityRole="header">
+                Notifications
+              </Text>
+              <Group>
+                <Row icon="bell" label="Push notifications" right={status.push === null ? undefined : onOff(status.pushOn)} onPress={() => void status.turnOnPush()} last={!reminders} />
+                {reminders ? <Row icon="mail" label="Reminder emails" right={<Value text={reminders} />} onPress={() => setPane("teams")} last /> : null}
+              </Group>
+              {Platform.OS === "ios" ? (
+                <Text style={styles.hint}>iPads don't show Live Activities, so your cues arrive as notifications instead. Reminder emails are set for each team.</Text>
+              ) : null}
+            </ScrollView>
+          )}
+        </View>
+      ) : null}
+      </View>
     </SafeAreaView>
   );
 }
@@ -239,6 +270,10 @@ function NameEditor() {
 }
 
 const styles = StyleSheet.create({
+  wideRow: { flex: 1, flexDirection: "row" },
+  wideList: { width: 400, flexGrow: 0 },
+  widePane: { flex: 1, borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: "#1b1d24" },
+  paneTitle: { color: colors.text, fontSize: 22, ...font("700") },
   safe: { flex: 1, backgroundColor: "transparent" },
   content: { paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.xxl, gap: space.lg },
   identity: { flexDirection: "row", alignItems: "center", gap: space.lg, padding: space.lg },
