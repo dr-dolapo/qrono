@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.7.0](https://github.com/dr-dolapo/qrono/compare/v1.6.0...v1.7.0) (2026-12-23)
+
+
+### New
+
+* **web:** event cards lead with the name and a big start time ([410dc35](https://github.com/dr-dolapo/qrono/commit/410dc3505a74182d94b6b1587a96374661376c26))
+* **web:** event cards lead with the name and a big start time ([1e25cc1](https://github.com/dr-dolapo/qrono/commit/1e25cc161000f5589b3b334c515ca6a811ad42d1))
+
 ## [1.6.0](https://github.com/dr-dolapo/qrono/compare/v1.5.1...v1.6.0) (2026-12-23)
 
 
