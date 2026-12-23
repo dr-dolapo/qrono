@@ -19,7 +19,8 @@ const AnimatedBlur = Animated.createAnimatedComponent(BlurView);
  *
  * `bottom` is how far the + sits from the foot of the screen; `blurTarget` is the page to blur.
  */
-export function NewProgramMenu({ bottom, blurTarget }: { bottom: number; blurTarget: RefObject<ComponentRef<typeof View> | null> }) {
+/** `away`: the + shrinks out of the way (the next-program strip is showing) and pops back after. */
+export function NewProgramMenu({ bottom, blurTarget, away = false }: { bottom: number; blurTarget: RefObject<ComponentRef<typeof View> | null>; away?: boolean }) {
   const { width } = useWindowDimensions();
   const { data } = useCachedApi<{ teams: Team[] }>("/teams", "teams", () => 30 * 60_000);
   const teams = useMemo(() => (data?.teams ?? []).filter(canPlan), [data]);
@@ -35,6 +36,16 @@ export function NewProgramMenu({ bottom, blurTarget }: { bottom: number; blurTar
   const [still, setStill] = useState(false);
   const [solid, setSolid] = useState(false);
   const busy = useRef(false);
+  const gone = useRef(new Animated.Value(away ? 1 : 0)).current;
+  useEffect(() => {
+    Animated.timing(gone, {
+      toValue: away ? 1 : 0,
+      duration: away ? 200 : 260,
+      // Going: a little swell, then gone. Coming back: a pop past full size.
+      easing: away ? Easing.bezier(0.5, 0, 0.75, 0) : Easing.bezier(0.3, 1.6, 0.5, 1),
+      useNativeDriver: true,
+    }).start();
+  }, [away, gone]);
   const motion = useRef(new Animated.Value(0)).current;
   // Blur strength can't run on the native driver, so it has a value of its own.
   const glass = useRef(new Animated.Value(0)).current;
@@ -200,10 +211,14 @@ export function NewProgramMenu({ bottom, blurTarget }: { bottom: number; blurTar
         </>
       ) : null}
 
+      <Animated.View
+        style={[styles.addWrap, { bottom, opacity: gone.interpolate({ inputRange: [0, 0.9, 1], outputRange: [1, 1, 0] }), transform: [{ scale: gone.interpolate({ inputRange: [0, 0.35, 1], outputRange: [1, 1.18, 0] }) }] }]}
+        pointerEvents={away ? "none" : "box-none"}
+      >
       <Pressable
         onPress={open ? close : show}
         disabled={waiting}
-        style={({ pressed }) => [styles.add, { bottom }, pressed && { opacity: 0.85, transform: [{ scale: 0.96 }] }]}
+        style={({ pressed }) => [styles.add, pressed && { opacity: 0.85, transform: [{ scale: 0.96 }] }]}
         accessibilityRole="button"
         accessibilityLabel={open ? "Cancel" : "New program"}
         accessibilityState={{ expanded: open }}
@@ -214,6 +229,7 @@ export function NewProgramMenu({ bottom, blurTarget }: { bottom: number; blurTar
           <View style={[styles.bar, styles.down]} />
         </Animated.View>
       </Pressable>
+      </Animated.View>
     </View>
   );
 }
@@ -304,9 +320,8 @@ const styles = StyleSheet.create({
   tagText: { color: "#fff", fontSize: 12, lineHeight: 16, ...font("600") },
   error: { color: colors.danger, fontSize: 14, lineHeight: 20, textAlign: "center", paddingHorizontal: 12, ...font("500") },
   // Bottom right, where a right thumb rests.
+  addWrap: { position: "absolute", right: EDGE },
   add: {
-    position: "absolute",
-    right: EDGE,
     width: BUTTON,
     height: BUTTON,
     borderRadius: BUTTON / 2,
