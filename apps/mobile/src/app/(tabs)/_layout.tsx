@@ -2,11 +2,12 @@ import { BlurTargetView } from "expo-blur";
 import { usePathname } from "expo-router";
 import { TabList, TabSlot, TabTrigger, Tabs, type TabTriggerSlotProps } from "expo-router/ui";
 import { useRef, type ComponentRef, type ReactNode } from "react";
-import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Animated, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CalendarIcon, InboxIcon, ProfileIcon } from "../../components/TabIcons";
 import { InboxProvider, useInbox } from "../../inbox/InboxProvider";
 import { NewProgramMenu } from "../../program/NewProgramMenu";
+import { useNextProgramStrip } from "../../program/NextProgramStrip";
 import { backdrop, font } from "../../theme";
 
 const ACTIVE = "#b98af5"; // Qrono purple, lifted for the dark bar
@@ -70,14 +71,17 @@ function TabsFrame() {
   const path = usePathname();
   const tab = useRef(path);
   if (path === "/" || path === "/inbox" || path === "/profile") tab.current = path;
+  // The nudge to draft the next service: the page lifts to show a purple strip above the bar.
+  const next = useNextProgramStrip({ onEvents: tab.current === "/" && path === "/", barHeight });
   return (
     <View style={{ flex: 1 }}>
       {/* The page and the bar together, so the + can blur both (Android only blurs what's in here). */}
       <BlurTargetView ref={page} style={{ flex: 1 }}>
         <Tabs style={styles.frame}>
-          <View style={styles.card}>
+          {next.strip}
+          <Animated.View style={[styles.card, next.open && styles.cardLifted, { marginBottom: next.lift }]}>
             <TabSlot style={styles.slot} />
-          </View>
+          </Animated.View>
           <TabList style={[styles.bar, { paddingBottom: barBottom }]}>
             <TabTrigger name="index" href="/" asChild>
               <TabButton label="Events" icon={(c) => <CalendarIcon color={c} size={ICON} />} />
@@ -91,7 +95,8 @@ function TabsFrame() {
           </TabList>
         </Tabs>
       </BlurTargetView>
-      {tab.current === "/" ? <NewProgramMenu bottom={barHeight + 20} blurTarget={page} /> : null}
+      {next.crackLine}
+      {tab.current === "/" ? <NewProgramMenu bottom={barHeight + 20} blurTarget={page} away={next.fabAway} /> : null}
     </View>
   );
 }
@@ -113,6 +118,8 @@ const styles = StyleSheet.create({
     borderColor: "rgba(255,255,255,0.12)",
     boxShadow: "0 10px 24px rgba(0,0,0,0.55)",
   },
+  // Lifted off the purple strip: a lighter shadow, so it doesn't cover the strip's words.
+  cardLifted: { boxShadow: "0 3px 8px rgba(0,0,0,0.18)" },
   slot: { flex: 1 },
   bar: { flexDirection: "row", paddingTop: BAR_TOP, paddingHorizontal: 12, backgroundColor: "transparent" },
   tab: { flex: 1, alignItems: "center", gap: LABEL_GAP },
