@@ -11,7 +11,7 @@ import { Notice } from "../../components/Notice";
 import { Skeleton } from "../../components/Skeleton";
 import { storage } from "../../storage";
 import { useClock } from "../../useClock";
-import { formatDayMonth, formatDuration, formatTime, formatTimeRange, toZonedInput } from "../../time";
+import { formatDayMonth, formatDuration, formatTime, toZonedInput } from "../../time";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const minutesBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 60_000);
@@ -47,49 +47,44 @@ function dayHeading(iso: string, timeZone: string, now: Date) {
   return { key, date: year === String(now.getFullYear()) ? date : `${date}, ${year}`, weekday };
 }
 
-/** Right-hand tile, in place of Luma's poster: the program's initials in its stage colour. */
-function Tile({ e }: { e: EventSummary }) {
-  const initials = e.name
-    .replace(/[^\p{L}\p{N} ]/gu, "")
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]!.toUpperCase())
-    .join("");
-  const fill = { draft: 20, review: 45, approved: 70, live: 85, past: 100 }[e.status];
-  return (
-    <span className={`tl-tile tl-tile-${e.status}`} aria-hidden="true">
-      <b>{initials || "Q"}</b>
-      <i>
-        <i style={{ width: `${fill}%` }} />
-      </i>
-    </span>
-  );
+/** The start time, big: "7:30" with "AM" beside it (no suffix on a 24-hour clock). */
+function splitTime(iso: string, timeZone: string) {
+  const t = formatTime(iso, timeZone);
+  const m = t.match(/^(.*?)\s*([AP]M)$/i);
+  return m ? { clock: m[1]!, suffix: m[2]!.toUpperCase() } : { clock: t, suffix: "" };
 }
 
-function EventCard({ e, team, countdown }: { e: EventSummary; team: string; countdown: string | null }) {
+function EventCard({ e, countdown }: { e: EventSummary; countdown: string | null }) {
   const past = e.status === "past";
   const extra = e.participantCount - Math.min(3, e.faces.length);
+  const start = splitTime(e.startAt, e.timezone);
+  const sub = e.status === "live" ? <span className="tl-live">On now</span> : countdown ? <span className="tl-soon">Starts {countdown}</span> : null;
   return (
     <Link className="tl-card" to={`/admin/events/${e.id}`}>
       <span className="tl-card-main">
-        <span className="tl-time">
-          {e.taskCount ? formatTimeRange(e.startAt, e.endAt, e.timezone) : formatTime(e.startAt, e.timezone)}
-          {e.status === "live" ? <span className="tl-live"> · On now</span> : countdown && <span className="tl-soon"> · {countdown}</span>}
-        </span>
         <span className="tl-name">{e.name}</span>
-        <span className="tl-line">
-          <Icon name="people" size={15} /> {team}
-        </span>
-        <span className="tl-line">
-          <Icon name={past ? "clock" : "calendar"} size={15} />{" "}
-          {past ? ranLine(e) : e.taskCount ? `${plural(e.taskCount, "item")} · ${plural(e.participantCount, "person", "people")}` : "No agenda yet"}
-        </span>
-        <span className="tl-tags">
+        {sub && <span className="tl-sub">{sub}</span>}
+        {e.myPart && (
+          <span className="tl-mine">
+            {past ? "You were on" : "You're on"}: {e.myPart.title}
+            {e.myPart.count > 1 && ` +${e.myPart.count - 1}`}
+          </span>
+        )}
+        <span className="tl-meta">
           {past ? (
             <span className="status-pill status-past">Done</span>
           ) : (
             <span className={`status-pill status-${e.status}`}>{e.awaitingMyApproval ? "Needs your approval" : STATUS_LABEL[e.status]}</span>
+          )}
+          <span className="tl-line">
+            <Icon name={past ? "clock" : "calendar"} size={15} />
+            {past ? ranLine(e) : e.taskCount ? plural(e.taskCount, "item") : "No agenda yet"}
+          </span>
+          {!past && e.taskCount > 0 && (
+            <span className="tl-line">
+              <Icon name="people" size={15} />
+              {plural(e.participantCount, "person", "people")}
+            </span>
           )}
           {e.faces.length > 0 && (
             <span className="tl-faces">
@@ -99,20 +94,20 @@ function EventCard({ e, team, countdown }: { e: EventSummary; team: string; coun
             </span>
           )}
         </span>
-        {e.myPart && (
-          <span className="tl-mine">
-            {past ? "You were on" : "You're on"}: {e.myPart.title}
-            {e.myPart.count > 1 && ` +${e.myPart.count - 1}`}
-          </span>
-        )}
       </span>
-      <Tile e={e} />
+      <span className="tl-when">
+        <span className="tl-start">
+          <b>{start.clock}</b>
+          {start.suffix && <span>{start.suffix}</span>}
+        </span>
+        {e.taskCount > 0 && <span className="tl-end">to {formatTime(e.endAt, e.timezone)}</span>}
+      </span>
     </Link>
   );
 }
 
 /** Upcoming and Past, as a timeline: day on the left, a dashed line, the day's events on the right. */
-function Timeline({ events, team, now, countdownFor }: { events: EventSummary[]; team: string; now: Date; countdownFor: string | null }) {
+function Timeline({ events, now, countdownFor }: { events: EventSummary[]; now: Date; countdownFor: string | null }) {
   const days: { key: string; date: string; weekday: string; events: EventSummary[] }[] = [];
   for (const e of events) {
     const h = dayHeading(e.startAt, e.timezone, now);
@@ -132,7 +127,7 @@ function Timeline({ events, team, now, countdownFor }: { events: EventSummary[];
           <ul className="tl-events">
             {d.events.map((e) => (
               <li key={e.id}>
-                <EventCard e={e} team={team} countdown={e.id === countdownFor ? startsIn(e.startAt, now) : null} />
+                <EventCard e={e} countdown={e.id === countdownFor ? startsIn(e.startAt, now) : null} />
               </li>
             ))}
           </ul>
@@ -247,7 +242,7 @@ export function EventsList() {
             )}
           </div>
         )}
-        {shown.length > 0 && <Timeline events={shown} team={currentTeam!.name} now={now} countdownFor={tab === "upcoming" ? (next?.id ?? null) : null} />}
+        {shown.length > 0 && <Timeline events={shown} now={now} countdownFor={tab === "upcoming" ? (next?.id ?? null) : null} />}
       </div>
     </AppShell>
   );
