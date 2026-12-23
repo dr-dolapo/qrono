@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.0](https://github.com/dr-dolapo/qrono/compare/v1.5.1...v1.6.0) (2026-12-23)
+
+
+### New
+
+* the page tears open to nudge the next program ([3a9f3e8](https://github.com/dr-dolapo/qrono/commit/3a9f3e899c50eb8a74d1cc51b8c4648588fec415))
+
 ## [1.5.1](https://github.com/dr-dolapo/qrono/compare/v1.5.0...v1.5.1) (2026-12-22)
 
 
