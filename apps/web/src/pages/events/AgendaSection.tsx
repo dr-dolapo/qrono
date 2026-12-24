@@ -283,11 +283,11 @@ export function AgendaSection({
     );
   }
 
-  // Close the editor on Save and show the change at once; the server is told in the background
-  // (in order with any adds). If it fails, the item goes back to how it was and opens again.
-  function saveEdit(task: Task, values: AgendaItemValues) {
+  // Changes save as they're made, while the item stays open, and show in the list at once;
+  // the server is told in the background (in order with any adds). If it fails, the item goes
+  // back to how it was and says so.
+  function saveEdit(task: Task, values: AgendaItemValues): Promise<void> {
     setError(null);
-    setEditingId(null);
     setSavingEdits((m) => new Map(m).set(task.id, values));
     const clear = () =>
       setSavingEdits((m) => {
@@ -296,7 +296,7 @@ export function AgendaSection({
         next.delete(task.id);
         return next;
       });
-    queue.current = queue.current.then(() =>
+    const run = queue.current.then(() =>
       mutate(`/tasks/${task.id}`, "PATCH", toBody(values))
         .then(() => {
           clear();
@@ -305,10 +305,11 @@ export function AgendaSection({
         .catch((err) => {
           clear();
           setError(`Couldn't save the changes to "${values.title}". ${err instanceof ApiError ? err.message : "Please try again."}`);
-          setAdding(false);
-          setEditingId(task.id);
+          throw err;
         }),
     );
+    queue.current = run.catch(() => {});
+    return run;
   }
 
   // Where each item that's still saving will land: after the last item, one after another.
@@ -369,6 +370,16 @@ export function AgendaSection({
     published && permissions.canEdit && editingId === null && insertAt === null && (i === tasks.length - 1 || (firstMovable >= 0 && i + 1 >= firstMovable));
 
   async function insert(after: number, v: AgendaItemValues) {
+    setError(null);
+    try {
+      await insertNow(after, v);
+    } catch (err) {
+      setInsertAt(after);
+      setError(`Couldn't add "${v.title}". ${err instanceof ApiError ? err.message : "Please try again."}`);
+    }
+  }
+
+  async function insertNow(after: number, v: AgendaItemValues) {
     const res = await mutate("/tasks", "POST", toBody(v));
     const id = res.taskId as string;
     const ids = res.tasks.map((t) => t.id).filter((x) => x !== id);
@@ -382,7 +393,7 @@ export function AgendaSection({
   const gap = (i: number) =>
     insertAt === i ? (
       <li className="agenda-insert">
-        <AgendaItemEditor {...editorProps} onCancel={() => setInsertAt(null)} onSave={(v) => insert(i, v)} />
+        <AgendaItemEditor {...editorProps} onClose={() => setInsertAt(null)} onSave={(v) => insert(i, v)} />
       </li>
     ) : canInsertAfter(i) ? (
       <li className="agenda-gap">
@@ -445,8 +456,8 @@ export function AgendaSection({
                           {...editorProps}
                           initial={task}
                           initialWho={whoFor(task)}
-                          onCancel={() => setEditingId(null)}
-                          onSave={async (v) => saveEdit(task, v)}
+                          onClose={() => setEditingId((id) => (id === task.id ? null : id))}
+                          onSave={(v) => saveEdit(task, v)}
                           onDelete={
                             task.status === "upcoming"
                               ? async () => {
@@ -551,7 +562,7 @@ export function AgendaSection({
             key={formKey}
             {...editorProps}
             startWith={retry ?? undefined}
-            onCancel={() => {
+            onClose={() => {
               setAdding(false);
               setRetry(null);
             }}
