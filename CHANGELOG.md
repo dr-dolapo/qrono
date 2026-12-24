@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.8.0](https://github.com/dr-dolapo/qrono/compare/v1.7.0...v1.8.0) (2026-12-24)
+
+
+### New
+
+* **web:** agenda items save as you go, with no tick or cancel ([eb29edf](https://github.com/dr-dolapo/qrono/commit/eb29edfc73d48c1d9e795d27220e3b9c2b9c4bdf))
+* **web:** agenda items save as you go, with no tick or cancel ([470a048](https://github.com/dr-dolapo/qrono/commit/470a04820ca8a20e734a78a4aa6c156faa8c09ed))
+
 ## [1.7.0](https://github.com/dr-dolapo/qrono/compare/v1.6.0...v1.7.0) (2026-12-23)
 
 
