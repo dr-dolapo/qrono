@@ -413,7 +413,7 @@ button.agenda-card-main:hover .agenda-cell-what { text-decoration: underline; te
 .purple-link:hover { color: #c084fc; }
 
 .agenda-editor { position: relative; padding: 0.9rem 1.1rem 1.1rem; margin-bottom: 1rem; }
-.agenda-editor-grid { display: grid; grid-template-columns: minmax(0, 1fr) 11.5rem 13rem 3.5rem; gap: 1.4rem; align-items: end; }
+.agenda-editor-grid { display: grid; grid-template-columns: minmax(0, 1fr) 11.5rem 13rem; gap: 1.4rem; align-items: end; }
 .agenda-field { display: grid; gap: 0.3rem; min-width: 0; }
 .agenda-label { font-size: 0.875rem; font-weight: 700; color: #7a7979; }
 .agenda-input, .who-box {
@@ -426,19 +426,14 @@ button.agenda-card-main:hover .agenda-cell-what { text-decoration: underline; te
 .agenda-select.is-empty { color: #6b6b6b; }
 .agenda-select option { color: var(--text); }
 .who-input:focus-visible { outline: none; }
-.agenda-save {
-  display: grid; place-items: center; width: 3.2rem; height: 3.2rem; border-radius: 50%; border: 0; margin-bottom: 0;
-  background: #3f3e3e; color: #fff; cursor: not-allowed; transition: background var(--duration-quick) var(--ease-smooth-out);
-}
-.agenda-save.is-ready { background: var(--go); cursor: pointer; }
-.agenda-save.is-ready:hover { filter: brightness(1.1); }
-.agenda-cancel {
-  position: absolute; top: -0.85rem; right: -0.85rem; width: 1.7rem; height: 1.7rem; border-radius: 50%;
-  border: 0; background: var(--danger); color: #fff; font-size: 1.2rem; font-weight: 700; line-height: 1; cursor: pointer;
-  display: grid; place-items: center; padding: 0 0 2px;
-}
-.agenda-cancel:hover { filter: brightness(1.1); }
-.agenda-editor-foot { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-top: 0.6rem; }
+.agenda-editor-foot { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-top: 0.6rem; min-height: 1.5rem; }
+.agenda-status { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-3); }
+.agenda-status i { width: 6px; height: 6px; border-radius: 3px; background: var(--ink-3); opacity: 0.5; }
+.agenda-status i.is-saving { background: #fbd56b; opacity: 1; }
+.agenda-status i.is-saved { background: var(--good); opacity: 1; }
+.agenda-status.is-missing { color: #fbd56b; }
+.agenda-editor-actions { display: inline-flex; align-items: center; gap: 18px; margin-left: auto; }
+.agenda-close-hint { font-size: 13px; color: var(--ink-3); }
 .danger-link { color: #ff8a80; font-size: 0.9rem; }
 
 /* Comboboxes: What suggestions and the Who picker. */
@@ -509,7 +504,7 @@ button.agenda-card-main:hover .agenda-cell-what { text-decoration: underline; te
   .agenda-cell-duration, .agenda-cell-who { font-size: 0.95rem; color: var(--muted); }
   .agenda-editor-grid { grid-template-columns: 1fr 1fr; gap: 0.9rem; }
   .agenda-what, .agenda-who { grid-column: 1 / -1; }
-  .agenda-save { justify-self: end; }
+  .agenda-close-hint { display: none; }
   .agenda-input, .who-box, .who-input { font-size: 1.1rem; }
 }
 
@@ -556,7 +551,7 @@ h1 { font-size: 1.875rem; font-weight: 700; letter-spacing: -0.025em; }
 
 /* 6. Quiet motion: quick ease-out feedback, press scale, menus grow from their trigger. */
 .button, .sidenav a, a, .agenda-card, .link-button { transition: color var(--duration-quick) ease-out, background-color var(--duration-quick) ease-out, border-color var(--duration-quick) ease-out, transform var(--duration-quick) var(--ease-smooth-out); }
-.button:active:not(:disabled), .agenda-add:active, .agenda-save:active { transform: scale(0.97); }
+.button:active:not(:disabled), .agenda-add:active { transform: scale(0.97); }
 /* Dropdowns grow from their trigger (250ms) and close quicker and quieter (150ms). */
 .combo-list { transform-origin: var(--transform-origin); transition: opacity var(--duration-fast) var(--ease-smooth-out), transform var(--duration-fast) var(--ease-smooth-out); }
 .combo-list[data-starting-style] { opacity: 0; transform: scale(0.97); }
@@ -895,8 +890,7 @@ a.list-row:hover { background: var(--rail); }
 .agenda-input, .who-box { font-size: 15px; min-height: 40px; border-radius: 6px; border-color: var(--line-strong); background: var(--field); }
 .who-input { font-size: 15px; }
 .agenda-label { font-size: 12px; font-weight: 500; color: var(--ink-2); }
-.agenda-editor-grid { grid-template-columns: minmax(0, 1fr) 9.5rem 13rem 2.75rem; gap: 12px; }
-.agenda-save { width: 2.5rem; height: 2.5rem; }
+.agenda-editor-grid { grid-template-columns: minmax(0, 1fr) 9.5rem 13rem; gap: 12px; }
 .agenda-add-row {
   display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; margin-top: 10px;
   border: 1px dashed var(--line-strong); border-radius: 8px; color: var(--ink-3);
