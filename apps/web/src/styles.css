@@ -1503,19 +1503,28 @@ a.pd-row-main:hover strong { text-decoration: underline; }
 @keyframes agenda-in { from { transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .agenda-card.is-saving { animation: none; } }
 
-/* Delete this draft: at the very bottom of an event, pale red, asks once. */
-.delete-event { margin-top: 48px; padding-top: 24px; border-top: 1px solid var(--line); display: grid; justify-items: start; gap: 12px; }
+/* Delete this draft: at the foot of the event's sidebar, kept in view (sticky) as the window
+   grows or shrinks. Barely there at rest: dim red words and a bin. Hover shows a faint red wash
+   and "Hold to delete"; holding fills it over 2 seconds. */
+.delete-event { position: sticky; bottom: 24px; margin-top: auto; padding-top: 24px; display: grid; gap: 8px; }
 .delete-event-button {
-  height: 40px; padding: 0 18px; border-radius: 999px; border: 1px solid rgba(248, 113, 113, 0.25);
-  background: rgba(248, 113, 113, 0.1); color: #fca5a5; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
-  transition: background-color var(--duration-quick) ease-out, transform var(--duration-quick) ease-out;
+  position: relative; overflow: hidden; display: grid; place-items: center; width: 100%; height: 44px; border-radius: 999px;
+  border: 0; background: transparent; color: #a35c62; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
+  user-select: none; -webkit-user-select: none; touch-action: none;
+  transition: background-color var(--duration-quick) ease-out, color var(--duration-quick) ease-out;
 }
-.delete-event-button:hover { background: rgba(248, 113, 113, 0.16); }
-.delete-event-button:active { transform: scale(0.97); }
-.delete-event-button:focus-visible { outline: 2px solid #f87171; outline-offset: 2px; }
-.delete-event-confirm { display: grid; gap: 12px; padding: 16px; border-radius: 14px; background: rgba(248, 113, 113, 0.08); border: 1px solid rgba(248, 113, 113, 0.2); max-width: 520px; }
-.delete-event-confirm p { margin: 0; color: var(--ink-2); font-size: 14px; }
-.delete-event-actions { display: flex; gap: 8px; }
+.delete-event-label { grid-area: 1 / 1; position: relative; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.delete-event-hold { visibility: hidden; }
+.delete-event-button:hover, .delete-event-button:focus-visible, .delete-event-button.is-holding { background: rgba(224, 99, 109, 0.08); outline: none; }
+.delete-event-button:hover .delete-event-rest, .delete-event-button:focus-visible .delete-event-rest, .delete-event-button.is-holding .delete-event-rest { visibility: hidden; }
+.delete-event-button:hover .delete-event-hold, .delete-event-button:focus-visible .delete-event-hold, .delete-event-button.is-holding .delete-event-hold { visibility: visible; }
+.delete-event-button:focus-visible { box-shadow: 0 0 0 2px rgba(224, 99, 109, 0.5); }
+.delete-event-button.is-holding { color: #ffd5d8; }
+.delete-event-fill { position: absolute; inset: 0; background: #5c2026; transform: scaleX(0); transform-origin: left; transition: transform 0.25s ease-out; }
+.delete-event-button.is-holding .delete-event-fill { transform: scaleX(1); transition: transform 2s linear; }
+.delete-event-button:disabled { cursor: progress; }
+.delete-event-error { margin: 0; color: #fca5a5; font-size: 13px; text-align: center; }
+@media (max-width: 1180px) { .delete-event { position: static; } }
 
 /* ───────────── Event page: live controls (approved and live programs) ─────────────
    On now (or the countdown to the start) and Up next sit side by side at exactly 3 : 1 at any
