@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.9.0](https://github.com/dr-dolapo/qrono/compare/v1.8.0...v1.9.0) (2026-12-24)
+
+
+### New
+
+* **web:** hold to delete a draft, from the foot of the sidebar ([7102c2b](https://github.com/dr-dolapo/qrono/commit/7102c2b254b95af9420fade33f65a71f295bdb22))
+* **web:** hold to delete a draft, from the foot of the sidebar ([25b587c](https://github.com/dr-dolapo/qrono/commit/25b587cce7152c057dd6f1c511eabf86dc3597e1))
+
 ## [1.8.0](https://github.com/dr-dolapo/qrono/compare/v1.7.0...v1.8.0) (2026-12-24)
 
 
