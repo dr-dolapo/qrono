@@ -177,13 +177,27 @@ export function EventEditor() {
   const schedule = liveNow ? liveSchedule(liveNow, now) : null;
   const tone = liveNow ? timerTone(liveView(liveNow, now).remainingMs, detail.team.liveWarningMinutes) : null;
 
+  // Delete sits at the foot of the sidebar (drafts, and past events).
+  const deleteButton = permissions.canDelete && (
+    <DeleteEvent
+      eventId={event.id}
+      past={event.status === "past"}
+      alsoIds={scopeAll && event.status === "draft" ? (detail.group?.services ?? []).filter((s) => s.eventId !== event.id && s.status === "draft").map((s) => s.eventId) : []}
+    />
+  );
   const rail = chatInRail ? (
-    <EventChat eventId={event.id} timeZone={event.timezone} version={broadcastSignal.version} />
+    <>
+      <EventChat eventId={event.id} timeZone={event.timezone} version={broadcastSignal.version} />
+      {deleteButton}
+    </>
   ) : (
-    <StatusRail detail={detail} mutate={mutate} onApproved={(name, at) => {
+    <>
+      <StatusRail detail={detail} mutate={mutate} onApproved={(name, at) => {
           markStampSeen(event.id);
           setStamping({ name, at });
         }} />
+      {deleteButton}
+    </>
   );
   // Once approved, the name, description and start time are locked (everyone has been told them);
   // only a delay, from the live controls, can move the start.
@@ -326,13 +340,6 @@ export function EventEditor() {
         {!isLive && <GuestKey names={guestNames(detail)} />}
       </section>
 
-      {permissions.canDelete && (
-        <DeleteEvent
-          eventId={event.id}
-          past={event.status === "past"}
-          alsoIds={scopeAll && event.status === "draft" ? (detail.group?.services ?? []).filter((s) => s.eventId !== event.id && s.status === "draft").map((s) => s.eventId) : []}
-        />
-      )}
     </AppShell>
   );
 }
