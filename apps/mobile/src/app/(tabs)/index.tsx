@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
+import { ApiError, api } from "../../lib/api";
+import { SwipeRow } from "../../components/SwipeRow";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../../auth/AuthProvider";
 import { Button } from "../../components/Button";
@@ -30,6 +32,15 @@ export default function Events() {
   // Admins and Planners can start a program with the + (program/NewProgramMenu, drawn by the tabs layout).
   const { data: teams } = useCachedApi<{ teams: Team[] }>("/teams", "teams", () => 30 * 60_000);
   const canCreate = (teams?.teams ?? []).some(canPlan);
+  const plannerOf = useMemo(() => new Set((teams?.teams ?? []).filter(canPlan).map((t) => t.id)), [teams]);
+  async function deleteDraft(e: MyEvent) {
+    try {
+      await api(`/events/${e.id}`, { method: "DELETE" });
+      await refresh();
+    } catch (err) {
+      Alert.alert("Couldn't delete it", err instanceof ApiError ? err.message : "Check your connection and try again.");
+    }
+  }
   const now = useNow(30_000);
   const [tab, setTab] = useState<Tab>("upcoming");
 
@@ -67,7 +78,14 @@ export default function Events() {
         renderItem={({ item }) => (
           <View style={tl.item}>
             <DashedLine />
-            <TimelineCard event={item} countdown={item.id === next?.id ? startsIn(item.startAt, now) : null} />
+            {item.status === "draft" && plannerOf.has(item.team.id) ? (
+              // Drafts: swipe left to delete (press and hold, like the web).
+              <SwipeRow actions={[{ label: "Delete", tone: "danger", onPress: () => deleteDraft(item) }]}>
+                <TimelineCard event={item} countdown={item.id === next?.id ? startsIn(item.startAt, now) : null} />
+              </SwipeRow>
+            ) : (
+              <TimelineCard event={item} countdown={item.id === next?.id ? startsIn(item.startAt, now) : null} />
+            )}
           </View>
         )}
         SectionSeparatorComponent={() => <View style={{ height: 4 }} />}

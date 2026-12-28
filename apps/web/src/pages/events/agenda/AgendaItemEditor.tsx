@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, type Task } from "../../../api";
+import { CheckDraw } from "../../../components/IconSwap";
 import { DurationSelect } from "./DurationSelect";
 import { WhatField } from "./WhatField";
 import { WhoPicker, type PickerPerson, type WhoRef } from "./WhoPicker";
@@ -145,7 +146,7 @@ export function AgendaItemEditor({
     <span className="agenda-status is-missing">{missing}</span>
   ) : editing ? (
     <span className="agenda-status">
-      <i className={state === "saving" ? "is-saving" : state === "saved" ? "is-saved" : ""} aria-hidden="true" />
+      {state === "saved" ? <CheckDraw size={13} className="agenda-saved-tick" /> : <i className={state === "saving" ? "is-saving" : ""} aria-hidden="true" />}
       {state === "saving" ? "Saving…" : state === "saved" ? "Saved just now" : "Changes save as you type"}
     </span>
   ) : (

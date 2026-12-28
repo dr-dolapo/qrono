@@ -372,7 +372,7 @@ input.is-shaking, textarea.is-shaking { animation: shake 280ms linear; }
 .broadcast-receipts { margin: 0.75rem 0 0.25rem; }
 @media (max-width: 720px) { .broadcast-line { flex-direction: column; align-items: stretch; } }
 
-.task-tag { margin-left: 0.5rem; font-size: 0.7rem; font-weight: 700; padding: 0.1rem 0.45rem; border-radius: 999px; vertical-align: middle; }
+.task-tag { margin-left: 0.5rem; font-size: 0.7rem; font-weight: 700; padding: 0.1rem 0.45rem; border-radius: 999px; vertical-align: middle; display: inline-flex; align-items: center; gap: 3px; }
 .task-in_progress { background: rgba(255, 92, 92, 0.18); color: #ff8a8a; }
 .task-done { background: rgba(52, 199, 123, 0.16); color: var(--ok); }
 .task-skipped { background: rgba(255, 255, 255, 0.08); color: var(--muted); }
@@ -576,7 +576,13 @@ h1 { font-size: 1.875rem; font-weight: 700; letter-spacing: -0.025em; }
 .agenda-grip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .agenda-grip-off { cursor: default; }
 .agenda-list > li { position: relative; }
-.agenda-list > li.is-dragging { z-index: 5; box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(164, 75, 233, 0.45); }
+.agenda-list > li { transition: scale var(--duration-fast) var(--ease-smooth-out), rotate var(--duration-fast) var(--ease-smooth-out); }
+/* Picked up: the row grows a little, tilts a degree and casts a deeper shadow; it settles on drop. */
+.agenda-list > li.is-dragging { z-index: 5; scale: 1.025; rotate: -0.6deg; box-shadow: 0 22px 44px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(164, 75, 233, 0.45); }
+/* Just saved or added: one soft purple glow, so you can see where it landed. */
+.agenda-list > li.is-glow { animation: agenda-glow 1.2s var(--ease-smooth-out); }
+@keyframes agenda-glow { 0% { background-color: rgba(155, 108, 240, 0); } 18% { background-color: rgba(155, 108, 240, 0.18); } 100% { background-color: rgba(155, 108, 240, 0); } }
+@media (prefers-reduced-motion: reduce) { .agenda-list > li { transition: none; } .agenda-list > li.is-dragging { scale: none; rotate: none; } .agenda-list > li.is-glow { animation: none; } }
 @media (max-width: 760px) { .agenda-grip { margin-left: -0.5rem; } }
 
 /* ═════════ Settings layout (Airtable-style review, option B: dark) ═════════
@@ -1039,6 +1045,16 @@ html { scroll-padding-top: 72px; }
 .segment:hover { color: var(--ink); }
 .segment.is-on { background: var(--nav-on); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line-strong); }
 .segment:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* The highlight is one pill that slides to the chosen option (see useSegmentPill). */
+.segmented.has-pill { position: relative; isolation: isolate; }
+.segmented.has-pill::before {
+  content: ""; position: absolute; left: 0; top: 0; z-index: -1; width: var(--pill-w); height: var(--pill-h);
+  transform: translate(var(--pill-x), var(--pill-y)); border-radius: 6px; background: var(--nav-on); box-shadow: inset 0 0 0 1px var(--line-strong);
+  transition: transform var(--duration-fast) var(--ease-bounce), width var(--duration-fast) var(--ease-smooth-out);
+}
+.segmented.pill-still::before { transition: none; }
+.segmented.has-pill .segment.is-on { background: transparent; box-shadow: none; }
+@media (prefers-reduced-motion: reduce) { .segmented.has-pill::before { transition: none; } }
 .check-list { display: grid; gap: 8px; }
 .check-list-inline { display: flex; flex-wrap: wrap; gap: 8px 20px; }
 
@@ -1368,6 +1384,15 @@ a.pd-row-main:hover strong { text-decoration: underline; }
 .swap-text.is-exit { transform: translateY(-4px); filter: blur(2px); opacity: 0; }
 .swap-text.is-enter { transform: translateY(4px); filter: blur(2px); opacity: 0; transition: none; }
 @media (prefers-reduced-motion: reduce) { .swap-text { transition: none; } }
+/* Copy → tick: the icon blurs and shrinks out as the next one blurs in. */
+.icon-swap { display: inline-grid; vertical-align: -2px; }
+.icon-swap > span { grid-area: 1 / 1; display: inline-flex; transition: opacity var(--duration-quick) ease-out, filter var(--duration-quick) ease-out, scale var(--duration-quick) ease-out; }
+.icon-swap > .is-off { opacity: 0; filter: blur(3px); scale: 0.5; }
+/* A tick that draws itself in 350ms. */
+.check-draw path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: check-draw var(--duration-medium) var(--ease-smooth-out) forwards; }
+@keyframes check-draw { to { stroke-dashoffset: 0; } }
+.agenda-saved-tick { color: var(--good); }
+@media (prefers-reduced-motion: reduce) { .icon-swap > span { transition: none; } .check-draw path { animation: none; stroke-dashoffset: 0; } }
 
 /* Small menus grow from their button (250ms) and close quicker and quieter (150ms). */
 .pd-menu { transform-origin: top right; animation: menu-in var(--duration-fast) var(--ease-smooth-out); }
@@ -1430,8 +1455,20 @@ a.pd-row-main:hover strong { text-decoration: underline; }
   transition: color var(--duration-quick) ease-out, background-color var(--duration-fast) var(--ease-smooth-out);
 }
 .tl-head .segment.is-on { background: #33343d; color: #fff; font-weight: 600; box-shadow: none; }
+.tl-head .segmented.has-pill::before { border-radius: 9px; background: #33343d; box-shadow: none; }
+.tl-head .segmented.has-pill .segment.is-on { background: transparent; }
 .tl-head .segment:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .tl-panel { animation: tl-in var(--duration-fast) var(--ease-smooth-out); }
+/* Each day settles in a beat after the one above it (60ms apart, capped at 8). */
+.tl-panel .tl-day { animation: tl-day-in var(--duration-slow) var(--ease-smooth-out) both; animation-delay: calc(var(--i, 0) * 60ms); }
+@keyframes tl-day-in { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .tl-panel .tl-day { animation: none; } }
+
+/* Opening an event: its card grows into the event page's header, and back again. */
+::view-transition-group(event-open) { animation-duration: var(--duration-medium); animation-timing-function: var(--ease-smooth-out); }
+::view-transition-old(event-open), ::view-transition-new(event-open) { height: 100%; object-fit: cover; object-position: left top; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--duration-fast); }
+@media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }
 @keyframes tl-in { from { opacity: 0; transform: translateY(4px); } }
 
 .timeline { list-style: none; margin: 0; padding: 0; }
@@ -1899,3 +1936,13 @@ a.pd-row-main:hover strong { text-decoration: underline; }
 }
 .notice-close { flex-shrink: 0; width: 30px; height: 30px; margin: -6px -8px 0 0; border: 0; display: grid; place-items: center; color: var(--muted); }
 .notice-close:hover { color: var(--text); background: rgba(255, 255, 255, 0.06); }
+
+/* Tooltips: the first waits 500ms; moving to the next shows it at once (see Tip). */
+.tip-positioner { z-index: 70; }
+.tip {
+  max-width: 260px; padding: 6px 10px; border-radius: 7px; background: #f2f4f8; color: #111216; font-size: 12.5px; font-weight: 600; line-height: 1.35;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45); transform-origin: var(--transform-origin);
+  transition: opacity var(--duration-quick) ease-out, transform var(--duration-quick) ease-out;
+}
+.tip[data-starting-style], .tip[data-ending-style] { opacity: 0; transform: scale(0.96); }
+.tip[data-instant] { transition: none; }

@@ -2,6 +2,7 @@ import clsx from "clsx";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api, type EventDetail } from "../../api";
 import { Countdown } from "../../components/Countdown";
+import { RollingText } from "../../components/RollingText";
 import { Icon } from "../../components/Icon";
 import { formatTime } from "../../time";
 import { formatStartsIn, liveView, timerTone, type LiveState } from "../../useLiveEvent";
@@ -216,8 +217,8 @@ export function LiveConsole({
           <>
             <p className="lc-label">Starts at {formatTime(startAt, tz)}</p>
             <p className="lc-time" aria-live="off">
-              {startsIn > 0 ? (startsIn >= 3_600_000 ? <span className="lc-time-long">{formatStartsIn(startsIn)}</span> : <Countdown ms={startsIn} />) : (
-                <span className="lc-time-long">Waiting to start{-startsIn >= 60_000 ? ` · ${Math.floor(-startsIn / 60_000)} min late` : ""}</span>
+              {startsIn > 0 ? (startsIn >= 3_600_000 ? <span className="lc-time-long"><RollingText text={formatStartsIn(startsIn)} /></span> : <Countdown ms={startsIn} />) : (
+                <span className="lc-time-long">Waiting to start{-startsIn >= 60_000 ? <> · <RollingText text={`${Math.floor(-startsIn / 60_000)} min late`} trend={1} /></> : ""}</span>
               )}
             </p>
             <TapToAdd label="Delay start" amounts={[5, 10, 15]} gathered={delay} what="Delaying the start by" doneText={(t) => `Start delayed by ${t}. Everyone on the program was told in the chat.`} />

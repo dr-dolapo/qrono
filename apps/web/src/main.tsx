@@ -28,6 +28,7 @@ import { TeamPage } from "./pages/team/TeamPage";
 import { WaitingPage } from "./pages/team/WaitingPage";
 import "./styles.css";
 import { Toaster } from "sonner";
+import { TipProvider } from "./components/Tip";
 
 function Root() {
   return (
@@ -83,7 +84,9 @@ const router = createBrowserRouter([
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <RouterProvider router={router} />
+    <TipProvider>
+      <RouterProvider router={router} />
+    </TipProvider>
     <Toaster theme="dark" position="bottom-right" toastOptions={{ className: "qrono-toast" }} />
   </StrictMode>,
 );

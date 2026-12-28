@@ -1,6 +1,7 @@
 import { RegularServicesSettings } from "./RegularServicesSettings";
 import { Switch } from "@base-ui/react/switch";
 import clsx from "clsx";
+import { useSegmentPill } from "../../components/useSegmentPill";
 import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { NavLink, Navigate, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
@@ -97,10 +98,11 @@ function Choice<T extends string | number>({
   onChange: (v: T) => void;
 }) {
   const name = useId();
+  const pill = useSegmentPill<HTMLDivElement>(value);
   return (
     <fieldset className="choice">
       <legend>{label}</legend>
-      <div className="segmented">
+      <div ref={pill} className="segmented">
         {options.map((o) => (
           <label key={String(o.value)} className={clsx("segment", o.value === value && "is-on")}>
             <input type="radio" name={name} checked={o.value === value} onChange={() => onChange(o.value)} />

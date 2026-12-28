@@ -1,11 +1,13 @@
 import clsx from "clsx";
-import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { useEffect, useState, type CSSProperties } from "react";
+import { Link, useSearchParams, useViewTransitionState } from "react-router";
 import { ApiError, STATUS_LABEL, api, type EventSummary } from "../../api";
 import { useAuth } from "../../auth/AuthContext";
 import { AppShell } from "../../components/AppShell";
 import { AvatarStack } from "../../components/Avatar";
 import { Alert } from "../../components/Form";
+import { RollingText } from "../../components/RollingText";
+import { useSegmentPill } from "../../components/useSegmentPill";
 import { Icon } from "../../components/Icon";
 import { Notice } from "../../components/Notice";
 import { Skeleton } from "../../components/Skeleton";
@@ -54,13 +56,27 @@ function splitTime(iso: string, timeZone: string) {
   return m ? { clock: m[1]!, suffix: m[2]!.toUpperCase() } : { clock: t, suffix: "" };
 }
 
-function EventCard({ e, countdown }: { e: EventSummary; countdown: string | null }) {
+/** The event last opened from the list, so going back can shrink its page into the same card. */
+let lastOpened: string | null = null;
+
+function EventCard({ e, countdown, returning }: { e: EventSummary; countdown: string | null; returning: boolean }) {
+  const to = `/admin/events/${e.id}`;
+  // Opening an event grows its card into the page's header (a view transition); going back shrinks it home.
+  const opening = useViewTransitionState(to);
+  const morph = opening || (returning && lastOpened === e.id);
   const past = e.status === "past";
   const extra = e.participantCount - Math.min(3, e.faces.length);
   const start = splitTime(e.startAt, e.timezone);
-  const sub = e.status === "live" ? <span className="tl-live">On now</span> : countdown ? <span className="tl-soon">Starts {countdown}</span> : null;
+  const sub = e.status === "live" ? <span className="tl-live">On now</span> : countdown ? <span className="tl-soon">Starts <RollingText text={countdown} /></span> : null;
   return (
-    <Link className="tl-card" to={`/admin/events/${e.id}`}>
+    <Link
+      className="tl-card"
+      to={to}
+      viewTransition
+      state={{ peek: { name: e.name } }}
+      onClick={() => (lastOpened = e.id)}
+      style={morph ? { viewTransitionName: "event-open" } : undefined}
+    >
       <span className="tl-card-main">
         <span className="tl-name">{e.name}</span>
         {sub && <span className="tl-sub">{sub}</span>}
@@ -108,6 +124,7 @@ function EventCard({ e, countdown }: { e: EventSummary; countdown: string | null
 
 /** Upcoming and Past, as a timeline: day on the left, a dashed line, the day's events on the right. */
 function Timeline({ events, now, countdownFor }: { events: EventSummary[]; now: Date; countdownFor: string | null }) {
+  const returning = useViewTransitionState("/admin");
   const days: { key: string; date: string; weekday: string; events: EventSummary[] }[] = [];
   for (const e of events) {
     const h = dayHeading(e.startAt, e.timezone, now);
@@ -117,8 +134,9 @@ function Timeline({ events, now, countdownFor }: { events: EventSummary[]; now: 
   }
   return (
     <ol className="timeline">
-      {days.map((d) => (
-        <li key={d.key} className="tl-day">
+      {days.map((d, i) => (
+        // Days arrive one after another, top to bottom (capped, so a long list doesn't drag).
+        <li key={d.key} className="tl-day" style={{ "--i": Math.min(i, 8) } as CSSProperties}>
           <h2 className="tl-date">
             <span>{d.date}</span>
             <span>{d.weekday}</span>
@@ -127,7 +145,7 @@ function Timeline({ events, now, countdownFor }: { events: EventSummary[]; now: 
           <ul className="tl-events">
             {d.events.map((e) => (
               <li key={e.id}>
-                <EventCard e={e} countdown={e.id === countdownFor ? startsIn(e.startAt, now) : null} />
+                <EventCard e={e} returning={returning} countdown={e.id === countdownFor ? startsIn(e.startAt, now) : null} />
               </li>
             ))}
           </ul>
@@ -184,13 +202,14 @@ export function EventsList() {
     setDismissed(nextDismissed);
     storage.set("qrono.dismissedApprovals", JSON.stringify(nextDismissed));
   };
+  const pill = useSegmentPill<HTMLDivElement>(tab);
   const show = (t: "upcoming" | "past") => setParams(t === "past" ? { show: "past" } : {}, { replace: true });
 
   return (
     <AppShell>
       <div className="page-title-row tl-head">
         <h1>Events</h1>
-        <div className="segmented" role="tablist" aria-label="Which events">
+        <div ref={pill} className="segmented" role="tablist" aria-label="Which events">
           {(["upcoming", "past"] as const).map((t) => (
             <button key={t} type="button" role="tab" aria-selected={tab === t} aria-controls="events-panel" className={clsx("segment", tab === t && "is-on")} onClick={() => show(t)}>
               {t === "upcoming" ? "Upcoming" : "Past"}

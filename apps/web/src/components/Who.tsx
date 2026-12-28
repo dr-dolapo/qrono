@@ -1,3 +1,4 @@
+import { Tip } from "./Tip";
 import { Fragment } from "react";
 
 export interface WhoPerson {
@@ -14,9 +15,9 @@ export function Who({ people }: { people: WhoPerson[] }) {
         <Fragment key={`${p.name}-${i}`}>
           {i > 0 && ", "}
           {p.offApp ? (
-            <span className="off-app-name" title={`${p.name} isn't on Qrono yet. They get their part by email, if they have one.`}>
-              {p.name}
-            </span>
+            <Tip label={`${p.name} isn't on Qrono yet. They get their part by email, if they have one.`}>
+              <span className="off-app-name">{p.name}</span>
+            </Tip>
           ) : (
             p.name
           )}

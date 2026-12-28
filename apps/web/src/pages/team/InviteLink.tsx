@@ -3,6 +3,7 @@ import { ApiError, api, type PendingInvite } from "../../api";
 import { Alert } from "../../components/Form";
 import { toast } from "sonner";
 import { Link } from "react-router";
+import { IconSwap } from "../../components/IconSwap";
 import { Icon } from "../../components/Icon";
 import { SwapText } from "../../components/SwapText";
 
@@ -87,7 +88,7 @@ export function InviteLink({
           <div className="panel-row">
             <span className="small muted">Lasts 30 days</span>
             <button type="button" className="button button-secondary button-small" onClick={copy}>
-              <Icon name="copy" size={14} /> <SwapText text={copied ? "Copied" : "Copy"} />
+              <IconSwap show={copied ? "b" : "a"} a={<Icon name="copy" size={14} />} b={<Icon name="check" size={14} />} /> <SwapText text={copied ? "Copied" : "Copy"} />
             </button>
           </div>
         </>
