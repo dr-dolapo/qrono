@@ -1363,7 +1363,7 @@ a.pd-row-main:hover strong { text-decoration: underline; }
 .skeleton-row i + i { width: 32%; }
 .skeleton.is-small .skeleton-row { height: 44px; padding: 10px 12px; }
 @keyframes skeleton-pulse { 50% { opacity: 0.5; } }
-[data-revealing] .app-column > :not(h1, .with-back, .skeleton),
+[data-revealing] .app-column > :not(h1, .with-back, .skeleton, .event-head),
 [data-revealing] .form-card > *,
 [data-revealing] .settings-layout,
 [data-revealing] .auth-shell > * { animation: reveal var(--duration-slow) ease-in-out; }
@@ -1466,7 +1466,15 @@ a.pd-row-main:hover strong { text-decoration: underline; }
 
 /* Opening an event: its card grows into the event page's header, and back again. */
 ::view-transition-group(event-open) { animation-duration: var(--duration-medium); animation-timing-function: var(--ease-smooth-out); }
-::view-transition-old(event-open), ::view-transition-new(event-open) { height: 100%; object-fit: cover; object-position: left top; }
+/* Only the name travels: the old and new words scale between sizes without stretching. */
+::view-transition-old(event-open), ::view-transition-new(event-open) { height: 100%; width: auto; object-fit: contain; object-position: left center; }
+/* Loading stand-ins that hold the real page's shape. */
+.skeleton-line { display: inline-block; height: 12px; width: 260px; border-radius: 6px; background: #1d1e24; vertical-align: middle; animation: skeleton-pulse 1000ms ease-in-out infinite; }
+.skeleton-line.is-title { height: 26px; width: 200px; }
+.skeleton-line.is-meta { height: 22px; width: 380px; max-width: 100%; }
+.skeleton-line.is-button { display: block; height: 44px; width: 100%; border-radius: 999px; margin-top: 18px; }
+.rail-skeleton { display: flex; flex-direction: column; gap: 12px; padding-top: 4px; }
+.agenda-block.is-loading .skeleton { max-width: none; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--duration-fast); }
 @media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }
 @keyframes tl-in { from { opacity: 0; transform: translateY(4px); } }

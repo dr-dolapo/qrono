@@ -151,18 +151,27 @@ export function EventEditor() {
     );
   }
   if (!detail) {
+    // Laid out exactly like the loaded page (sidebar, date line, Agenda heading), so the
+    // title the card grew into stays put when the rest arrives.
     return (
-      <AppShell>
-        {peek && (
-          <header className="event-head" style={{ viewTransitionName: "event-open" }}>
-            <div className="page-title-row">
-              <h1>
-                <span className="title-pre">Event:</span> {peek.name}
-              </h1>
-            </div>
-          </header>
-        )}
-        <Skeleton />
+      <AppShell rail={<RailSkeleton />} railLined>
+        <header className="event-head">
+          <div className="page-title-row">
+            <h1>
+              <span className="title-pre">Event:</span>{" "}
+              {peek ? <span style={{ viewTransitionName: "event-open" }}>{peek.name}</span> : <span className="skeleton-line is-title" />}
+            </h1>
+          </div>
+          <p className="event-meta" aria-hidden="true">
+            <span className="skeleton-line is-meta" />
+          </p>
+        </header>
+        <section className="agenda-block is-loading" aria-busy="true">
+          <div className="agenda-head">
+            <h2>Agenda</h2>
+          </div>
+          <Skeleton />
+        </section>
       </AppShell>
     );
   }
@@ -258,10 +267,10 @@ export function EventEditor() {
           />
         </section>
       ) : (
-        <header className="event-head" style={{ viewTransitionName: "event-open" }}>
+        <header className="event-head">
           <div className="page-title-row">
             <h1>
-              <span className="title-pre">Event:</span> {event.name}
+              <span className="title-pre">Event:</span> <span style={{ viewTransitionName: "event-open" }}>{event.name}</span>
             </h1>
             <div className="title-actions">
               {running && permissions.canRunLive && (
@@ -352,6 +361,19 @@ export function EventEditor() {
       </section>
 
     </AppShell>
+  );
+}
+
+/** The sidebar's shape while the event loads: grey stand-ins for its heading, status and button. */
+function RailSkeleton() {
+  return (
+    <div className="rail-skeleton" aria-hidden="true">
+      <span className="skeleton-line" style={{ width: 120 }} />
+      <span className="skeleton-line is-title" style={{ width: 90 }} />
+      <span className="skeleton-line" style={{ width: "90%" }} />
+      <span className="skeleton-line" style={{ width: "70%" }} />
+      <span className="skeleton-line is-button" />
+    </div>
   );
 }
 

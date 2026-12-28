@@ -61,7 +61,7 @@ let lastOpened: string | null = null;
 
 function EventCard({ e, countdown, returning }: { e: EventSummary; countdown: string | null; returning: boolean }) {
   const to = `/admin/events/${e.id}`;
-  // Opening an event grows its card into the page's header (a view transition); going back shrinks it home.
+  // Opening an event moves its name into the page's title (a view transition); going back moves it home.
   const opening = useViewTransitionState(to);
   const morph = opening || (returning && lastOpened === e.id);
   const past = e.status === "past";
@@ -75,10 +75,11 @@ function EventCard({ e, countdown, returning }: { e: EventSummary; countdown: st
       viewTransition
       state={{ peek: { name: e.name } }}
       onClick={() => (lastOpened = e.id)}
-      style={morph ? { viewTransitionName: "event-open" } : undefined}
     >
       <span className="tl-card-main">
-        <span className="tl-name">{e.name}</span>
+        <span className="tl-name" style={morph ? { viewTransitionName: "event-open" } : undefined}>
+          {e.name}
+        </span>
         {sub && <span className="tl-sub">{sub}</span>}
         {e.myPart && (
           <span className="tl-mine">
