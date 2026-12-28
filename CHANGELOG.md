@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.10.1](https://github.com/dr-dolapo/qrono/compare/v1.10.0...v1.10.1) (2026-12-28)
+
+
+### Fixed
+
+* **web:** opening an event no longer makes the title jump ([aee5cd2](https://github.com/dr-dolapo/qrono/commit/aee5cd25b0ebbd9df1cb9d1c2d5b0cea330a99ca))
+* **web:** opening an event no longer makes the title jump ([95555a0](https://github.com/dr-dolapo/qrono/commit/95555a04522f39d748153b0898e9b0eeda8dc07a))
+
 ## [1.10.0](https://github.com/dr-dolapo/qrono/compare/v1.9.0...v1.10.0) (2026-12-28)
 
 
