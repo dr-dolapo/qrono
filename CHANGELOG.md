@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.10.0](https://github.com/dr-dolapo/qrono/compare/v1.9.0...v1.10.0) (2026-12-28)
+
+
+### New
+
+* small motion details across web and phone ([b475d55](https://github.com/dr-dolapo/qrono/commit/b475d556da482b28fd01d4cfb3faa8f0a893f046))
+
 ## [1.9.0](https://github.com/dr-dolapo/qrono/compare/v1.8.0...v1.9.0) (2026-12-24)
 
 
