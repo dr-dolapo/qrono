@@ -1,7 +1,7 @@
 import { useAuth } from "../../auth/AuthContext";
 import { Menu } from "@base-ui/react/menu";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router";
+import { Link, useLocation, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { ApiError, STATUS_LABEL, api, type EventDetail, type Person } from "../../api";
 import { AppShell, refreshComingUp } from "../../components/AppShell";
@@ -37,6 +37,8 @@ export type Mutate = (path: string, method: string, body?: unknown) => Promise<E
  */
 export function EventEditor() {
   const { eventId = "" } = useParams();
+  // Opened from the Events list: its name, so the card can grow into this header before the rest loads.
+  const peek = (useLocation().state as { peek?: { name: string } } | null)?.peek;
   const [detail, setDetail] = useState<EventDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [editingDetails, setEditingDetails] = useState(false);
@@ -141,7 +143,7 @@ export function EventEditor() {
   if (loadError) {
     return (
       <AppShell>
-        <Link to="/admin" className="back-link">
+        <Link to="/admin" className="back-link" viewTransition>
           ← Events
         </Link>
         <Alert>{loadError}</Alert>
@@ -151,6 +153,15 @@ export function EventEditor() {
   if (!detail) {
     return (
       <AppShell>
+        {peek && (
+          <header className="event-head" style={{ viewTransitionName: "event-open" }}>
+            <div className="page-title-row">
+              <h1>
+                <span className="title-pre">Event:</span> {peek.name}
+              </h1>
+            </div>
+          </header>
+        )}
         <Skeleton />
       </AppShell>
     );
@@ -247,7 +258,7 @@ export function EventEditor() {
           />
         </section>
       ) : (
-        <header className="event-head">
+        <header className="event-head" style={{ viewTransitionName: "event-open" }}>
           <div className="page-title-row">
             <h1>
               <span className="title-pre">Event:</span> {event.name}

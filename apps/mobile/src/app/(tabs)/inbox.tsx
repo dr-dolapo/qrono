@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { SwipeRow } from "../../components/SwipeRow";
 import { ArchiveIcon, InboxLargeIcon, SparkleIcon } from "../../components/TabIcons";
 import { useInbox } from "../../inbox/InboxProvider";
 import type { InboxAction, InboxData, InboxItem } from "../../inbox/types";
@@ -234,7 +235,7 @@ function InboxCard({ item, highlighted }: { item: InboxItem; highlighted: boolea
   }
 
   const tappable = !!item.eventId;
-  return (
+  const card = (
     <Pressable
       onPress={tappable ? () => press("open") : undefined}
       disabled={!tappable}
@@ -288,6 +289,8 @@ function InboxCard({ item, highlighted }: { item: InboxItem; highlighted: boolea
       )}
     </Pressable>
   );
+  // Notes you can just clear: swipe left for Done.
+  return item.actions.includes("dismiss") ? <SwipeRow actions={[{ label: "Done", onPress: () => press("dismiss") }]}>{card}</SwipeRow> : card;
 }
 
 /** "Until it starts · 6:00 PM today": when this stops mattering. Amber in the last hour. */

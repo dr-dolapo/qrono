@@ -3,6 +3,8 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from "@dnd-kit/utilities";
 import clsx from "clsx";
 import { Who, type WhoPerson } from "../../components/Who";
+import { CheckDraw } from "../../components/IconSwap";
+import { Tip } from "../../components/Tip";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError, api, type EventDetail, type Person, type Task } from "../../api";
 import { Alert } from "../../components/Form";
@@ -145,6 +147,47 @@ export function AgendaSection({
   // A moved item slides to its new place (the one it passed slides the other way), then glows
   // for a moment so someone looking up a second later can still see what moved.
   const listRef = useRef<HTMLOListElement>(null);
+  // The row that just changed glows once, so you can see where it landed.
+  const [glowId, setGlowId] = useState<string | null>(null);
+  const glowTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const changed = useRef(new Set<string>());
+  const glow = (id: string) => {
+    if (glowTimer.current) clearTimeout(glowTimer.current);
+    setGlowId(null);
+    requestAnimationFrame(() => setGlowId(id));
+    glowTimer.current = setTimeout(() => setGlowId(null), 1400);
+  };
+  useEffect(() => () => void (glowTimer.current && clearTimeout(glowTimer.current)), []);
+  const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /** Deleting: the row fades and slides aside, then the rows below close the gap, then it's deleted. */
+  async function removeTask(task: Task) {
+    setEditingId(null);
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const li = listRef.current?.querySelector<HTMLElement>(`li[data-task-id="${task.id}"]`);
+    let anims: Animation[] = [];
+    if (li && !reduceMotion()) {
+      const h = li.offsetHeight;
+      li.style.overflow = "hidden";
+      anims = [
+        li.animate([{ opacity: 1, translate: "0 0" }, { opacity: 0, translate: "14px 0" }], { duration: 160, easing: "ease-out", fill: "forwards" }),
+        li.animate([{ height: `${h}px` }, { height: "0px", paddingTop: "0px", paddingBottom: "0px", borderTopWidth: "0px", borderBottomWidth: "0px", marginTop: "0px", marginBottom: "0px" }], {
+          duration: 220,
+          delay: 140,
+          easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+          fill: "forwards",
+        }),
+      ];
+      await Promise.all(anims.map((a) => a.finished.catch(() => undefined)));
+    }
+    try {
+      await mutate(`/tasks/${task.id}`, "DELETE");
+    } catch (err) {
+      anims.forEach((a) => a.cancel());
+      if (li) li.style.overflow = "";
+      setError(`Couldn't delete "${task.title}". ${err instanceof ApiError ? err.message : "Please try again."}`);
+    }
+  }
   const moving = useRef<{ id: string; tops: Map<string, number> } | null>(null);
   const [moveNote, setMoveNote] = useState("");
   useLayoutEffect(() => {
@@ -269,9 +312,10 @@ export function AgendaSection({
     const done = () => setPending((p) => p.filter((x) => x.key !== key));
     queue.current = queue.current.then(() =>
       mutate("/tasks", "POST", toBody(values))
-        .then(() => {
+        .then((res) => {
           done();
           reloadPeople();
+          if (res?.taskId) glow(res.taskId as string);
         })
         .catch((err) => {
           done();
@@ -288,6 +332,7 @@ export function AgendaSection({
   // back to how it was and says so.
   function saveEdit(task: Task, values: AgendaItemValues): Promise<void> {
     setError(null);
+    changed.current.add(task.id);
     setSavingEdits((m) => new Map(m).set(task.id, values));
     const clear = () =>
       setSavingEdits((m) => {
@@ -388,6 +433,7 @@ export function AgendaSection({
     if (after + 1 < ids.length - 1 || after < 0) await mutate("/tasks/order", "PUT", { taskIds: ids });
     setInsertAt(null);
     reloadPeople();
+    glow(id);
   }
 
   const gap = (i: number) =>
@@ -456,16 +502,12 @@ export function AgendaSection({
                           {...editorProps}
                           initial={task}
                           initialWho={whoFor(task)}
-                          onClose={() => setEditingId((id) => (id === task.id ? null : id))}
+                          onClose={() => {
+                            setEditingId((id) => (id === task.id ? null : id));
+                            if (changed.current.delete(task.id)) glow(task.id);
+                          }}
                           onSave={(v) => saveEdit(task, v)}
-                          onDelete={
-                            task.status === "upcoming"
-                              ? async () => {
-                                  await mutate(`/tasks/${task.id}`, "DELETE");
-                                  setEditingId(null);
-                                }
-                              : undefined
-                          }
+                          onDelete={task.status === "upcoming" ? () => removeTask(task) : undefined}
                         />
                       </>
                     )}
@@ -476,15 +518,17 @@ export function AgendaSection({
                     id={task.id}
                     label={task.title}
                     movable={movable(task, index)}
-                    className={clsx("agenda-card", `task-${task.status}`, task.status === "in_progress" && liveTone && `is-${liveTone}`)}
+                    className={clsx("agenda-card", `task-${task.status}`, task.status === "in_progress" && liveTone && `is-${liveTone}`, glowId === task.id && "is-glow")}
                   >
                     {(grip) => (
                       <>
                         <div className="agenda-card-row">
                           {permissions.canEdit && grip}
-                          <span className="agenda-time" title={`${formatTime(task.startAt, event.timezone)} – ${formatTime(task.endAt, event.timezone)}`}>
-                            {formatShortClock(task.startAt, event.timezone)}
-                          </span>
+                          <Tip label={`${formatTime(task.startAt, event.timezone)} – ${formatTime(task.endAt, event.timezone)}`}>
+                            <span className="agenda-time" tabIndex={-1}>
+                              {formatShortClock(task.startAt, event.timezone)}
+                            </span>
+                          </Tip>
                           {editable(task) ? (
                             <button
                               type="button"
@@ -506,24 +550,28 @@ export function AgendaSection({
                           <div className={clsx("agenda-card-actions", permissions.canEdit && "is-reserved")}>
                             {editable(task) && (
                               <>
-                                <button
-                                  type="button"
-                                  className="agenda-icon"
-                                  aria-label={`Move ${task.title} up`}
-                                  disabled={task.status !== "upcoming" || index === 0 || index <= firstMovable}
-                                  onClick={() => move(task, -1)}
-                                >
-                                  ↑
-                                </button>
-                                <button
-                                  type="button"
-                                  className="agenda-icon"
-                                  aria-label={`Move ${task.title} down`}
-                                  disabled={task.status !== "upcoming" || index === tasks.length - 1}
-                                  onClick={() => move(task, 1)}
-                                >
-                                  ↓
-                                </button>
+                                <Tip label="Move up">
+                                  <button
+                                    type="button"
+                                    className="agenda-icon"
+                                    aria-label={`Move ${task.title} up`}
+                                    disabled={task.status !== "upcoming" || index === 0 || index <= firstMovable}
+                                    onClick={() => move(task, -1)}
+                                  >
+                                    ↑
+                                  </button>
+                                </Tip>
+                                <Tip label="Move down">
+                                  <button
+                                    type="button"
+                                    className="agenda-icon"
+                                    aria-label={`Move ${task.title} down`}
+                                    disabled={task.status !== "upcoming" || index === tasks.length - 1}
+                                    onClick={() => move(task, 1)}
+                                  >
+                                    ↓
+                                  </button>
+                                </Tip>
                               </>
                             )}
                           </div>
@@ -624,7 +672,12 @@ function CardCells({ task, who, tag, editor }: { task: Task; who: WhoPerson[]; t
     <>
       <span className="agenda-cell-what">
         {task.title}
-        {tag && <span className={`task-tag task-${task.status}`}>{tag}</span>}
+        {tag && (
+          <span className={`task-tag task-${task.status}`}>
+            {task.status === "done" && <CheckDraw size={11} />}
+            {tag}
+          </span>
+        )}
         {editor && <span className="task-editing">{editor} is editing</span>}
       </span>
       <span className={clsx("agenda-cell-duration", task.durationMinutes === null && "is-missing")}>

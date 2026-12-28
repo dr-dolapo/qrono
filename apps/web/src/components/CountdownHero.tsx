@@ -3,10 +3,11 @@ import type { Hero, MyPart } from "../countdown";
 import { isLong } from "../countdown";
 import { formatStartsIn } from "../useLiveEvent";
 import { Countdown } from "./Countdown";
+import { RollingText } from "./RollingText";
 
 /** A wait readable at a glance: "3 days" / "5 h 20 min" far out, a ticking clock in the last hour. */
 function Wait({ ms }: { ms: number }) {
-  return isLong(ms) ? <>{formatStartsIn(ms)}</> : <Countdown ms={ms} />;
+  return isLong(ms) ? <RollingText text={formatStartsIn(ms)} /> : <Countdown ms={ms} />;
 }
 
 /**

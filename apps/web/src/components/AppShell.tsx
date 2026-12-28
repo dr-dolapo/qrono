@@ -125,7 +125,7 @@ export function AppShell({
             <Logo size={26} />
           </Link>
           <nav className="top-nav" aria-label="Main">
-            <NavLink to="/admin" className={() => clsx("top-nav-item", onEvents && "active")} aria-current={onEvents ? "page" : undefined} end>
+            <NavLink to="/admin" className={() => clsx("top-nav-item", onEvents && "active")} aria-current={onEvents ? "page" : undefined} end viewTransition>
               <Icon name="calendar" size={17} /> <span>Events</span>
             </NavLink>
             <NavLink to="/admin/people" className={() => clsx("top-nav-item", onPeoplePage && "active")}>
